@@ -12,12 +12,13 @@ import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type {
-  AtmCrewContextDto,
-  AtmCrewRolePersonDto,
-  AtmCrewRolesDto,
-  Locale,
-  MeDto,
+import {
+  ATM_CREW_NICKNAME_MAX,
+  type AtmCrewContextDto,
+  type AtmCrewRolePersonDto,
+  type AtmCrewRolesDto,
+  type Locale,
+  type MeDto,
 } from '@ecms/contracts';
 import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
@@ -29,10 +30,14 @@ import {
   atmCrewBoardKey,
   atmCrewContextKey,
   atmCrewRolesKey,
+  atmCrewKeys,
+  useSetAtmCrewNickname,
   useSetAtmCrewRole,
 } from './api/crew-queries';
+import { atmLeaderOptionsKey } from './api/atm-queries';
 import {
   AtmCrewRolesPage,
+  NicknameBox,
   crewRoleCounts,
   crewRolesShown,
   roleStep,
@@ -42,6 +47,7 @@ import { withReaderDigits } from '../../shared/lib/reader-digits-fixture';
 vi.mock('./api/crew-api', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
   setAtmCrewRole: vi.fn(),
+  setAtmCrewNickname: vi.fn(),
 }));
 
 const read = (rel: string): string =>
@@ -68,6 +74,7 @@ const rolePerson = (
   employeeId,
   code: `9100${employeeId.slice(-1)}`,
   fullNameAr: `موظف تجريبي ${employeeId.slice(-1)}`,
+  nickname: null,
   jobTitle: { id: 'j7000000000000000000a001', name: { ar: 'وظيفة تجريبية', en: 'Test title' } },
   role: 'specialist',
   roleRecorded: true,
@@ -232,13 +239,13 @@ describe('«الفرع» (§10.1, DA-22)', () => {
 });
 
 describe('the table (§10.13)', () => {
-  it('has «م», «الكود», «الاسم», «الوظيفة», «الدور», in that order', () => {
+  it('has «م», «الكود», «الاسم», «اسم الشهرة», «الوظيفة», «الدور», in that order', () => {
     const html = render();
     const head = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
     const headers = [...head.matchAll(/<th\b[^>]*>([^]*?)<\/th>/gu)]
       .map((m) => (m[1] ?? '').replace(/<[^>]+>/gu, '').trim())
       .filter((word) => word !== '');
-    expect(headers).toEqual(['م', 'الكود', 'الاسم', 'الوظيفة', 'الدور']);
+    expect(headers).toEqual(['م', 'الكود', 'الاسم', 'اسم الشهرة', 'الوظيفة', 'الدور']);
     expect(rowIds(html)).toEqual([L1, S1, U1]);
   });
 
@@ -375,7 +382,155 @@ describe('the table (§10.13)', () => {
   });
 });
 
-describe('the search («بحث بالاسم أو الكود», folded, remembered as `q`)', () => {
+// §27 — the owner, 2026-12-30: «عاوز اضيف بعد الاسم nice name اقدر اعمل سيرش به فى التشغيلة او
+// الصيانات او التغذية يعتبر فى الatm كله».
+describe('«اسم الشهرة» (§27)', () => {
+  const CALLED = PEOPLE.map((one) =>
+    one.employeeId === S1 ? { ...one, nickname: 'أبو علي' } : one,
+  );
+
+  it('a planner has a box in every row, holding what is recorded, named by its person', () => {
+    const html = render({ roles: { people: CALLED } });
+    expect([...html.matchAll(/data-atm-crew-nickname="([^"]+)"/gu)].map((m) => m[1])).toEqual([
+      L1,
+      S1,
+      U1,
+    ]);
+    const box = tagOf(html, `data-atm-crew-nickname="${S1}"`);
+    expect(box).toContain('value="أبو علي"');
+    expect(box).toContain('aria-label="اسم الشهرة — موظف تجريبي ثان"');
+    expect(box).toContain(`maxLength="${ATM_CREW_NICKNAME_MAX}"`);
+    expect(tagOf(html, `data-atm-crew-nickname="${L1}"`)).toContain('value=""');
+  });
+
+  it('a reader reads it, or «—», and has no box', () => {
+    const html = render({ roles: { people: CALLED }, permissions: ['atmCrew.view'] });
+    expect(html).not.toContain('data-atm-crew-nickname');
+    expect(html).toContain('>أبو علي<');
+    const first = html.slice(html.indexOf('<tbody'), html.indexOf(`data-atm-crew-role="${L1}"`));
+    expect(first).toContain('>—<');
+  });
+
+  it('the search finds it, folded, on this page', () => {
+    expect(crewRolesShown(CALLED, 'ابو على').map((p) => p.employeeId)).toEqual([S1]);
+    expect(rowIds(render({ roles: { people: CALLED }, query: '?q=ابو على' }))).toEqual([S1]);
+  });
+
+  it('leaving the box is what saves: Enter only leaves, Escape puts back, and the same words ask nothing', () => {
+    const box = PAGE.slice(
+      PAGE.indexOf('export const NicknameBox = ('),
+      PAGE.indexOf('export const AtmCrewRolesPage'),
+    );
+    expect(box).toContain('onBlur={leave}');
+    expect(box.match(/onSave\(person, typed\)/gu)).toHaveLength(1);
+    expect(box.indexOf('if (typed === recorded)')).toBeLessThan(
+      box.indexOf('onSave(person, typed)'),
+    );
+    expect(box).toContain('if (event.nativeEvent.isComposing) return;');
+    expect(box).toContain('else next.focus();');
+    expect(PAGE).toContain('body: { branchId: branch, nickname },');
+    expect(API).toMatch(
+      /put<AtmCrewRolePersonDto>\(`\$\{ROLES\}\/\$\{encodeURIComponent\(employeeId\)\}\/nickname`, body\)/u,
+    );
+  });
+
+  // The second review (2026-12-30): a row a search takes away and brings back is a new box, so what is
+  // on its way and what was refused are the page's. The box that kept them itself came back with the
+  // text refused before, and passing through it saved that over the nickname just recorded.
+  it('a box that comes back shows what the page holds: on its way read-only, refused in red', () => {
+    const store = configureStore({ reducer: { locale: localeSlice.reducer } });
+    const box = (held?: { text: string; state: 'saving' | 'refused' }): string =>
+      tagOf(
+        renderToStaticMarkup(
+          <Provider store={store}>
+            <NicknameBox
+              person={CALLED.find((one) => one.employeeId === S1)!}
+              held={held}
+              onSave={() => undefined}
+              onRest={() => undefined}
+            />
+          </Provider>,
+        ),
+        `data-atm-crew-nickname="${S1}"`,
+      );
+    const going = box({ text: 'أبو كريم', state: 'saving' });
+    expect(going).toContain('value="أبو كريم"');
+    expect(going).toMatch(/readonly=""/iu);
+    expect(going).toContain('aria-busy="true"');
+    expect(going).not.toContain('aria-invalid="true"');
+    const refused = box({ text: 'أبو كريم', state: 'refused' });
+    expect(refused).toContain('value="أبو كريم"');
+    expect(refused).toContain('aria-invalid="true"');
+    expect(refused).not.toMatch(/readonly/iu);
+    // A nickname taken back and refused shows empty, not what is still recorded.
+    expect(box({ text: '', state: 'refused' })).toContain('value=""');
+    expect(box()).toContain('value="أبو علي"');
+
+    // The page holds it from the moment it is sent, and lets go only when the server has taken it.
+    const save = PAGE.slice(PAGE.indexOf('const saveNickname = async ('));
+    const sent = save.indexOf("holdNickname(person.employeeId, { text, state: 'saving' });");
+    const asked = save.indexOf('await setNickname.mutateAsync({');
+    const refusal = save.indexOf("holdNickname(person.employeeId, { text, state: 'refused' });");
+    const taken = save.indexOf('holdNickname(person.employeeId, null);');
+    expect(sent).toBeGreaterThan(-1);
+    expect(sent).toBeLessThan(asked);
+    expect(asked).toBeLessThan(refusal);
+    expect(refusal).toBeLessThan(taken);
+    expect(PAGE).toContain('held={heldNicknames.get(row.employeeId)}');
+  });
+
+  it('each outcome is one toast; whose nickname, and which, is on the line that wraps', () => {
+    // The first line is cut at the toast's width, and four names fill it.
+    expect(PAGE).toContain("toast.success(t('atm.crewRoles.nickname.cleared'), name)");
+    expect(PAGE).toContain(
+      "toast.success(t('atm.crewRoles.nickname.saved'), withNickname(name, nickname))",
+    );
+    expect(PAGE).toContain("t('atm.crewRoles.nickname.failed', { name })");
+    for (const locale of ['ar', 'en'] as const) {
+      expect(translate(locale, 'atm.crewRoles.nickname.failed', { name: 'NAME' })).toContain(
+        'NAME',
+      );
+      for (const key of ['saved', 'cleared']) {
+        expect(translate(locale, `atm.crewRoles.nickname.${key}`)).not.toMatch(/\{\{/u);
+      }
+    }
+  });
+
+  it('a re-read that failed leaves the rows, and what is being typed in one', () => {
+    expect(PAGE).toContain('error={roles.data === undefined ? roles.error : null}');
+  });
+});
+
+// The owner's picture of 2026-12-30: «ليس ضمن التشغيلة» stood outside the frame of the four.
+describe('the role options stand inside their frame', () => {
+  it('each takes its words’ own width — the table squares every button without the mark', () => {
+    const html = render();
+    const options = [...html.matchAll(/<button[^>]*data-role-option="[^"]+"[^>]*>/gu)];
+    expect(options).toHaveLength(PEOPLE.length * 4);
+    for (const [option] of options) {
+      expect(option).toContain('data-cell-control="role"');
+      expect(option).toContain('min-h-7');
+    }
+  });
+});
+
+// Measured in a browser at 768 to 1920 pixels in both languages: with the nickname's box beside them the four
+// in one row ran past the table's edge on an upright tablet, by more in English.
+describe('the role cell on a tablet', () => {
+  it('two by two below 1024, «لم يُحدَّد بعد» under them below 1100, and a box that holds a nickname', () => {
+    const html = render();
+    const group = tagOf(html, `data-atm-crew-role="${U1}"`);
+    expect(group).toContain('max-lg:grid max-lg:grid-cols-[repeat(2,max-content)]');
+    const before = html.slice(0, html.indexOf(`data-atm-crew-role="${U1}"`));
+    const cell = before.slice(before.lastIndexOf('<span', before.lastIndexOf('<span') - 1));
+    expect(cell).toContain('max-[1099px]:flex-col max-[1099px]:items-start');
+    expect(tagOf(html, `data-atm-crew-nickname="${U1}"`)).toMatch(/[" ]min-w-\[7rem\][" ]/u);
+    // The English words of the search fit its box.
+    expect(PAGE).toMatch(/icon=\{FILTER_ICON\.person\}[^>]*className="[^"]*sm:w-64"/u);
+  });
+});
+
+describe('the search («بحث بالاسم أو الشهرة أو الكود», folded, remembered as `q`)', () => {
   it('narrows by the name, the way an Arabic typist writes it, or by the code', () => {
     expect(crewRolesShown(PEOPLE, 'اول').map((p) => p.employeeId)).toEqual([L1]);
     expect(crewRolesShown(PEOPLE, '91002').map((p) => p.employeeId)).toEqual([S1]);
@@ -603,6 +758,54 @@ describe('a press saves at once — optimistic, rolled back on a refusal (DA-13,
     expect(PAGE).toContain('t(SAVED_KEY[role], { name: person.fullNameAr })');
     expect(PAGE).toContain("t('atm.crewRoles.failed', { name: person.fullNameAr })");
     expect(PAGE).toContain("t('atm.crew.refusal.person.NOT_CREW', { name })");
+  });
+});
+
+describe('a nickname is kept from the answer, and every list searched by it is read again (§27)', () => {
+  afterEach(() => vi.mocked(api.setAtmCrewNickname).mockReset());
+
+  const probe = (): { qc: QueryClient; save: ReturnType<typeof useSetAtmCrewNickname> } => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(atmCrewRolesKey(BRANCH), rolesOf());
+    let save: ReturnType<typeof useSetAtmCrewNickname> | undefined;
+    const Probe = (): null => {
+      save = useSetAtmCrewNickname();
+      return null;
+    };
+    renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(Probe)));
+    if (save === undefined) throw new Error('the hook did not render');
+    return { qc, save };
+  };
+  const people = (qc: QueryClient): AtmCrewRolePersonDto[] =>
+    qc.getQueryData<AtmCrewRolesDto>(atmCrewRolesKey(BRANCH))?.people ?? [];
+
+  it('saved: the one person changes, and the board, the standing page and the leaders are stale', async () => {
+    vi.mocked(api.setAtmCrewNickname).mockResolvedValueOnce(
+      rolePerson(S1, { nickname: 'أبو علي', role: 'leader' }),
+    );
+    const { qc, save } = probe();
+    const invalidate = vi.spyOn(qc, 'invalidateQueries');
+    const body = { branchId: BRANCH, nickname: 'أبو علي' };
+    await save.mutateAsync({ employeeId: S1, body });
+    expect(api.setAtmCrewNickname).toHaveBeenCalledWith(S1, body);
+    // The nickname alone is taken from the answer: a role pressed meanwhile is not laid back.
+    expect(people(qc)).toEqual([PEOPLE[0], { ...PEOPLE[1], nickname: 'أبو علي' }, PEOPLE[2]]);
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+      atmCrewKeys.board,
+      atmCrewKeys.standing,
+      atmLeaderOptionsKey(),
+    ]);
+  });
+
+  it('refused: the list stays as it was', async () => {
+    vi.mocked(api.setAtmCrewNickname).mockRejectedValueOnce(
+      new ApiError('ATM_CREW_PERSON_REFUSED', 'not crew', 422, []),
+    );
+    const { qc, save } = probe();
+    await expect(
+      save.mutateAsync({ employeeId: S1, body: { branchId: BRANCH, nickname: 'أبو علي' } }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(people(qc)).toEqual(PEOPLE);
   });
 });
 

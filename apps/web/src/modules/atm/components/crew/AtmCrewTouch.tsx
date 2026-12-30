@@ -371,7 +371,7 @@ export const AtmCrewTouch = ({
                 <div className="shrink-0 p-3 pb-1">
                   <TouchSearch
                     mark="side"
-                    label={t('operations.crewPlan.pools.search')}
+                    label={t('atm.crew.pools.search')}
                     value={side}
                     onChange={setSide}
                   />

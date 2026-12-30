@@ -55,23 +55,27 @@ const employee = (overrides: Partial<DirectoryEmployee>): DirectoryEmployee => (
 
 describe('toLeaderOptions', () => {
   it('offers working employees only, each once, in Arabic order with the code as the tie-break', () => {
-    const options = toLeaderOptions([
-      employee({ employeeId: 'e3', code: '0300', fullNameAr: 'محمود علي' }),
-      employee({ employeeId: 'e1', code: '0200', fullNameAr: 'أحمد سعيد' }),
-      employee({ employeeId: 'e2', code: '0100', fullNameAr: 'أحمد سعيد' }),
-      employee({ employeeId: 'e1', code: '0200', fullNameAr: 'أحمد سعيد' }),
-      employee({ employeeId: 'e4', code: '0400', fullNameAr: 'بكر خالد', status: 'exited' }),
-      employee({ employeeId: 'e5', code: '0500', fullNameAr: 'تامر حسن', status: 'onLeave' }),
-    ]);
+    const options = toLeaderOptions(
+      [
+        employee({ employeeId: 'e3', code: '0300', fullNameAr: 'محمود علي' }),
+        employee({ employeeId: 'e1', code: '0200', fullNameAr: 'أحمد سعيد' }),
+        employee({ employeeId: 'e2', code: '0100', fullNameAr: 'أحمد سعيد' }),
+        employee({ employeeId: 'e1', code: '0200', fullNameAr: 'أحمد سعيد' }),
+        employee({ employeeId: 'e4', code: '0400', fullNameAr: 'بكر خالد', status: 'exited' }),
+        employee({ employeeId: 'e5', code: '0500', fullNameAr: 'تامر حسن', status: 'onLeave' }),
+      ],
+      // «اسم الشهرة» (atm-crew-board.md §27): carried beside the name, ordering nothing.
+      new Map([['e3', 'أبو تجربة']]),
+    );
     expect(options).toEqual([
-      { employeeId: 'e2', name: 'أحمد سعيد', code: '0100' },
-      { employeeId: 'e1', name: 'أحمد سعيد', code: '0200' },
-      { employeeId: 'e5', name: 'تامر حسن', code: '0500' },
-      { employeeId: 'e3', name: 'محمود علي', code: '0300' },
+      { employeeId: 'e2', name: 'أحمد سعيد', code: '0100', nickname: null },
+      { employeeId: 'e1', name: 'أحمد سعيد', code: '0200', nickname: null },
+      { employeeId: 'e5', name: 'تامر حسن', code: '0500', nickname: null },
+      { employeeId: 'e3', name: 'محمود علي', code: '0300', nickname: 'أبو تجربة' },
     ]);
   });
 
   it('offers nobody for nobody', () => {
-    expect(toLeaderOptions([])).toEqual([]);
+    expect(toLeaderOptions([], new Map())).toEqual([]);
   });
 });

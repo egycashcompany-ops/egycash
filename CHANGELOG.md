@@ -23,6 +23,18 @@ its entry here in the same PR.
     their own alone; whoever manages the module sees every row with who entered it, and alone deletes one.
   - Another folder opens on the table when «يفتح على جدول القوائم السلبية» is ticked in its form.
   - Every Excel import and preview now reads a workbook whose program writes letters by their number.
+- **«اسم الشهرة» on «القادة والأخصائيون», found by every ATM search of a person** (the owner, 2026-12-30: «عاوز اضيف بعد
+  الاسم nice name اقدر اعمل سيرش به فى التشغيلة او الصيانات او التغذية يعتبر فى الatm كله»;
+  [atm-crew-board.md §27](docs/12-planning/atm-crew-board.md)).
+  - A column after the name, typed in the row and saved on leaving the box. Enter goes to the next person.
+  - The crew board, the standing crew and their phone cards find a person by it, and so do the leader's
+    picker and column filter on the maintenances and the feedings, open and done.
+  - What a row records, the statements and Excel keep the full name. Two people may share a nickname.
+  - `PUT /atm/crew-roles/:employeeId/nickname` (`atmCrew.plan`), a new collection `atm_crew_nicknames`, and
+    `nickname` on the people of the crew reads and on `GET /atm/leaders/options`. No new permission, and
+    cash transfer has none.
+  - On the same page, «ليس ضمن التشغيلة» no longer stands outside the frame of the four options, which stand two by
+    two on an upright tablet and a phone.
 - **«قبول» and «رفض» on each row of «عروض العمل»** (owner, 2026-12-30). The candidate's answer is recorded from the
   table, without opening the offer or sending it first. «اكتب العرض» is now «عرض».
   - An offer already written is accepted as it is written. One nobody wrote is written from the candidate's own data as

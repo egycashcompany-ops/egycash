@@ -288,6 +288,10 @@ either, and «القادة والأخصائيون» can say that somebody is not
 a dated note (§8.2, §9.1, §10.8, §10.10, §10.13, §11.4, §22.5, §22.8, §22.10.5, §22.11, §24.2, SC-1, SC-2, SC-6, SC-8, RT-6,
 RT-13).
 
+**2026-12-30, §27 (S19).** «عاوز اضيف بعد الاسم nice name اقدر اعمل سيرش به فى التشغيلة او الصيانات او
+التغذية يعتبر فى الatm كله». «القادة والأخصائيون» gains a column, «اسم الشهرة», right after the name, and every
+search of a person on the ATM screens finds them by it. §8.2, §9.1, §10.4, §10.13, §11.3, §11.4 and App. A.3
+and A.4 carry a dated note.
 
 Implementers follow §15: one pull request, eight slices (S0–S7) as commits in order, each with its own
 tests.
@@ -355,6 +359,9 @@ tests.
 22. The ATM standing crew («الطاقم الثابت»), shown by itself on every unsaved day (S14) — built (as built: §22.17)
 23. The board and the standing crew on a phone and a tablet (S15) — built
 24. Every shift on a van's row, and the standing crew loaded onto a saved day (S16) — built
+25. When the plan goes out to its crew: «وقت نزول التشغيلة» (S17) — built
+26. Two standing crews, and who is not in the crew (S18) — built
+27. «اسم الشهرة»: what the desk calls a person (S19) — built
 - Appendix A. i18n keys (ar + en)
 - Appendix B. Code bodies
 - Appendix C. Existing specs each slice edits
@@ -383,7 +390,7 @@ tests.
 | A1…A10, B1…B11, D1…D5, IR n, CB n, EY n, RI n, RC n, G1…G11 (in that entry only) | the reviewer items and the re-run's groups of §22's design review — never the owner's A1–A5 and B1–B3, the decisions D1–D12 or the gaps G-n | Review log, "Design review of §22" |
 | re-run Z1…Z6, re-run R1…R10 | the re-run's verified findings (zoom-out; implementation readiness), always written with «re-run» — not the resolutions R-1…R-13, nor stage D–E's reviewer items («zoom-out Z6», «readiness R8») | Review log; §3.2's second table |
 | P1–P9 | opt-in props on the shared web pieces (P7 `byHand`, 2026-12-08; P8 and P9 from §21, RT-16); P10 is only named, by §22's G-40, and not built | §10.4, §21.2, §22.14 |
-| S0–S18 | implementation slices (commits of one pull request; S8 after the owner's request of §16.1, S9 after his answer of §17.1; S10, after the merge of PR #859, after his request of §18.1; S11 after his request of §19.1; S12 after his words of §20.1, replacing S10 but its day box; S13, after the merge of PR #869, after his request of §21.1 — built; S14, seven commits S14.1–S14.7, after the merge of PR #883, after his request of §22.1 — built, as built in §22.17) | §15, §16, §17, §18, §19, §20, §21, §22.12 |
+| S0–S19 | implementation slices (commits of one pull request; S8 after the owner's request of §16.1, S9 after his answer of §17.1; S10, after the merge of PR #859, after his request of §18.1; S11 after his request of §19.1; S12 after his words of §20.1, replacing S10 but its day box; S13, after the merge of PR #869, after his request of §21.1 — built; S14, seven commits S14.1–S14.7, after the merge of PR #883, after his request of §22.1 — built, as built in §22.17) | §15, §16, §17, §18, §19, §20, §21, §22.12 |
 | S8-1…S8-10 | S8's decisions | §16.2 |
 | CP-1…CP-12 | the crew-picking screens' decisions (S9) | §17.2 |
 | JT-1…JT-10 | the crew job titles' decisions (S10) — superseded by §20 but JT-9 | §18.2 |
@@ -393,6 +400,7 @@ tests.
 | SC-1…SC-28 | the ATM standing crew (S14) | §22.4 |
 | RL-1…RL-9 | when the plan goes out to its crew (S17) | §25.1 |
 | TW-1…TW-9 | the two standing crews, and who is not in the crew (S18) | §26.1, §26.3 |
+| NN-1…NN-8 | the nickname (S19) | §27.1 |
 | save step 1…10; standing step 1…8 | the ATM board's save steps (`POST /atm/crew-board`) as §22 numbers them; the steps of §22's standing save (`POST /atm/standing-crew`) — not T1–T20 | §22.3.3, §22.7.3 |
 | K-1…K-14 | risks (K-13, K-14 from §22) | §14.1, §22.6.4 |
 | G-1…G-43 | gaps: questions the code and the owner have not answered (G-19 retired in revision 3; G-22, G-23 from S8, G-22 closed by the code review of 2026-12-02; G-24 from that review; G-4 closed by §17; G-25, G-26 from §17; G-27, G-28 from §18, closed as moot by §20; G-29 from §20; G-30…G-34 from §21; G-35 from the code review of §21, which folded G-32 into it; G-13 reopened and decided by the owner, designed in §22; G-36…G-40 from §22, G-36 decided by the owner; G-41 from the code review of §22, closed on the standing page by its second) | §14.2, §16.8, §17.7, §18.8, §20.8, §21.12, §22.14 |
@@ -1783,6 +1791,10 @@ holds no fact).
 signal) + base fields; `{ employeeId: 1 }` unique partial `{ isDeleted: false }` `ux_employee`. Reads go
 by employee, so the role follows the person. No row = specialist.
 
+*Since §27 (S19) `atm_crew_nicknames` beside it — `atm/crew-roles/crew-nickname.model.ts`: «اسم الشهرة»,
+one row per employee (`ux_employee`), in the same two lists. It is no part of the role's row: a role's row
+means that a role IS recorded.*
+
 *Since §22 (S14.2): two collections more, in the same first group of `atmIndexedModels()`
 (`atm-indexes.ts:150-151`) and in the manifest (`atm.module.ts:572-573`): `atm_standing_crews` (one
 standing row per van and van slot, `ux_vehicle_slot`; no branch, no date, no pair token) and
@@ -2163,6 +2175,8 @@ changes `role` (+ `employeeId` on create); then `signalCrewBoard(branchId, null)
 edits a saved crew row: a leader already in a specialist slot keeps the seat and is marked (§10.10).
 *Since §26 (TW-7, TW-8) the PUT takes `ATM_CREW_ROLE_CHOICES`, the three roles and `'notInCrew'`; the list
 and the PUT read the people through `atmCrewRolePeople`, which holds those too, and `inCrew` is not asked.*
+*Since §27 `PUT /:employeeId/nickname` stands beside it, by the same rules, and both answers carry
+`nickname` (§27.2).*
 
 Files: `crew-role.model.ts`, `crew-role.repository.ts` (`findByEmployees`, `upsert`),
 `crew-roles.service.ts`, `crew-roles.controller.ts`, `crew-roles.routes.ts`. People come from
@@ -2443,7 +2457,8 @@ named a shape but not every part of it, the code does the following:
 - **P4.** `showsDayFacts(scope) = scope !== 'standing'`, `showsRequirementFlags(scope) = scope !==
   'atm'`, `crewReadKey(scope)` as written; `ATM_WORDS` holds exactly the four keys of App. A.3 and
   `ATM_WORD_KEYS` is its values. The four target keys sit in one block at the end of each catalog's
-  ATM keys in `i18n.ts`; S6 adds the rest of `atm.crew.*`.
+  ATM keys in `i18n.ts`; S6 adds the rest of `atm.crew.*`. *Since §27 there are five: the words inside
+  the two lists' search box, `operations.crewPlan.pools.search`, are asked through `scopedKey` too.*
 - **P5** as written: `usePlanMemberCard` asks `can(crewReadKey(scope))`, and `<CardHeld>` (with
   «لا يحمل شيئًا مسجلًا» inside it) is drawn only when `showsRequirementFlags(scope)`.
 - **P6, the types.** `SwapField<R extends PlanRow = PlanRow>` is every key of `R` whose value is a
@@ -2763,6 +2778,7 @@ saved day, and a day of a branch with no standing row, draw as before.*
   optimistic, rolled back with a toast on refusal), a toast «تم: … قائدًا / أخصائيًا».
 - `canPlan === false` → the control is disabled and `ViewOnlyMark` states why.
 - `peopleSource === 'none'`, or configured with nobody in the branch → the notices of §10.8 item 4.
+- **Since §27** (NN-1, NN-3): «اسم الشهرة» after «الاسم», a box a planner types in, and the search finds it.
 - **Since §26** (TW-7): a fourth option, «ليس ضمن التشغيلة», and a fifth count.
 - **Since §21** (RT-5, RT-13): three options «قائد» / «أخصائي» / «احتياطي», four counts, the line
   that says which source lists the people, and `emptyTitles`; G-29 unchanged.
@@ -3022,6 +3038,7 @@ const crewPermissions = declarePermissions('atm', 'atmCrew',
 | `operations.sector` (audit: create / update) | §6.2 | `operationsCatalog.manage` (after `:78`) |
 | `atm.crewAssignment` (audit: create / update / delete per row; snapshot: branchId, date, vehicleId, shift, sectorId, direction, plannedTime, shiftTypeId, rowColour, the three slots) | ATM plan save | `atmCrew.view` (ATM block `:18-50`) |
 | `atm.crewRole` (audit: create / update) | role PUT | `atmCrew.view` |
+| `atm.crewNickname` (audit: create / update; and once more with `branchId`, no audit row: `signalCrewNickname`; *since §27*) | nickname PUT | `atmCrew.view` |
 | `atm.crewBoard` (signal only, with `branchId`; `entityId` = the day head's id, or the branch id for a role save; no audit row) | `signalCrewBoard(branchId, date \| null)` after every ATM plan save and role save — `atm/crew/crew-signals.ts` with its literal `{ moduleId: 'atm', entityType: 'crewBoard' }` pair (the settlements precedent, `apps/api/src/modules/atm/settlements/shared/day-signals.ts:1-31`) | `atmCrew.view` |
 | `atm.standingCrew` (*since §22, S14.2*; audit: create / update / delete per standing row; snapshot: vehicleId, shift, sectorId, direction, plannedTime, shiftTypeId, rowColour, the three slots — no branch, no date; the head is not audited) | the standing save (`standing-crew.service.ts:472-481`), which then sends `atm.crewBoard` for the branch with no date (SC-17) | `atmCrew.view` (`realtime-registry.ts:60`) |
 
@@ -3062,6 +3079,7 @@ keys (X-12).
 | `atm_crew_assignments` | `ux_date_vehicle_slot`, `ix_branch_date`, `ix_date` | `atmIndexedModels()` first group (`atm-indexes.ts:109-130`) at boot (`atm.seed.ts:42`) + `db:sync-indexes` |
 | `atm_crew_days` | `ux_branch_date` | same |
 | `atm_crew_roles` | `ux_employee` | same |
+| `atm_crew_nicknames` (*since §27*) | `ux_employee` (`{ employeeId: 1 }` unique, partial `{ isDeleted: false }`) | same |
 | `atm_standing_crews` (*since §22*) | `ux_vehicle_slot` (`{ vehicleId: 1, vanSlot: 1 }` unique, partial `{ isDeleted: false }`) — *since §26 `ux_vehicle_ordinal_slot`, §26.2* | same (`atm-indexes.ts:150-151`) |
 | `atm_standing_crew_heads` (*since §22*) | `ux_branch` (`{ branchId: 1 }` unique) — *since §26 `ux_branch_ordinal`, §26.2* | same |
 
@@ -6733,10 +6751,10 @@ branch at `9cf720bb`.
   - `atmSentRows(rows)` answers exactly `toAtmPlan(…, rows).body.rows` and `.keys` for a saved day, a
     day with van-less rows, a day with an evening row, and a day with a van-less pair. The pair's token
     is sent while the pair is whole, and a row whose token no other row answers is sent with
-    `pairToken: null` (the `lone` draft of the existing pair case, `atm-crew-plan.spec.ts:649-651`).
-  - The `toAtmPlan` describe block (`:818`) and every other `toAtmPlan` case stay as written: its
+    `pairToken: null` (the `lone` draft of the existing pair case, `atm-crew-plan.spec.ts:650-652`).
+  - The `toAtmPlan` describe block (`:819`) and every other `toAtmPlan` case stay as written: its
     signature and answer are unchanged.
-  - In the `atmPlanRefusal` describe block (`:969`), its one shared `const sent = toAtmPlan(…)` (`:971`)
+  - In the `atmPlanRefusal` describe block (`:970`), its one shared `const sent = toAtmPlan(…)` (`:972`)
     becomes `const sent = atmSentRows(rows)`. Its 15 cases are otherwise unchanged and name the same
     row and box.
 - **Tested by** `atm-crew-board-page.spec.tsx` (fails first: `BODY =
@@ -6746,18 +6764,18 @@ branch at `9cf720bb`.
     `PAGE` for the day's. A negative assertion (`not.toContain`, `not.toMatch`) reads both.
   - Its server-rendered cases are unchanged and green: they render `AtmCrewBoardPage`, the body inside.
   - Two cases change in more than their file:
-    - "imports the shared pieces and defines none of them" (`:205-236`) splits. `BODY` imports
+    - "imports the shared pieces and defines none of them" (`:206-237`) splits. `BODY` imports
       `CrewPlanPool`, `CrewPlanSlot`, `CrewSlotPicker`, `CrewVehiclePicker`, `CrewSwapDialog`,
       `CrewVehicleHoverCode`, `DirectionPicker`, `TimePicker`, `ShiftTypePicker`, `RowColourPicker`,
       `VanPicker`, `CrewPlanHand`, `ViewOnlyMark` and the libraries `crew-drag`, `crew-undo` and
       `crew-plan-filter`, from `'../../../operations/'` (the body sits one folder deeper). `PAGE` imports
       `RecordMark` and the libraries `crew-record` and `crew-branch` from `'../../operations/'`. Neither
       file defines any of them.
-    - "sends the branch with every read and the save" (`:259-266`). `PAGE` contains
+    - "sends the branch with every read and the save" (`:260-267`). `PAGE` contains
       `useAtmCrewBoard(date, branch)` and `toAtmPlan(day, branch, board.data.version, board.data.filedAs,
       draft)`. `BODY` contains `const sent = atmSentRows(rows)` and `atmCrewPlanIssues(sent.rows)`. These
-      replace `:263`'s `…, rows)` and `:265`'s `sent.body.rows`.
-  - "passes the opt-in props" (`:238-253`) keeps `<CrewPlanScopeProvider value="atm">` on `PAGE`; its
+      replace `:264`'s `…, rows)` and `:266`'s `sent.body.rows`.
+  - "passes the opt-in props" (`:239-254`) keeps `<CrewPlanScopeProvider value="atm">` on `PAGE`; its
     other lines read `BODY`.
   - One new source case. The page passes `frozen={isRecord}` and `vanless={{ freeVans:` and holds no
     `useUnsavedGuard`, `applyRows` or `giveVan`. `BODY` holds all three.
@@ -6767,20 +6785,20 @@ branch at `9cf720bb`.
   below.
   None of them changes what a desk sees or does:
   - **`peopleSource` is `AtmCrewPeopleSource | null`.** It is null before an answer
-    (`AtmCrewPlanBody.tsx:638`). The board drew no people notice before its read answered
+    (`AtmCrewPlanBody.tsx:639`). The board drew no people notice before its read answered
     (`board.data?.peopleSource === …`), and none of the source's three values does that.
   - **`identity !== null` stands for "the read has answered".** It is the board's
-    `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:905`),
-    and «حفظ» sends nothing while it is null (`:1899`), as the page's save did. No prop of its own.
+    `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:906`),
+    and «حفظ» sends nothing while it is null (`:1900`), as the page's save did. No prop of its own.
   - **`branch.error` is null when there is no error.** The board passes
     `context.isError ? context.error : null` (`AtmCrewBoardPage.tsx:425`).
   - **`directions` arrive as answered.** The body sorts them with Arabic order, as the page did
-    (`AtmCrewPlanBody.tsx:915`).
-  - **The body's own `saving` state replaces `saveCrew.isPending` (`:747`).** It is set before `save`
+    (`AtmCrewPlanBody.tsx:916`).
+  - **The body's own `saving` state replaces `saveCrew.isPending` (`:748`).** It is set before `save`
     runs and cleared in a `finally`, in the same batch as the new draft. While it is set, the rebase
     waits, «تراجع» is held and «حفظ» shows its spinner, as they did on `isPending`.
   - **`onLost` is reported in a layout effect in the browser** (an ordinary effect on the server,
-    `:567`, `:842`). The record mark's lost count is drawn in the frame the record appears, as when
+    `:568`, `:843`). The record mark's lost count is drawn in the frame the record appears, as when
     the page computed it in its own render.
   - **The page's `save` throws** if no branch is shown or the board has not answered
     (`AtmCrewBoardPage.tsx:250`). This never happens: the body's guard above stops «حفظ» first. The
@@ -6790,8 +6808,8 @@ branch at `9cf720bb`.
     §23: they were for widths the table is no longer drawn at.
   - **What `vanless: null` takes away is built now, though only the standing page (S14.6) passes it.**
     That is: the add-row act, the «بدون سيارة» `VanPicker` (a van-less top half then names its row to
-    a screen reader only, `AtmCrewPlanBody.tsx:2204`), the floating van list, the release «إزالة السيارة» (`:1953`), and
-    the `unidentified` notice (SC-28, `:2485`). The board always passes `vanless`, so none of it shows
+    a screen reader only, `AtmCrewPlanBody.tsx:2205`), the floating van list, the release «إزالة السيارة» (`:1954`), and
+    the `unidentified` notice (SC-28, `:2486`). The board always passes `vanless`, so none of it shows
     on the board.
   - **`savedKey` is `'atm.crew.saved'` alone, and `excel` is `{ stem, day }`.** S14.5 and S14.6 widen
     them, as §22.8.1 says.
@@ -7170,21 +7188,21 @@ sentence marked «as built»):
 | Piece | Where |
 |---|---|
 | The standing wire (SC-2, SC-3, SC-6) | `packages/contracts/src/modules/atm-standing-crew.ts:40-135` (`rowsStamp`, `:78`, `:118-122`); exported, `packages/contracts/src/index.ts:92` |
-| The projection's types and the board's `projection` (SC-9) | `packages/contracts/src/modules/atm-crew.ts:444-513` |
+| The projection's types and the board's `projection` (SC-9) | `packages/contracts/src/modules/atm-crew.ts:478-547` |
 | `ATM_STANDING_CREW_STALE` | `packages/contracts/src/errors/index.ts:656-662` |
 | The two collections (§22.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.model.ts:61-99` (`ux_vehicle_ordinal_slot` since §26, `:88-91`); `standing-crew-head.model.ts:24-46` (`ux_branch_ordinal` since §26) |
 | The repository | `apps/api/src/modules/atm/standing-crew/standing-crew.repository.ts:25-172` |
 | The page's read and the save (§22.7.3, §22.7.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:192-278, 284-525` (`isNothing`, `:167-176`; the van that joined since the read, `:313-318`; the rows not the ones drawn, `:319-325`); routes, `standing-crew.routes.ts:19-38`; snapshot, `standing-crew-snapshot.ts:35-77` (`atmStandingRowsStamp`, `:61-77`) |
 | The projection (§22.6.2) | `apps/api/src/modules/atm/standing-crew/standing-projection.ts:177-314` |
 | The board read's unsaved-day branch (§22.6.3) | `apps/api/src/modules/atm/crew/crew.service.ts:504-544` (`judgeFreeDirection`, `:229-255`; `projectionOf`, `:274-338`); the branch's own day head alone, since 2026-12-22 |
-| Manifest, indexes, reset, realtime, navigation (§22.10) | `atm.module.ts:573, 615-616`; `atm-indexes.ts:166-167`; `apps/api/src/workforce-reset/targets.ts:201`; `apps/api/src/platform/realtime/realtime-registry.ts:60`; `apps/api/src/seed-navigation.ts:1424-1432` |
-| The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:586-705`; the bin, `:1638-1680`; `canSave`, `:835-838`; «حفظ», `:1899-1937`; `keepHint`, `:2886`; «في الصيانة اليوم», `:2147-2166` (revision 6: the wrench alone; the strip's key, `:2779-2796`); the unidentified notice, `:2484-2490` |
+| Manifest, indexes, reset, realtime, navigation (§22.10) | `atm.module.ts:573, 615-618`; `atm-indexes.ts:169-170`; `apps/api/src/workforce-reset/targets.ts:201`; `apps/api/src/platform/realtime/realtime-registry.ts:63`; `apps/api/src/seed-navigation.ts:1424-1432` |
+| The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:587-706`; the bin, `:1639-1681`; `canSave`, `:836-839`; «حفظ», `:1900-1938`; `keepHint`, `:2887`; «في الصيانة اليوم», `:2148-2167` (revision 6: the wrench alone; the strip's key, `:2780-2797`); the unidentified notice, `:2485-2491` |
 | The board page (§22.9) | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`: `StandingMark`, `:119-150`; the mark's words, `:199-226`; `dayMarks`, `:364-399`; the body's props, `:401-446` |
 | The standing page (§22.8) | `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx:47-192` |
 | The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:208`; `atmChangeCount`, `:918-940`; `atmSentRows`, `:1126-1156`; `atmPlanRefusal`, `:1244`, its stale words `:1257-1258`, a refused van's name `:1291-1302`, a taken van's `:1310-1312`); `atm-standing-plan.ts:71-102, 121-146` (the bin, `:159-176`); `atm-standing-words.ts:65-79`; `atm-crew-export.ts:34-40` |
-| The client, keys and invalidations | `apps/web/src/modules/atm/api/crew-api.ts:105-115`; `crew-queries.ts:60, 73, 210, 226-262`; `settings-queries.ts:200, 219`; `apps/web/src/platform/realtime/invalidation-registry.ts:31, 244, 249, 253-256, 339` |
+| The client, keys and invalidations | `apps/web/src/modules/atm/api/crew-api.ts:114-124`; `crew-queries.ts:62, 75, 215, 256-292`; `settings-queries.ts:200, 219`; `apps/web/src/platform/realtime/invalidation-registry.ts:31, 244, 249, 253-256, 346` |
 | Route, card, census | `apps/web/src/modules/atm/routes.tsx:43, 261-270`; `AtmOverviewPage.tsx:184-191`; `remembered-filters-coverage.spec.ts:117` |
-| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:19092-19123`, `:19170-19189` (en), `:40077-40107`, `:40152-40171` (ar) |
+| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:19092-19123`, `:19170-19189` (en), `:40085-40115`, `:40160-40179` (ar) |
 
 **Corrected in this pass** (the doc, never the code; each now says what the code does):
 
@@ -7528,6 +7546,78 @@ over the table, this one does not. When everybody of a branch is out, the board 
 
 ---
 
+## 27. «اسم الشهرة»: what the desk calls a person (S19)
+
+**The owner, 2026-12-30**, with a picture of «القادة والأخصائيون»: «عاوز اضيف بعد الاسم nice name اقدر اعمل سيرش به
+فى التشغيلة او الصيانات او التغذية يعتبر فى الatm كله».
+
+HR's name is four parts long, and nobody on the desk says it. The nickname is what they say, so it is what
+they type to find somebody.
+
+### 27.1 The rules
+
+| #   | Rule | Why |
+| --- | --- | --- |
+| NN-1 | **One column on «القادة والأخصائيون», right after «الاسم».** Whoever may set a role in the branch (`atmCrew.plan`) has a box in every row; anybody else reads the nickname, or «—». | «بعد الاسم». The page that already lists every ATM person of the branch, whatever their role. |
+| NN-2 | **Leaving the box saves it**, one person at a time, with a toast. Enter goes to the next person's box, so a branch is named by typing down the column; Escape puts back what is recorded; the same words again ask nothing of the server; an emptied box takes the nickname back. A refusal keeps what was typed, in red, through a search too, until it is saved or put back. | A press on the role saves at once too (DA-13), and a branch has tens of people to name in one sitting. |
+| NN-3 | **Every search of a person on the ATM screens finds it**, beside the name and the code, folded as they are: this page; the board's and the standing page's two lists, the list a slot opens, the filter «قائد أو أخصائي», «تبديل», and their phone and tablet cards; and, on the maintenances and the feedings, open and done, the leader's column filter and the leader pickers. | «يعتبر فى الatm كله». |
+| NN-4 | **It is shown where a person is picked** — after the code in the list a slot opens and in the phone's lists, after the name in the leader pickers and in the column filter, and on the person's card, which the board's and the standing page's chips open as they do for the code — **and nowhere else.** The chips themselves, the tables' cells, the statements, Excel, the notices and «تشغيلتي» say HR's name alone. | Whoever was found by a nickname must be seen to be the one; what is recorded and printed is the company's name. |
+| NN-5 | **A maintenance and a feeding still record the leader's name as text.** Picking somebody by the nickname records the name, and so does typing the nickname whole and leaving the box, when nobody else is found by it. The column filter finds a row's leader by looking its name up in the leader list, so two people of one name show both nicknames there. | The row holds no employee id to look up, and a nickname written into it would be a second spelling of the same leader. |
+| NN-6 | **Two people may share a nickname**, and a search then shows both. At most 60 characters; the spaces round it, the doubled ones and the invisible marks a paste brings go, so a box that looks empty is empty. | Two «أبو علي» on two vans is ordinary, and refusing the second would only lose it. |
+| NN-7 | **It is no part of the role.** Somebody not set yet has one, and so does somebody «ليس ضمن التشغيلة»; writing it sets no role. It follows the person to another branch. | A role's row means that a role is recorded (§20), so a nickname in it would have made an unset person look set. |
+| NN-8 | **Cash transfer has none.** Its crew carries no nickname, its searches find what they found, and their words are its own. | «ملكش دعوة به دلوقتى» (RT-cit). |
+
+In the same work, from the same picture: «ليس ضمن التشغيلة» stood outside the frame of the four options. The
+board's table squares every button in a cell, and the options now carry the mark that frees one
+(`data-cell-control`, §10.4), so each is as wide as its words.
+
+### 27.2 The server
+
+- **`PUT /atm/crew-roles/:employeeId/nickname`** — `{ branchId, nickname }`, `nickname` a text or null. The role
+  PUT's rules: the caller's plan grant in that branch, and a person this page lists there, else 422
+  `ATM_CREW_PERSON_REFUSED` `NOT_CREW`. It answers the person. One already recorded as sent writes nothing.
+- **`nickname`** (a text or null) is on the people of `GET /atm/crew-roles`, `GET /atm/crew-board` and
+  `GET /atm/standing-crew`, read in one place for the three (`crew-people.ts`), and on
+  `GET /atm/leaders/options`.
+- **`atm_crew_nicknames`**: a row per employee, `ux_employee`; `branchId` is where it was set and decides nothing.
+  Taken back, the row stays with a null, so its history does. The workforce reset clears it, as it does the
+  roles. Its index is built at the boot; no row is there to rewrite. Two desks naming one person for the
+  first time at the same moment are both answered: the insert that lost is made again, as an update.
+- **Told and heard.** Audited as `atm.crewNickname`, then said again with the branch on that topic and, as a role
+  is, on `atm.crewBoard`. The audit's own signal reaches organization-wide desks alone; the second is what
+  makes a branch's desk read the leader list again. The browser reads this page, the board, the standing page
+  and the leader list. Somebody who may open the maintenances and not the crew is not told: the four pages
+  ask for the list every five minutes while they are in front of somebody.
+- **Rollback.** Revert and redeploy; no data step. The collection is left as it is and nothing reads it.
+
+### 27.3 In the browser
+
+- One list of what a person is found by, `crewSearchTexts` (`operations/lib/crew-plan.ts`): the name, the code
+  and, when they carry one, the nickname. A search for a person matches any one of them (`crewSearchFinds`: this
+  page, the boards' lists and filter, the list a slot opens, the phone's lists of people). A search for a van —
+  «تبديل», the phone and tablet cards and their swap sheet — matches them together with the row's own words.
+  The cash-transfer board and standing crew use the same, and their people carry none; «كشف الأطقم» keeps its
+  own search by name or code.
+- The words of the shared searches change on the ATM screens alone, through `ATM_WORDS` (§10.4 P4), now five
+  keys; the filter over the rows is the ATM body's own.
+- The leader's column filter takes a note for each value: `columnFilters.note` on `DataTable`, `note` on
+  `ColumnFilterSelect`, `searchText` on a `MultiSelect` option. All three are optional, and without them each is
+  as it was. The four pages pass `useLeaderFilterNote` (`atm/lib/leader-nicknames.ts`). The nicknames are an answer
+  of their own, so an open list is made again when they arrive (`loadKey` on `MultiSelect`).
+- The two leader pickers take a nickname typed whole (`optionAliases` on `Combobox`), only when it is the one
+  thing the list then holds: «علي» may be one person's nickname and a part of ten other names. The close's
+  picker still commits, and finds, «name (code)».
+
+### 27.4 What it does not do
+
+- The leader list is the ticked departments' (§21, RT-17), not the ticked job titles'. A crew member
+  outside those departments is not offered as a leader today, so the maintenances and the feedings
+  know no nickname for them either.
+- Not built, not asked: the nickname on the chips themselves or in Excel, on the control page's routes (their leader is
+  typed freely), or on the employee's own file in HR.
+
+---
+
 ## Appendix A. i18n keys (`apps/web/src/platform/localization/i18n.ts`, ar + en)
 
 Each English string carries the meaning of its Arabic. The formal-Arabic guard
@@ -7651,7 +7741,8 @@ of §10.4: `operations.crewPlan.columns.captain` («قائد الطاقم», `i1
 `atm.crew.columns.leader`; `operations.crewPlan.pools.empty.captains` («لا يوجد أحد مُعلَّم «قائد»»,
 `:31357`) → `atm.crew.pools.emptyLeaders`; `operations.crewPlan.pools.empty.specialists` («لا يوجد
 أخصائيون في الكشف», `:31358`) → `atm.crew.pools.emptySpecialists`; `operations.crewPlan.viewOnly` →
-`atm.crew.viewOnly`. S5 adds these four target keys; S6 adds the rest of A.3.
+`atm.crew.viewOnly`. S5 adds these four target keys; S6 adds the rest of A.3. *Since §27 a fifth:*
+`operations.crewPlan.pools.search` → `atm.crew.pools.search`.
 
 The shared keys the ATM page shows unchanged, because none names CIT's captain, its roster or its
 permission: `operations.crewPlan.columns.specialist1` / `.specialist2` («أخصائي 1» / «أخصائي 2»),
@@ -7673,10 +7764,13 @@ and so do the card's hint and its System settings description below — §21.7 h
 |---|---|---|
 | `atm.crewRoles.title` | القادة والأخصائيون | Leaders and specialists |
 | `atm.crewRoles.columns.code` / `name` / `jobTitle` / `role` | الكود / الاسم / الوظيفة / الدور | Code / Name / Job title / Role |
+| `atm.crewRoles.columns.nickname` (*since §27*) | اسم الشهرة | Nickname |
+| `atm.crewRoles.nickname.saved` / `cleared` / `failed` (*since §27*) | تم حفظ اسم الشهرة / تم حذف اسم الشهرة, with «name — nickname» or the name on the second line / تعذَّر حفظ اسم الشهرة: {{name}} | Nickname saved / Nickname removed / Could not save the nickname of {{name}} |
 | `atm.crewRoles.columns.serial` (as built, S7: the «م» column of §10.13, §10.17) | م | No. |
 | `atm.crewRoles.role.leader` / `specialist` | قائد / أخصائي | Leader / Specialist |
 | `atm.crewRoles.unset` (§18 changed it to حسب الوظيفة / By job title; §20 restored it) | لم يُحدَّد بعد | Not set yet |
-| `atm.crewRoles.search` | بحث بالاسم أو الكود | Search by name or code |
+| `atm.crewRoles.search` (*§27 changed it; before: بحث بالاسم أو الكود / Search by name or code*) | بحث بالاسم أو الشهرة أو الكود | Name, nickname or code |
+| `atm.crew.pools.search`, `atm.crew.filter.person`, `atm.crew.filter.personHint` (*since §27*) | اسم أو شهرة أو كود / قائد أو أخصائي — الاسم أو اسم الشهرة أو الكود / اسم أو شهرة أو كود | Name, nickname or code / Leader or specialist — name, nickname or code / Name, nickname or code |
 | `atm.crewRoles.counts` (§18 changed it; §20 restored it) | القادة {{leaders}} · الأخصائيون {{specialists}} · لم يُحدَّد {{unset}} | Leaders {{leaders}} · Specialists {{specialists}} · Not set {{unset}} |
 | `atm.crewRoles.rule` | القائد يوضع في خانة القائد فقط، والأخصائي في أي خانة | A leader takes the leader's slot only; a specialist takes any slot |
 | `atm.crewRoles.saved.leader` / `saved.specialist` | تم: {{name}} قائدًا / تم: {{name}} أخصائيًا | Done: {{name}} is a leader / Done: {{name}} is a specialist |
@@ -8045,6 +8139,34 @@ some of them for D1–D4 (C.2, R-6). S5's own cases are in two new files (§12.8
 ---
 
 ## Review log
+
+### Review of §27 — 2026-12-30
+
+Four lenses over the built change (the server, the ATM screens, cash transfer and the shared pieces, what a
+person sees and these pages), each finding tried again by a second reader: 14 findings, all true in whole or in
+part, two of them found more than once. Nothing on a cash-transfer screen had changed. Fixed, with their cases:
+
+- **A nickname typed whole into the leader's box, then «حفظ», saved the row without that leader** and said that
+  it was saved. The worst of them (NN-5).
+- **A branch's desk was not told of a new nickname** on an open maintenances or feedings page, and a desk
+  without the crew's permission never read it again; this page said five minutes (§27.2).
+- **The new column pushed «ليس ضمن التشغيلة» past the table's edge on an upright tablet**, and in English up to
+  1024 pixels: the four options stand two by two below 1024, and «لم يُحدَّد بعد» under them below 1100.
+- **The toast cut the nickname it confirmed**; it is on the second line now. The board's lists found somebody by a
+  nickname and showed it nowhere; the person's card says it (NN-4).
+- **Text could be lost:** a refused nickname when a search took its row away, and one being typed when a
+  re-read failed.
+- **Smaller:** two desks naming one person together, one of them refused; an invisible mark saved as a
+  nickname; «name (code)» no longer found in the close's picker; a column filter opened before the nicknames
+  arrived; this page's search words cut in English.
+
+Two readers then read those fixes, each finding tried again by another: five findings, all true, none in the server
+or on a cash-transfer screen. Fixed: the first tablet layout held in Arabic only, and its narrower box cut ordinary
+nicknames; a row that a search took away and brought back before its save was answered showed the text refused
+before, and passing through the box saved that over the nickname just recorded (the page holds what is on its way
+now, not the box); the layout had no case; and §27.3 named one rule where there are two.
+
+Not changed: a nickname of a mark or an emoji alone («-») is stored as typed, though no search finds it.
 
 ### Review of §26 — 2026-12-24
 

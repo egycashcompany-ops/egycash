@@ -261,6 +261,13 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['atm', 'crewBoard'],
     ['atm', 'standingCrew'],
   ],
+  // «اسم الشهرة» (§27): the same lists, and the leaders the maintenances and feedings are searched by.
+  'atm.crewNickname': [
+    ['atm', 'crewRoles'],
+    ['atm', 'crewBoard'],
+    ['atm', 'standingCrew'],
+    ['atm', 'leaders'],
+  ],
   'atm.crewBoard': [
     ['atm', 'crewBoard'],
     ['atm', 'crewRoles'],

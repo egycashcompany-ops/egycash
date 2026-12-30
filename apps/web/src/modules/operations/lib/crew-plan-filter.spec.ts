@@ -86,6 +86,19 @@ describe('the person — a captain’s or a specialist’s name or code', () => 
       ),
     ).toBe(false);
   });
+
+  // atm-crew-board.md §27 — «اسم الشهرة»: an ATM person's alone.
+  it('finds a nickname, folded, for whoever carries one', () => {
+    const led = row('r', { slots: { captain: ['a'], specialist1: [], specialist2: [] } });
+    const called = (): { fullNameAr: string; code: string; nickname: string } => ({
+      fullNameAr: 'أحمد سمير',
+      code: '1203',
+      nickname: 'أبو علي',
+    });
+    expect(matchesPerson(led, 'ابو على', called)).toBe(true);
+    expect(matchesPerson(led, 'سمير', called)).toBe(true);
+    expect(matchesPerson(led, 'ابو على', memberOf)).toBe(false);
+  });
 });
 
 describe('the direction — each area a direction names, and «بدون اتجاه»', () => {

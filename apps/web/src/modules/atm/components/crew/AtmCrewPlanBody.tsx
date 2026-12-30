@@ -123,6 +123,7 @@ import {
   NO_SHIFT_TYPE,
   PLAN_POOLS,
   awayOf,
+  crewSearchTexts,
   matchesShiftType,
   planRowCard,
   rowPeople,
@@ -869,7 +870,7 @@ export const AtmCrewPlanBody = ({
       people
         .filter((one) => one.inCrew)
         .map((one) => byId.get(one.employeeId))
-        .filter((member): member is OperationsCrewMemberDto => member !== undefined),
+        .filter((member) => member !== undefined),
     [people, byId],
   );
   const memberOf = (employeeId: string): OperationsCrewMemberDto | undefined =>
@@ -965,7 +966,7 @@ export const AtmCrewPlanBody = ({
             rowName(row),
             row.sectorId === null ? null : sectorPlainName(row.sectorId),
             row.direction,
-            ...rowPeople(row).flatMap((id) => [shownMember(id).fullNameAr, shownMember(id).code]),
+            ...rowPeople(row).flatMap((id) => crewSearchTexts(shownMember(id))),
           ],
           touchSearch,
         )
@@ -2953,8 +2954,8 @@ export const AtmCrewPlanBody = ({
               type="search"
               density="tight"
               data-filter-person="true"
-              aria-label={t('operations.crewPlan.filter.person')}
-              placeholder={t('operations.crewPlan.filter.personHint')}
+              aria-label={t('atm.crew.filter.person')}
+              placeholder={t('atm.crew.filter.personHint')}
               value={rowFilter.person}
               onChange={(event) =>
                 setRowFilter((current) => ({ ...current, person: event.target.value }))

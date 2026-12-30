@@ -1200,6 +1200,11 @@ export interface AtmLeaderOptionDto {
   name: string;
   /** HR's employee code — tells two people of one name apart in the picker. */
   code: string;
+  /**
+   * «اسم الشهرة» from «القادة والأخصائيون», or null (docs/12-planning/atm-crew-board.md §27): found by
+   * the pickers' and the leader filters' searches, and never what is written — `name` is.
+   */
+  nickname: string | null;
 }
 
 // ── Mail tickets (legacy `atm_mails`) ───────────────────────────────────────────────────────────

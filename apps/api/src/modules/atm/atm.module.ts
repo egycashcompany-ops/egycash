@@ -613,6 +613,8 @@ export const atmModule: ModuleManifest = {
     'atm_crew_assignments',
     'atm_crew_days',
     'atm_crew_roles',
+    // «اسم الشهرة» (§27): what a person of the crews is called — one per person, as the role is.
+    'atm_crew_nicknames',
     // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.5): each van's standing rows,
     // and the per-branch version head its save moves.
     'atm_standing_crews',

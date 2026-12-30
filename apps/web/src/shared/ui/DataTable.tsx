@@ -217,6 +217,11 @@ export interface DataTableProps<T> {
     generation?: number;
     /** The columns whose list starts over each time it opens (`ColumnFilterSelect` `freshOnOpen`). */
     freshOnOpen?: readonly string[];
+    /**
+     * What a column's value is also known by, or null (`ColumnFilterSelect` `note`). One function for as
+     * long as its answers are the same: an open list is made again when it is another.
+     */
+    note?: (key: string, value: string) => string | null;
   };
   /**
    * A HEADER LINE BEFORE EACH RUN OF ROWS THAT SHARE A GROUP. The ATM open boards use it, grouped
@@ -607,6 +612,12 @@ export const DataTable = <T,>({
                       label={columnFilters.label(c.header)}
                       columnKey={c.key}
                       freshOnOpen={columnFilters.freshOnOpen?.includes(c.key) === true}
+                      {...(columnFilters.note === undefined
+                        ? {}
+                        : {
+                            note: (value: string) => columnFilters.note?.(c.key, value) ?? null,
+                            noteKey: columnFilters.note,
+                          })}
                     />
                   )}
                 </th>

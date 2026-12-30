@@ -674,7 +674,8 @@ describe('a list that floats — a table’s column filter, «يكون Drop Down
       /const matchesRow =\s+pickMatches && !remote && \/\[\\p\{L\}\\p\{N\}\]\/u\.test\(query\)/,
     );
     // The owner's matcher, when given, replaces the app's own rule.
-    expect(source).toContain('(match ?? foldIncludes)(o.label, query)');
+    // It reads the option's own search words when it has them, else its label.
+    expect(source).toContain('(match ?? foldIncludes)(o.searchText ?? o.label, query)');
   });
 
   it('closes when its trigger scrolls out of sight — off the screen or out of a clipping box', () => {
@@ -719,7 +720,7 @@ describe('a list that floats — a table’s column filter, «يكون Drop Down
       join(dirname(fileURLToPath(import.meta.url)), 'MultiSelect.tsx'),
       'utf8',
     );
-    expect(source).toContain('[open, pickedKey, loadOptions === undefined]');
+    expect(source).toContain('[open, pickedKey, loadOptions === undefined, loadKey]');
     expect(source).not.toMatch(/const listed = open && loadOptions/);
     expect(source).not.toContain('setSpot((current)');
     expect(source).toContain('if (sameSpot(spotRef.current, next)) return;');

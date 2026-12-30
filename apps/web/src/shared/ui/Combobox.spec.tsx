@@ -2,9 +2,12 @@
 //
 // `apps/web` has no DOM to open a list in, so what a closed box renders is checked here, and the
 // sizes of the parts that only an open box draws are checked where they live: `COMBOBOX_DENSITY`.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Combobox, COMBOBOX_DENSITY, createOffer } from './Combobox';
+import { aliasOption, Combobox, COMBOBOX_DENSITY, createOffer } from './Combobox';
 
 const box = (density?: 'default' | 'tight' | 'touch', value = ''): string =>
   renderToStaticMarkup(
@@ -80,6 +83,32 @@ describe('a closed box', () => {
 
 // The «add» row (`onCreate`) — what it offers, and when it offers nothing. The row itself only
 // exists in an OPEN list, which this DOM-less suite cannot draw, so the rule is pinned here.
+describe('aliasOption — a short name typed whole (`optionAliases`)', () => {
+  const aliases = (option: string): readonly string[] => (option === 'o1' ? ['أبو علي'] : ['علي']);
+
+  it('is the one option found, folded', () => {
+    expect(aliasOption(['o1'], ' ابو على ', aliases)).toBe('o1');
+  });
+
+  it('chooses nobody while the list holds another, for a part, for a blank, or for none found', () => {
+    expect(aliasOption(['o1', 'o2'], 'أبو علي', aliases)).toBeUndefined();
+    expect(aliasOption(['o1'], 'أبو', aliases)).toBeUndefined();
+    expect(aliasOption(['o1'], '  ', aliases)).toBeUndefined();
+    expect(aliasOption([], 'أبو علي', aliases)).toBeUndefined();
+  });
+
+  it('is asked only when the box is left, and only of an owner who gives the names', () => {
+    const source = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), 'Combobox.tsx'),
+      'utf8',
+    );
+    expect(source.match(/aliasOption\(/gu)).toHaveLength(1);
+    expect(source).toContain(
+      '(optionAliases === undefined ? undefined : aliasOption(matches, query, optionAliases))',
+    );
+  });
+});
+
 describe('createOffer — the «add what was typed» row', () => {
   const branches = ['فرع التحرير', 'فرع المعادي'];
 

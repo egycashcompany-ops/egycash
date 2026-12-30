@@ -37,6 +37,7 @@ import {
   addDaysYmd,
   atmWorkDayOf,
   cairoWallClockInstant,
+  type AtmLeaderOptionDto,
   type AtmMaintenanceDto,
   type AtmReplenishmentDto,
   type Locale,
@@ -844,14 +845,14 @@ describe('the maintenance board’s «نوع الخدمة» list knows the «ب�
 });
 
 describe('the leader field carries the «الوردية» box, ticked by default', () => {
-  const ATM_PEOPLE = [
-    { employeeId: 'e1', name: 'أحمد سعيد محمد', code: '0101' },
-    { employeeId: 'e2', name: 'محمود علي حسن', code: '0102' },
+  const ATM_PEOPLE: AtmLeaderOptionDto[] = [
+    { employeeId: 'e1', name: 'أحمد سعيد محمد', code: '0101', nickname: null },
+    { employeeId: 'e2', name: 'محمود علي حسن', code: '0102', nickname: 'أبو علي' },
   ];
   const field = (
     shiftWide: boolean,
     many: boolean,
-    people: typeof ATM_PEOPLE = ATM_PEOPLE,
+    people: readonly AtmLeaderOptionDto[] = ATM_PEOPLE,
     value = '',
   ): string => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -332,6 +332,38 @@ export const SetAtmCrewRoleSchema = z
   .strict();
 export type SetAtmCrewRole = z.infer<typeof SetAtmCrewRoleSchema>;
 
+/** «اسم الشهرة» — how long one may be: a name people are called by, not HR's four-part one. */
+export const ATM_CREW_NICKNAME_MAX = 60;
+
+/**
+ * «اسم الشهرة» as it is recorded: the invisible marks a paste brings dropped, one space between its words,
+ * none around it (`normalizeOperationsDirection`), and nothing left is no nickname (null). The roles page
+ * asks this before it saves, so what it compares is what is stored.
+ */
+export const tidyAtmCrewNickname = (typed: string): string | null => {
+  const tidied = normalizeOperationsDirection(typed);
+  return tidied === '' ? null : tidied;
+};
+
+/**
+ * `PUT /atm/crew-roles/:employeeId/nickname` — §27, the owner, 2026-12-30: «عاوز اضيف بعد الاسم nice name
+ * اقدر اعمل سيرش به فى التشغيلة او الصيانات او التغذية يعتبر فى الatm كله». Null, or nothing but spaces,
+ * takes it back. Two people may be called by one nickname.
+ */
+export const SetAtmCrewNicknameSchema = z
+  .object({
+    branchId: objectId(),
+    nickname: z
+      .string()
+      .check(utf16Max(ATM_CREW_NICKNAME_MAX))
+      .regex(/^[^\p{Cc}]*$/u)
+      .check(validBeforeTransform())
+      .transform(tidyAtmCrewNickname)
+      .nullable(),
+  })
+  .strict();
+export type SetAtmCrewNickname = z.infer<typeof SetAtmCrewNicknameSchema>;
+
 /** `GET /atm/crew-board/context` — the branches the board and the roles screen may be read for. */
 export interface AtmCrewContextDto {
   /** In the top bar's order, named as the top bar names them. */
@@ -394,6 +426,8 @@ export interface AtmCrewPersonDto {
   employeeId: string;
   code: string;
   fullNameAr: string;
+  /** «اسم الشهرة» (§27), or null: what the crew screens' searches find beside the name and the code. */
+  nickname: string | null;
   status: string;
   jobTitle: { id: string; name: LocalizedString } | null;
   phone: string | null;
@@ -545,6 +579,8 @@ export interface AtmCrewRolePersonDto {
   employeeId: string;
   code: string;
   fullNameAr: string;
+  /** «اسم الشهرة» (§27), or null while none is recorded. */
+  nickname: string | null;
   jobTitle: { id: string; name: LocalizedString } | null;
   /** «ليس ضمن التشغيلة» is one of the four (§26); with none recorded, D7's specialist. */
   role: AtmCrewRoleChoice;

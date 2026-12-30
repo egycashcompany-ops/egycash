@@ -54,6 +54,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // audit row is a day's going out to its crew (§25).
   'atm.crewAssignment': { permission: 'atmCrew.view' },
   'atm.crewRole': { permission: 'atmCrew.view' },
+  // «اسم الشهرة» (§27) is audited as its own record, and said again WITH the branch, for the branch's
+  // desks: this topic, and not `atm.crewBoard`, is what makes a page read the leader list again.
+  'atm.crewNickname': { permission: 'atmCrew.view' },
   'atm.crewBoard': { permission: 'atmCrew.view' },
   // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.10.4, SC-17): a standing save
   // audits each row on the board's key, then sends the branch signal `atm.crewBoard` (no date).

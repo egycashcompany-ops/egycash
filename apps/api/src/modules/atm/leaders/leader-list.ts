@@ -20,9 +20,13 @@ export { isAtmDepartmentName } from '@ecms/contracts';
 /**
  * The pickers' names: working employees only (an exited one is excluded the way operations
  * excludes them), each person once, in Arabic alphabetical order — the code breaks a tie, so two
- * people of one name keep one order.
+ * people of one name keep one order. `nicknameOf` — «اسم الشهرة» by employee (docs/12-planning/
+ * atm-crew-board.md §27) — is carried beside the name for the searches to find, and orders nothing.
  */
-export const toLeaderOptions = (employees: readonly DirectoryEmployee[]): AtmLeaderOptionDto[] => {
+export const toLeaderOptions = (
+  employees: readonly DirectoryEmployee[],
+  nicknameOf: ReadonlyMap<string, string>,
+): AtmLeaderOptionDto[] => {
   const byId = new Map<string, AtmLeaderOptionDto>();
   for (const employee of employees) {
     if (employee.status === 'exited' || byId.has(employee.employeeId)) continue;
@@ -30,6 +34,7 @@ export const toLeaderOptions = (employees: readonly DirectoryEmployee[]): AtmLea
       employeeId: employee.employeeId,
       name: employee.fullNameAr,
       code: employee.code,
+      nickname: nicknameOf.get(employee.employeeId) ?? null,
     });
   }
   return [...byId.values()].sort(

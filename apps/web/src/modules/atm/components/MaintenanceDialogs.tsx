@@ -26,6 +26,7 @@ import {
   useCloseAtmMaintenances,
   useUpdateAtmMaintenance,
 } from '../api/atm-queries';
+import { withNickname } from '../lib/leader-nicknames';
 import { LeaderField } from './ReplenishmentDialogs';
 import {
   changedOpenTime,
@@ -40,9 +41,16 @@ export const sharedLeader = (rows: readonly { leaderName: string | null }[]): st
   return names.size === 1 ? ([...names][0] ?? '') : '';
 };
 
-/** Pure: how the close picker shows one person — «name (code)», as the HR pickers do. */
+/** Pure: one person of the close picker as it commits them — «name (code)», as the HR pickers do. */
 export const leaderOptionLabel = (option: AtmLeaderOptionDto): string =>
   `${option.name} (${option.code})`;
+
+/**
+ * Pure: the same person as the picker shows them, with «اسم الشهرة» after the name when there is one
+ * (atm-crew-board.md §27). Typing finds either text: «name (code)» is still one of them.
+ */
+export const leaderOptionShown = (option: AtmLeaderOptionDto): string =>
+  `${withNickname(option.name, option.nickname)} (${option.code})`;
 
 export const CloseMaintenanceDialog = ({
   open,
@@ -62,11 +70,12 @@ export const CloseMaintenanceDialog = ({
   const pickerId = useId();
   const [leaderEmployeeId, setLeaderEmployeeId] = useState('');
   const people = options.data ?? [];
-  // The box offers the LABELS, so a search reads what the reader sees («name (code)») and never
-  // the employee id behind it; a picked label maps back to its id.
+  // The box offers the LABELS («name (code)») and shows them with the nickname, so a search reads what the
+  // reader sees and never the employee id behind it; a picked label maps back to its id.
   const labels = people.map(leaderOptionLabel);
   const idOfLabel = new Map(people.map((option, index) => [labels[index], option.employeeId]));
   const labelOfId = new Map(people.map((option, index) => [option.employeeId, labels[index]]));
+  const personOfLabel = new Map(people.map((option, index) => [labels[index], option]));
 
   useEffect(() => {
     if (open) setLeaderEmployeeId('');
@@ -129,6 +138,14 @@ export const CloseMaintenanceDialog = ({
               id={pickerId}
               value={labelOfId.get(leaderEmployeeId) ?? ''}
               options={labels}
+              optionLabel={(label) => {
+                const person = personOfLabel.get(label);
+                return person === undefined ? label : leaderOptionShown(person);
+              }}
+              optionAliases={(label) => {
+                const nickname = personOfLabel.get(label)?.nickname;
+                return nickname == null ? [] : [nickname];
+              }}
               onChange={(label) => setLeaderEmployeeId(idOfLabel.get(label) ?? '')}
               placeholder={t('atm.maintenance.pickEmployee')}
               emptyText={t(options.isLoading ? 'common.loading' : 'common.noResults')}

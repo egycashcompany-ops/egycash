@@ -720,9 +720,29 @@ export const countFree = (
     .length;
 };
 
-/** The pools' search: the name or the code (folded), and the icons (AND). */
+/**
+ * A person as the boards' searches read them: HR's name and code and, on the ATM screens alone, «اسم
+ * الشهرة» (docs/12-planning/atm-crew-board.md §27). A cash-transfer crew carries none, so its searches
+ * find exactly what they found.
+ */
+export type CrewSearchable = Pick<OperationsCrewMemberDto, 'fullNameAr' | 'code'> & {
+  nickname?: string | null;
+};
+
+/** «اسم الشهرة» of a person the shared pieces draw, or null: none recorded, or a cash-transfer crew's. */
+export const crewNickname = (member: CrewSearchable): string | null => member.nickname ?? null;
+
+/** Every text a search finds a person by. */
+export const crewSearchTexts = (member: CrewSearchable): string[] =>
+  [member.fullNameAr, member.code, crewNickname(member)].filter((text) => text !== null);
+
+/** Does the search find this person — by any one of their texts, folded? */
+export const crewSearchFinds = (member: CrewSearchable, search: string): boolean =>
+  crewSearchTexts(member).some((text) => foldIncludes(text, search));
+
+/** The pools' search: the name, the code or the nickname (folded), and the icons (AND). */
 export const matchesPoolQuery = (member: OperationsCrewMemberDto, query: PlanPoolQuery): boolean =>
-  (foldIncludes(member.fullNameAr, query.search) || foldIncludes(member.code, query.search)) &&
+  crewSearchFinds(member, query.search) &&
   // Through `memberHolds`: «سلاح» is the Security register's answer and not a tick of
   // Operations' own (SEC-4b), and a member with no requirements row can still hold a licence.
   query.flags.every((flag) => memberHolds(member, flag));

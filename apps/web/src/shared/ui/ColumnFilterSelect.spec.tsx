@@ -2,6 +2,7 @@
 // A closed list's markup does not depend on most of these props — the list, the search rule, the
 // «every match» row and the floating panel show only when it is open, which a static render never
 // is — so they are pinned here on the props `ColumnFilterSelect` hands its `MultiSelect`.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
@@ -82,6 +83,33 @@ describe('a column filter is a MultiSelect that…', () => {
       { value: '', label: '(فارغ)' },
     ]);
     expect(props.value).toEqual(['70493', '']);
+  });
+
+  // atm-crew-board.md §27 — «اسم الشهرة» beside a leader's name.
+  it('a value also known by another word: found by it and drawn with it, named and picked alone', () => {
+    const props = render({
+      choices: () => ['70492', '70493'],
+      value: ['70492'],
+      note: (value) => (value === '70492' ? 'أبو علي' : null),
+    });
+    const [called, plain] = props.loadOptions();
+    expect(called).toMatchObject({ value: '70492', label: '70492', searchText: '70492 أبو علي' });
+    expect(renderToStaticMarkup(called?.tag as JSX.Element)).toContain('>أبو علي</span>');
+    expect(columnSearchMatches(called?.searchText ?? '', 'ابو على')).toBe(true);
+    // Whoever has none is the option a column has always had.
+    expect(plain).toEqual({ value: '70493', label: '70493' });
+    // The closed trigger names the value itself.
+    expect(props.options.map((one) => one.label)).toEqual(['70492']);
+  });
+
+  it('an open list is made again when the notes change — they may arrive after it was opened', () => {
+    const noteKey = {};
+    expect(render({ note: () => null, noteKey }).loadKey).toBe(noteKey);
+    // A column without notes says nothing of them, and its list is made as it always was.
+    expect(render({}).loadKey).toBeUndefined();
+    const table = readFileSync(new URL('./DataTable.tsx', import.meta.url), 'utf8');
+    // The page's own function, not the one made for the column on every render.
+    expect(table).toContain('noteKey: columnFilters.note,');
   });
 
   it('reports the picks as they are', () => {

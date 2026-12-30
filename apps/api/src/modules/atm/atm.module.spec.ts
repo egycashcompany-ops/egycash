@@ -132,6 +132,7 @@ describe('atm module manifest (ATM Operations port)', () => {
       'atm_crew_assignments',
       'atm_crew_days',
       'atm_crew_lines',
+      'atm_crew_nicknames',
       'atm_crew_roles',
       'atm_crew_sectors',
       'atm_crew_types',

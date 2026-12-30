@@ -75,6 +75,7 @@ import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useBoardFilters } from '../lib/useBoardFilters';
 import { useColumnFilters } from '../../../shared/ui/useColumnFilters';
 import { FRESH_ON_OPEN } from '../lib/fresh-filters';
+import { useLeaderFilterNote } from '../lib/leader-nicknames';
 
 /**
  * Remembered across visits: this screen's filters and order. `page` is derived, never kept — and
@@ -104,6 +105,8 @@ export const ReplenishmentsPage = (): JSX.Element => {
   // multi-pick drop-downs): they narrow the rows the bank and area filters brought back, before
   // the day view and its counts.
   const columnFilters = useColumnFilters();
+  // «القائد» is found by «اسم الشهرة» too (atm-crew-board.md §27).
+  const leaderNote = useLeaderFilterNote();
   const board = useBoardView([sp, setSp], rows, sheetColumns, now, columnFilters.values);
 
   // Selection is over the rows of the view on screen — another day's rows are another table.
@@ -336,6 +339,7 @@ export const ReplenishmentsPage = (): JSX.Element => {
               generation: columnFilters.generation,
               freshOnOpen: FRESH_ON_OPEN,
               label: (header) => t('atm.common.filterColumn', { column: header }),
+              note: leaderNote,
             }}
             group={areaGroupLine(t, locale)}
             stickyHead

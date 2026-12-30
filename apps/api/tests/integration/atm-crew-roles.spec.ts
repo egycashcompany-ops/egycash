@@ -5,19 +5,22 @@
 //     is checked on the server; a role change edits no saved crew row;
 //   · R-5 — the people are the leader list's: the departments ticked on the existing card «موظفو
 //     الصراف الآلي — قائمة القائد» (`atm.maintenanceLeaderDepartmentIds`), or none ticked the
-//     departments named for ATM; the card and the leader pickers answer as they always did.
+//     departments named for ATM; the card and the leader pickers answer as they always did;
+//   · §27 «عاوز اضيف بعد الاسم nice name اقدر اعمل سيرش به … فى الatm كله» — the nickname, saved by the
+//     role's rules and answered by every list the ATM screens search a person in.
 //
 // Synthetic data only: invented branches, departments, people and vans. This file boots its own
 // database.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
   ErrorCodes,
   SettingKeys,
   addDaysYmd,
+  branchTopicRoom,
   cairoYmd,
   platformPermissions,
   type AtmCrewBoardDto,
@@ -36,9 +39,19 @@ import { userService } from '../../src/platform/users';
 import { settingsService } from '../../src/platform/settings';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
+import { emitToRoom } from '../../src/infrastructure/realtime/socket-server';
+import type * as SocketServer from '../../src/infrastructure/realtime/socket-server';
 import { AtmCrewAssignmentModel } from '../../src/modules/atm/crew/crew-assignment.model';
+import { AtmCrewNicknameModel } from '../../src/modules/atm/crew-roles/crew-nickname.model';
+import { atmCrewNicknameRepository } from '../../src/modules/atm/crew-roles/crew-nickname.repository';
 import { AtmCrewRoleModel } from '../../src/modules/atm/crew-roles/crew-role.model';
 import { type AuthContext } from '../../src/shared/types';
+
+// The publisher's ONE output seam is watched; everything still reaches the real emitter.
+vi.mock('../../src/infrastructure/realtime/socket-server', async (importOriginal) => {
+  const actual = await importOriginal<typeof SocketServer>();
+  return { ...actual, emitToRoom: vi.fn(actual.emitToRoom) };
+});
 
 const PASSWORD = 'Str0ng#Pass!';
 let replSet: MongoMemoryReplSet | null = null;
@@ -163,6 +176,8 @@ const roles = async (branchId: string, as = token.org): Promise<AtmCrewRolesDto>
 };
 const setRole = (employeeId: string, body: object, as = token.org) =>
   call('put', `/atm/crew-roles/${employeeId}`, as, body);
+const setNickname = (employeeId: string, body: object, as = token.org) =>
+  call('put', `/atm/crew-roles/${employeeId}/nickname`, as, body);
 const board = async (branchId: string): Promise<AtmCrewBoardDto> => {
   const res = await call('get', `/atm/crew-board?date=${DAY}&branchId=${branchId}`, token.org);
   expect(res.status, JSON.stringify(res.body)).toBe(200);
@@ -182,12 +197,16 @@ const leaderOptions = async (): Promise<AtmLeaderOptionDto[]> => {
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   return data<AtmLeaderOptionDto[]>(res);
 };
-const roleAudits = async (entityId: string, count: number) => {
+const roleAudits = async (
+  entityId: string,
+  count: number,
+  entityType: 'crewRole' | 'crewNickname' = 'crewRole',
+) => {
   const deadline = Date.now() + 3000;
   for (;;) {
     const entries = await AuditLogModel.find({
       'entityRef.moduleId': 'atm',
-      'entityRef.entityType': 'crewRole',
+      'entityRef.entityType': entityType,
       'entityRef.entityId': entityId,
     })
       .sort({ at: 1 })
@@ -524,5 +543,110 @@ describe('«القادة والأخصائيون» (B3, D9)', () => {
       role: 'specialist',
       roleRecorded: true,
     });
+  });
+
+  // The owner, 2026-12-30: «عاوز اضيف بعد الاسم nice name اقدر اعمل سيرش به فى التشغيلة او الصيانات او
+  // التغذية يعتبر فى الatm كله» (§27).
+  it('25 — «اسم الشهرة»: saved tidied and audited, answered by every list, and taken back', async () => {
+    const person = await mkEmployee('سامح تجريبي', A, atmDeptA);
+    const employeeId = new Types.ObjectId(person);
+    const listed = (await roles(A)).people.find((p) => p.employeeId === person);
+    expect(listed).toMatchObject({ nickname: null, roleRecorded: false });
+    // Nothing recorded, nothing to take back: no row.
+    expect((await setNickname(person, { branchId: A, nickname: null })).status).toBe(200);
+    expect(await AtmCrewNicknameModel.countDocuments({ employeeId })).toBe(0);
+
+    const set = await setNickname(
+      person,
+      { branchId: A, nickname: '  أبو   تجربة ' },
+      token.aPlanner,
+    );
+    expect(set.status, JSON.stringify(set.body)).toBe(200);
+    // A nickname sets no role.
+    expect(data<AtmCrewRolePersonDto>(set)).toMatchObject({
+      employeeId: person,
+      fullNameAr: 'سامح تجريبي',
+      nickname: 'أبو تجربة',
+      roleRecorded: false,
+    });
+    const nicknameIn = (list: { employeeId: string; nickname: string | null }[]) =>
+      list.find((one) => one.employeeId === person)?.nickname;
+    expect(nicknameIn((await roles(A)).people)).toBe('أبو تجربة');
+    expect(nicknameIn((await board(A)).people)).toBe('أبو تجربة');
+    expect(nicknameIn(await leaderOptions())).toBe('أبو تجربة');
+    // The name a maintenance or a feeding records is still HR's.
+    expect((await leaderOptions()).find((o) => o.employeeId === person)?.name).toBe('سامح تجريبي');
+
+    // Pressed again as it is, it writes nothing; two people may share one.
+    expect((await setNickname(person, { branchId: A, nickname: 'أبو تجربة' })).status).toBe(200);
+    expect((await setNickname(atmA1, { branchId: A, nickname: 'أبو تجربة' })).status).toBe(200);
+    const taken = await setNickname(person, { branchId: A, nickname: '   ' });
+    expect(taken.status).toBe(200);
+    expect(data<AtmCrewRolePersonDto>(taken).nickname).toBeNull();
+    expect(nicknameIn(await leaderOptions())).toBeNull();
+    const rows = await AtmCrewNicknameModel.find({ employeeId }).lean().exec();
+    expect(rows).toHaveLength(1);
+    const audits = await roleAudits(String(rows[0]?._id), 2, 'crewNickname');
+    expect(audits.map((entry) => [entry.action, entry.changes])).toEqual([
+      [
+        'create',
+        expect.arrayContaining([
+          { field: 'employeeId', old: null, new: person },
+          { field: 'nickname', old: null, new: 'أبو تجربة' },
+        ]),
+      ],
+      ['update', [{ field: 'nickname', old: 'أبو تجربة', new: null }]],
+    ]);
+  });
+
+  it('26 — «اسم الشهرة»: the role’s own refusals — the crew, the branch, the permission, the text', async () => {
+    const outsider = await setNickname(techA1, { branchId: A, nickname: 'تجربة' });
+    expect(outsider.status).toBe(422);
+    expect(errorOf(outsider).code).toBe(ErrorCodes.ATM_CREW_PERSON_REFUSED);
+    expect(errorOf(outsider).details).toEqual([
+      { field: 'params.employeeId', code: 'NOT_CREW', message: techA1 },
+    ]);
+    const body = { branchId: A, nickname: 'تجربة' };
+    expect((await setNickname(atmA2, body, token.aViewer)).status).toBe(403);
+    expect((await setNickname(atmA2, body, token.viewOrgPlanB)).status).toBe(403);
+    expect(
+      (await setNickname(atmB1, { branchId: B, nickname: 'تجربة' }, token.aPlanner)).status,
+    ).toBe(400);
+    expect((await setNickname(atmA2, { nickname: 'تجربة' })).status).toBe(400);
+    expect((await setNickname(atmA2, { branchId: A, nickname: 'ن'.repeat(61) })).status).toBe(400);
+    expect((await roles(A)).people.find((p) => p.employeeId === atmA2)?.nickname).toBeNull();
+  });
+
+  it('27 — «اسم الشهرة»: the branch’s own desks are told, on the topic that names the leader list', async () => {
+    const emitted = vi.mocked(emitToRoom);
+    emitted.mockClear();
+    expect((await setNickname(atmA2, { branchId: A, nickname: 'تجربة' })).status).toBe(200);
+    const rooms = emitted.mock.calls.map(([room]) => room);
+    expect(rooms).toEqual(
+      expect.arrayContaining([
+        branchTopicRoom('atm.crewNickname', A),
+        branchTopicRoom('atm.crewBoard', A),
+      ]),
+    );
+    expect(rooms).not.toContain(branchTopicRoom('atm.crewNickname', B));
+  });
+
+  it('28 — «اسم الشهرة»: two desks name one person for the first time together — neither is refused, one row', async () => {
+    // At the write itself, where the two meet: over HTTP they seldom overlap.
+    for (let round = 0; round < 40; round += 1) {
+      const employeeId = String(new Types.ObjectId());
+      const names = ['تجربة أولى', 'تجربة ثانية'];
+      const writes = await Promise.all(
+        names.map((nickname) => atmCrewNicknameRepository.upsert(employeeId, nickname, A, adminId)),
+      );
+      const rows = await AtmCrewNicknameModel.find({ employeeId: new Types.ObjectId(employeeId) })
+        .lean()
+        .exec();
+      expect(rows).toHaveLength(1);
+      expect(names).toContain(rows[0]?.nickname);
+      // One of them created the row, and the other changed what it wrote.
+      expect(writes.map((write) => write.id)).toEqual(names.map(() => String(rows[0]?._id)));
+      expect(writes.filter((write) => write.before === null)).toHaveLength(1);
+    }
   });
 });

@@ -9,6 +9,8 @@
 //     their HR code, and says where the list is set while it is empty.
 //
 // Every id and name below is synthetic.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
@@ -37,12 +39,15 @@ import {
 import {
   CloseMaintenanceDialog,
   leaderOptionLabel,
+  leaderOptionShown,
   sharedLeader,
 } from './components/MaintenanceDialogs';
-import { exactOption } from '../../shared/ui/Combobox';
+import { aliasOption, exactOption } from '../../shared/ui/Combobox';
 import { leaderNames } from './components/ReplenishmentDialogs';
 import { atmLeaderDepartmentsKey, useSaveAtmLeaderDepartments } from './api/settings-queries';
 import { atmLeaderOptionsKey } from './api/atm-queries';
+import { leaderAliases } from './lib/leader-nicknames';
+import { foldIncludes } from '../../shared/lib/fold';
 import type * as SettingsApiModule from './api/settings-api';
 
 const t = (key: string, params?: Record<string, string | number>): string =>
@@ -95,9 +100,9 @@ const SAVED: AtmLeaderDepartmentsDto = {
 };
 
 const PEOPLE: AtmLeaderOptionDto[] = [
-  { employeeId: 'e1', name: 'أحمد سعيد محمد', code: '0101' },
-  { employeeId: 'e2', name: 'أحمد سعيد محمد', code: '0102' },
-  { employeeId: 'e3', name: 'محمود علي حسن', code: '0103' },
+  { employeeId: 'e1', name: 'أحمد سعيد محمد', code: '0101', nickname: null },
+  { employeeId: 'e2', name: 'أحمد سعيد محمد', code: '0102', nickname: null },
+  { employeeId: 'e3', name: 'محمود علي حسن', code: '0103', nickname: 'أبو علي' },
 ];
 
 // The close dialog renders through a portal; the static renderer has no DOM to portal into, so
@@ -297,12 +302,14 @@ describe('the leader pickers', () => {
     expect(submitDisabled(html)).toBe(true);
   });
 
-  it('shows each person with their HR code, so two of one name are told apart', () => {
-    expect(PEOPLE.map(leaderOptionLabel)).toEqual([
+  it('shows each person with their HR code, so two of one name are told apart — and «اسم الشهرة» (§27)', () => {
+    expect(PEOPLE.map(leaderOptionShown)).toEqual([
       'أحمد سعيد محمد (0101)',
       'أحمد سعيد محمد (0102)',
-      'محمود علي حسن (0103)',
+      'محمود علي حسن — أبو علي (0103)',
     ]);
+    // What is committed is «name (code)», as before the nickname.
+    expect(PEOPLE.map(leaderOptionLabel)[2]).toBe('محمود علي حسن (0103)');
   });
 
   it('the close searches what the reader sees — the labels — never the employee id behind them', () => {
@@ -310,8 +317,30 @@ describe('the leader pickers', () => {
     expect(html).not.toContain('value="e1"');
     // A typed HR code finds its person by the label; an id fragment finds nobody.
     const labels = PEOPLE.map(leaderOptionLabel);
-    expect(exactOption(labels, 'محمود علي حسن (0103)')).toBe('محمود علي حسن (0103)');
-    expect(exactOption(labels, 'e1')).toBeUndefined();
+    const shown = (label: string): string =>
+      leaderOptionShown(PEOPLE[labels.indexOf(label)] ?? PEOPLE[0]!);
+    // «name (code)», the form the HR pickers show, still names its person; so does the text on screen.
+    expect(exactOption(labels, 'محمود علي حسن (0103)', shown)).toBe(labels[2]);
+    expect(exactOption(labels, 'محمود علي حسن — أبو علي (0103)', shown)).toBe(labels[2]);
+    // «اسم الشهرة» alone finds its person, as an Arabic typist writes it.
+    expect(labels.filter((label) => foldIncludes(shown(label), 'ابو على'))).toEqual([labels[2]]);
+    expect(exactOption(labels, 'e1', shown)).toBeUndefined();
+  });
+
+  it('a nickname typed whole is its person when the box is left, and never a guess between two', () => {
+    const aliases = (name: string): readonly string[] => leaderAliases(PEOPLE, name);
+    const names = leaderNames(PEOPLE);
+    const found = (typed: string): string[] =>
+      names.filter((name) => foldIncludes([name, ...aliases(name)].join(' — '), typed));
+    expect(aliasOption(found('ابو على'), 'ابو على', aliases)).toBe('محمود علي حسن');
+    // A part of it chooses nobody, as a part of a name does.
+    expect(aliasOption(found('ابو'), 'ابو', aliases)).toBeUndefined();
+    // Both boxes say so to the picker.
+    for (const file of ['MaintenanceDialogs.tsx', 'ReplenishmentDialogs.tsx']) {
+      expect(
+        readFileSync(fileURLToPath(new URL(`./components/${file}`, import.meta.url)), 'utf8'),
+      ).toContain('optionAliases={(');
+    }
   });
 
   it('leaving a box on a whole name picks it — a part or a blank picks nothing', () => {

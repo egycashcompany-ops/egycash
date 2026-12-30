@@ -859,7 +859,8 @@ offered nobody, and the edit dialogs' leader stayed free text.
   name already on the row stays pickable, and the «الوردية» rule is unchanged (§4a). On a checked
   set of maintenances the box opens on the leader the rows share; «حفظ» waits for a change, and a
   clear is the ×, never a blank (the legacy's «empty clears» survives only as that explicit act). A
-  name typed in full is committed when the box is left (the shared `Combobox`); an empty list says
+  name typed in full is committed when the box is left (the shared `Combobox`), and since 2026-12-30 so is
+  «اسم الشهرة» when it finds one person alone (`atm-crew-board.md` §27); an empty list says
   where it is set, and a failed one says so.
 
 ### 6f. How the pages read, and how a table copies (2026-11-03)
@@ -1027,6 +1028,12 @@ are in `docs/12-planning/atm-crew-board.md` (D5–D12, §8–§10); what follows
 - **«ليس ضمن التشغيلة»** (2026-12-24, `atm-crew-board.md` §26.3) — «عاوز يبقى فيه اوبشن رابع انه ليس ضمن
   التشغيله»: a fourth option on «القادة والأخصائيون», for somebody who holds an ATM job and is not of the
   crew. They are offered on no board and stay on that page, to be brought back.
+- **«اسم الشهرة»** (2026-12-30, `atm-crew-board.md` §27) — «عاوز اضيف بعد الاسم nice name اقدر اعمل سيرش به فى
+  التشغيلة او الصيانات او التغذية يعتبر فى الatm كله»: a column after the name on «القادة والأخصائيون», typed
+  there by whoever sets the roles. Every search of a person on the ATM screens finds them by it: the crew
+  board, the standing crew, and the leader of a maintenance or a feeding, in the pickers and in the
+  column's filter. What a row records, a statement and Excel stay HR's name. One collection,
+  `atm_crew_nicknames`; cash transfer has none. The legacy had none.
 - **Not carried in v1** (told to the owner): «ألوان الأنواع» (the type colours stay editable on
   «البيانات المرجعية» → «أنواع التشغيل»), the direction box's «إضافة إلى القائمة», and the «محصنات»
   counts. («الطاقم الثابت» was on this list until the owner asked for it on 2026-12-08; it is the

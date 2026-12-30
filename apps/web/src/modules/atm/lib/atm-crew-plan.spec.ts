@@ -108,6 +108,7 @@ const person = (employeeId: string, over: Partial<AtmCrewPersonDto> = {}): AtmCr
   employeeId,
   code: employeeId.slice(-4),
   fullNameAr: `موظف تجريبي ${employeeId.slice(-2)}`,
+  nickname: null,
   status: 'active',
   jobTitle: null,
   phone: null,

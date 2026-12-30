@@ -346,6 +346,14 @@ describe('P3 — `offer`: the page hands the slot its list and the roles it offe
     expect(html).toContain('data-picker-offers-role="dual"');
   });
 
+  // atm-crew-board.md §27 — «اسم الشهرة»: an ATM person carries one; a cash-transfer crew never does.
+  it('draws a nickname after the code for whoever has one, and nothing for a crew without', () => {
+    const called = { ...LEADER, nickname: 'أبو علي' };
+    const html = picker({ members: [called, SPECIALIST] }, 'atm');
+    expect(html.match(/data-pick-nickname="true"[^>]*>أبو علي</gu)).toHaveLength(1);
+    expect(picker()).not.toContain('data-pick-nickname');
+  });
+
   it('draws the injected list and roles instead — the search handed to it', () => {
     const asked: string[] = [];
     const options: PickOption[] = [LEADER, SPECIALIST].map((member) => ({
@@ -391,7 +399,7 @@ describe('P3 — `offer`: the page hands the slot its list and the roles it offe
 // ── P4 — the screen scope `atm` ────────────────────────────────────────────────────────────────────
 
 describe('P4 — the scope `atm`', () => {
-  it('maps exactly the four keys of `ATM_WORDS`; every other key, and the other screens, as today', () => {
+  it('maps exactly the five keys of `ATM_WORDS`; every other key, and the other screens, as today', () => {
     expect(scopedKey('atm', 'operations.crewPlan.columns.captain')).toBe('atm.crew.columns.leader');
     expect(scopedKey('atm', 'operations.crewPlan.pools.empty.captains')).toBe(
       'atm.crew.pools.emptyLeaders',
@@ -400,11 +408,13 @@ describe('P4 — the scope `atm`', () => {
       'atm.crew.pools.emptySpecialists',
     );
     expect(scopedKey('atm', 'operations.crewPlan.viewOnly')).toBe('atm.crew.viewOnly');
+    expect(scopedKey('atm', 'operations.crewPlan.pools.search')).toBe('atm.crew.pools.search');
     expect([...ATM_WORD_KEYS].sort()).toEqual(
       [
         'atm.crew.columns.leader',
         'atm.crew.pools.emptyLeaders',
         'atm.crew.pools.emptySpecialists',
+        'atm.crew.pools.search',
         'atm.crew.viewOnly',
       ].sort(),
     );
@@ -460,6 +470,23 @@ describe('P5 — the person’s card on atm', () => {
     // The rest of the card is the board's: the role, the facts, the seat line.
     expect(atm).toContain(t('operations.crewPlan.role.captain'));
     expect(atm).toContain(t('operations.crewPlan.card.seat'));
+  });
+
+  it('says «اسم الشهرة» of a person who has one (§27), and nothing of it for anybody else', () => {
+    const called = { ...LEADER, nickname: 'أبو تجربة' };
+    const html = render(<PlanMemberCardBody member={called} mayReadCrew seat={null} />, {
+      scope: 'atm',
+    });
+    expect(html).toContain('data-plan-member-nickname="true">أبو تجربة<');
+    expect(text(html)).toContain(t('atm.crewRoles.columns.nickname'));
+    // A cash-transfer person carries none, so their card is what it was.
+    for (const scope of ['board', 'standing', 'atm'] as const) {
+      const plain = render(<PlanMemberCardBody member={LEADER} mayReadCrew seat={null} />, {
+        scope,
+      });
+      expect(plain).not.toContain('data-plan-member-nickname');
+      expect(text(plain)).not.toContain(t('atm.crewRoles.columns.nickname'));
+    }
   });
 
   it('keeps the attendance line on atm (the day’s facts)', () => {

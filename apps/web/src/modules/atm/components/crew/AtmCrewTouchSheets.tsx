@@ -32,6 +32,8 @@ import {
 import {
   PLAN_POOLS,
   awayOf,
+  crewNickname,
+  crewSearchTexts,
   shiftTypeChoices,
   type CrewSlot,
   type PlanPool,
@@ -133,7 +135,8 @@ const Sheet = ({
 );
 
 /**
- * One person of a list: his role's colour, his name and code, and where he sits or why he is away.
+ * One person of a list: his role's colour, his name, code and nickname (§27), and where he sits or why
+ * he is away.
  * `role` — said beside the code where the list holds more than one.
  */
 const PersonOption = ({
@@ -156,6 +159,7 @@ const PersonOption = ({
 }): JSX.Element => {
   const t = useT();
   const role = m.roleOf(member.employeeId);
+  const nickname = crewNickname(member);
   const away = awayOf(member);
   const placed = m.placedAt(member.employeeId);
   const words = (
@@ -167,6 +171,7 @@ const PersonOption = ({
           <bdi dir="ltr" className={NUM}>
             {member.code}
           </bdi>
+          {nickname !== null && ` · ${nickname}`}
           {sayRole && ` · ${t(`atm.crewRoles.role.${role}`)}`}
         </span>
       </span>
@@ -228,7 +233,7 @@ const SeatSheet = ({
       search={
         <TouchSearch
           mark="people"
-          label={t('operations.crewPlan.pools.search')}
+          label={t('atm.crew.pools.search')}
           value={search}
           onChange={setSearch}
         />
@@ -378,7 +383,7 @@ const PeopleSheet = ({
       search={
         <TouchSearch
           mark="people"
-          label={t('operations.crewPlan.pools.search')}
+          label={t('atm.crew.pools.search')}
           value={search}
           onChange={setSearch}
         />
@@ -916,10 +921,13 @@ const SwapSheet = ({
   const [search, setSearch] = useState('');
   const [what, setWhat] = useState<'all' | 'crew'>('all');
   const others = m.rows.filter((one) => one.key !== row.key && one.shift === row.shift);
-  const peopleOf = (one: AtmPlanRow): string[] =>
-    Object.values(one.slots).flatMap((ids) => ids.map((id) => m.memberOf(id).fullNameAr));
+  const peopleOf = (one: AtmPlanRow): OperationsCrewMemberDto[] =>
+    Object.values(one.slots).flatMap((ids) => ids.map((id) => m.memberOf(id)));
   const listed = others.filter((one) =>
-    matchesTouchSearch([m.vanOf(one), one.direction, ...peopleOf(one)], search),
+    matchesTouchSearch(
+      [m.vanOf(one), one.direction, ...peopleOf(one).flatMap(crewSearchTexts)],
+      search,
+    ),
   );
   return (
     <Sheet
@@ -981,7 +989,11 @@ const SwapSheet = ({
           <bdi className={cn(NUM, 'shrink-0 font-black')}>{m.vanOf(one)}</bdi>
           <span className="min-w-0 flex-1 text-[14px] font-semibold leading-5 text-slate-600 dark:text-slate-300">
             <span className="block break-words">{one.direction ?? '—'}</span>
-            <span className="block break-words">{peopleOf(one).join('، ')}</span>
+            <span className="block break-words">
+              {peopleOf(one)
+                .map((member) => member.fullNameAr)
+                .join('، ')}
+            </span>
           </span>
         </button>
       ))}

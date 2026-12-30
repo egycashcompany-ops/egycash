@@ -227,8 +227,8 @@ export const CrewPlanPool = ({
           </svg>
           <input
             type="search"
-            aria-label={`${title} — ${t('operations.crewPlan.pools.search')}`}
-            placeholder={t('operations.crewPlan.pools.search')}
+            aria-label={`${title} — ${t(scopedKey(scope, 'operations.crewPlan.pools.search'))}`}
+            placeholder={t(scopedKey(scope, 'operations.crewPlan.pools.search'))}
             value={query.search}
             onChange={(event) => onQueryChange({ ...query, search: event.target.value })}
             className="h-7 w-full rounded-lg border border-slate-300 bg-white pe-2 ps-8 text-[12.5px] font-bold text-slate-900 placeholder:font-semibold placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-500/25 dark:border-slate-700/80 dark:bg-[#080C14] dark:text-slate-100"

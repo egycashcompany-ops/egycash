@@ -34,6 +34,7 @@ import { EmployeeFileDocuments } from '../../employee-files/components/EmployeeF
 import { useEmployeeFiles } from '../../employee-files/api/employee-file-queries';
 import { CandidateTimeline } from '../../../recruitment/timeline/components/CandidateTimeline';
 import { useEmployee, useEmployeeActions, useEmployeeTimeline } from '../api/employee-queries';
+import { timelineTitle } from '../lib/timeline-title';
 
 const TABS = ['overview', 'personal', 'employment', 'leave', 'attendance', 'training', 'contracts', 'papers', 'payItems', 'adjustments', 'loans', 'payslips', 'settlement', 'documents', 'idCard', 'timeline', 'permissions', 'account'] as const;
 type Tab = (typeof TABS)[number];
@@ -254,15 +255,9 @@ const TimelineTab = ({ e }: { e: EmployeeDto }): JSX.Element => {
   // every render or on none — and the first render of this tab has no data yet.
   useDirectoryPage((data ?? []).map((item) => item.by));
   if (isLoading) return <LoadingState />;
-  const label = (item: { source: string; type: string }): string => {
-    if (item.source === 'action') return t(`employees.actionType.${item.type}`);
-    if (item.source === 'personal') return t('employees.timeline.personalDataUpdated');
-    if (item.source === 'note') return t('employeeFiles.event.note');
-    return t(`employeeFiles.event.${item.type}`);
-  };
   const entries: TimelineEntry[] = (data ?? []).map((item, i) => ({
     id: `${item.at}-${String(i)}`,
-    title: label(item),
+    title: timelineTitle(t, item),
     meta: formatDateTime(item.at, locale),
     // A leave's detail is «2026-01-07 → 2026-01-10 (4d)», written once for both languages: isolated
     // left to right (LRI … PDI), or an Arabic page draws the last day first and the arrow backwards.

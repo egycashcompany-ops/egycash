@@ -68,6 +68,19 @@ describe('«العطلات الرسمية»', () => {
     expect(off).toContain('>تفعيل<');
   });
 
+  // «←» for the year before, on the right of an Arabic page, pointed at the year itself.
+  it.each(['ar', 'en'] as const)(
+    'steps a year with chevrons that turn with the page (%s)',
+    (locale) => {
+      const html = render([], locale);
+      for (const key of ['leave.holidays.previousYear', 'leave.holidays.nextYear']) {
+        const button = html.slice(html.indexOf(`aria-label="${translate(locale, key)}"`));
+        expect(button.slice(0, button.indexOf('</button>'))).toContain('rtl:-scale-x-100');
+      }
+      expect(html).not.toMatch(/[←→]/);
+    },
+  );
+
   it('offers to edit and to delete each row', () => {
     const html = render([holiday()], 'en');
     for (const key of ['common.edit', 'leave.holidays.disable', 'common.delete']) {

@@ -7,6 +7,7 @@ import { useAppSelector } from '../../../../store';
 import { formatDate, toReaderNumeral } from '../../../../shared/lib/format';
 import { PageContainer, PageHeader } from '../../../../platform/layout/PageContainer';
 import { Button, Card, CardBody, LoadingState } from '../../../../shared/ui';
+import { ChevronEndIcon, ChevronStartIcon } from '../../../../shared/ui/icons';
 import { useLeaveCalendar, useWorkCalendar } from '../api/leave-queries';
 
 const iso = (d: Date): string => d.toISOString().slice(0, 10);
@@ -71,9 +72,25 @@ export const TeamCalendarPage = (): JSX.Element => {
         breadcrumbs={[{ label: t('leave.module.title'), to: '/leave' }, { label: t('leave.calendar.title') }]}
         actions={
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={() => move(-1)}>←</Button>
+            <Button
+              size="icon"
+              variant="secondary"
+              title={t('leave.calendar.previousMonth')}
+              aria-label={t('leave.calendar.previousMonth')}
+              onClick={() => move(-1)}
+            >
+              <ChevronStartIcon />
+            </Button>
             <span className="min-w-32 text-center text-sm font-medium" dir="ltr">{monthLabel}</span>
-            <Button size="sm" variant="secondary" onClick={() => move(1)}>→</Button>
+            <Button
+              size="icon"
+              variant="secondary"
+              title={t('leave.calendar.nextMonth')}
+              aria-label={t('leave.calendar.nextMonth')}
+              onClick={() => move(1)}
+            >
+              <ChevronEndIcon />
+            </Button>
           </div>
         }
       />

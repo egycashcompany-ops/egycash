@@ -2189,6 +2189,11 @@ its entry here in the same PR.
   - Names or amounts written in Latin letters keep their order around it too: «الوظيفة المقترحة», a cassette's change of a
     foreign-currency denomination, and a fingerprint copy between two machines.
   - In English, the moves in «الوظيفة المقترحة» pointed left; they point right now.
+- **A leave is named in the employee's timeline** (owner, 2026-12-30: «صلحهم»). Its title was a raw key
+  (`employeeFiles.event.ANNUAL`); it reads «إجازة: سنوية» now, with the names the leave pages use.
+- **The year of «العطلات الرسمية» and the month of «تقويم الفريق» step with arrows that point outwards** (owner,
+  2026-12-30: «صلحهم»). In Arabic the two pointed at each other. Each button now says what it does, too: «السنة
+  السابقة», «الشهر التالي».
 - **Leavers check: removing hundreds of people at once no longer fails most of them** (owner,
   2026-12-24: about 500 people on two machines;
   [design](docs/12-planning/it-fingerprint-removals.md)). ECMS sent everybody to the branch server

@@ -7,7 +7,7 @@ import { useAppSelector } from '../../../../store';
 import { PageContainer, PageHeader } from '../../../../platform/layout/PageContainer';
 import { Badge, Button, DataTable, Dialog, type Column } from '../../../../shared/ui';
 import { Field, Input } from '../../../../shared/ui/form';
-import { PlusIcon } from '../../../../shared/ui/icons';
+import { ChevronEndIcon, ChevronStartIcon, PlusIcon } from '../../../../shared/ui/icons';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import { formatDate, toReaderNumeral } from '../../../../shared/lib/format';
 import {
@@ -169,9 +169,25 @@ export const HolidaysPage = (): JSX.Element => {
         breadcrumbs={[{ label: t('leave.module.title'), to: '/leave' }, { label: t('leave.holidays.title') }]}
         actions={
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={() => setRangeYear(rangeYear - 1)}>←</Button>
+            <Button
+              size="icon"
+              variant="secondary"
+              title={t('leave.holidays.previousYear')}
+              aria-label={t('leave.holidays.previousYear')}
+              onClick={() => setRangeYear(rangeYear - 1)}
+            >
+              <ChevronStartIcon />
+            </Button>
             <span className="text-sm font-medium" dir="ltr">{toReaderNumeral(rangeYear, locale)}</span>
-            <Button size="sm" variant="secondary" onClick={() => setRangeYear(rangeYear + 1)}>→</Button>
+            <Button
+              size="icon"
+              variant="secondary"
+              title={t('leave.holidays.nextYear')}
+              aria-label={t('leave.holidays.nextYear')}
+              onClick={() => setRangeYear(rangeYear + 1)}
+            >
+              <ChevronEndIcon />
+            </Button>
             <Button size="sm" leftIcon={<PlusIcon className="h-4 w-4" />} onClick={() => setEditing(null)}>
               {t('leave.holidays.add')}
             </Button>

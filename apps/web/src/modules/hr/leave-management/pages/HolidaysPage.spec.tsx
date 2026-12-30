@@ -8,6 +8,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { translate } from '../../../../platform/localization/i18n';
 import { formatDate } from '../../../../shared/lib/format';
+import { ChevronEndIcon, ChevronStartIcon } from '../../../../shared/ui/icons';
 import { localeSlice } from '../../../../store/localeSlice';
 import { HolidaysPage } from './HolidaysPage';
 
@@ -73,10 +74,15 @@ describe('«العطلات الرسمية»', () => {
     'steps a year with chevrons that turn with the page (%s)',
     (locale) => {
       const html = render([], locale);
-      for (const key of ['leave.holidays.previousYear', 'leave.holidays.nextYear']) {
-        const button = html.slice(html.indexOf(`aria-label="${translate(locale, key)}"`));
-        expect(button.slice(0, button.indexOf('</button>'))).toContain('rtl:-scale-x-100');
-      }
+      const button = (key: string): string => {
+        const from = html.slice(html.indexOf(`aria-label="${translate(locale, key)}"`));
+        return from.slice(0, from.indexOf('</button>'));
+      };
+      // The shared chevrons: each is drawn its own way, and mirrored on an Arabic page.
+      expect(button('leave.holidays.previousYear')).toContain(
+        renderToStaticMarkup(<ChevronStartIcon />),
+      );
+      expect(button('leave.holidays.nextYear')).toContain(renderToStaticMarkup(<ChevronEndIcon />));
       expect(html).not.toMatch(/[←→]/);
     },
   );

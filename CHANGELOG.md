@@ -2190,7 +2190,8 @@ its entry here in the same PR.
     foreign-currency denomination, and a fingerprint copy between two machines.
   - In English, the moves in «الوظيفة المقترحة» pointed left; they point right now.
 - **A leave is named in the employee's timeline** (owner, 2026-12-30: «صلحهم»). Its title was a raw key
-  (`employeeFiles.event.ANNUAL`); it reads «إجازة: سنوية» now, with the names the leave pages use.
+  (`employeeFiles.event.ANNUAL`); it reads «إجازة: سنوية» now, with the names the leave pages use. Pointing at a person
+  on «تقويم الفريق» gives the name of the leave too, not its code.
 - **The year of «العطلات الرسمية» and the month of «تقويم الفريق» step with arrows that point outwards** (owner,
   2026-12-30: «صلحهم»). In Arabic the two pointed at each other. Each button now says what it does, too: «السنة
   السابقة», «الشهر التالي».

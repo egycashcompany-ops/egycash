@@ -8,6 +8,7 @@ import {
 import { translate } from '../../../platform/localization/i18n';
 import { composeEntriesPaper } from './entries-paper';
 import {
+  NO_FILTERS,
   carriedCells,
   changedCells,
   emptyWorkbook,
@@ -43,6 +44,15 @@ describe('what the address asks', () => {
   it('asks for a search without the spaces at its ends, and for none when it is all spaces', () => {
     expect(asked('q=%20اسم%20تجريبي%20').search).toBe('اسم تجريبي');
     expect(narrows(asked('q=%20%20'))).toBe(false);
+  });
+
+  it('is narrowed by nothing once the filters are taken off, as a change of list takes them', () => {
+    const sp = new URLSearchParams(
+      'tab=entities&q=x&nat=a&country=b&case=1&decision=2&from=2020-01-01&to=2020-12-31&owner=department',
+    );
+    expect(narrows(filtersInAddress(sp))).toBe(true);
+    for (const name of Object.keys(NO_FILTERS)) sp.delete(name);
+    expect(sp.toString()).toBe('tab=entities');
   });
 
   it('counts no order and no tab as a filter', () => {

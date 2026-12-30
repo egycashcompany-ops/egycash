@@ -30,7 +30,7 @@ import {
   type ComplianceList,
 } from '@ecms/contracts';
 import { AppError } from '../../../shared/errors';
-import { readWorkbook } from '../documents/preview';
+import { readWorkbook, type WorkbookSheet } from '../documents/preview';
 import { type StoredRow } from './entry.repository';
 
 /** The headings stand in one of the first rows; below that a sheet is not one of the lists. */
@@ -66,10 +66,10 @@ export interface SheetRow {
   /** A cell of it is longer than the reader reads, so its text here is not all of it. */
   cut?: true;
   /**
-   * A cell of it that says no day holds a real date: Excel's reading of a number typed as the lists
-   * write it («8-2017»), and what was typed is no longer in the workbook.
+   * The cells of it that say no day and hold a real date: Excel's reading of a number typed as the
+   * lists write it («8-2017»), and what was typed is no longer in the workbook.
    */
-  madeDate?: true;
+  madeDates?: readonly ComplianceEntryField[];
 }
 
 export interface SheetList {
@@ -126,19 +126,18 @@ export const listOfHeadings = (
   return best;
 };
 
-/** A real date cell, which arrives as `yyyy-mm-dd` — with the time after it when it carries one. */
-const REAL_DATE = /^(\d{4})-(\d{2})-(\d{2})(?: \d{2}:\d{2})?$/;
-
-/** The lists write a day first, as every text cell does. */
+/**
+ * A real date cell as the lists write a day: the day first, and no time. It is read as `yyyy-mm-dd`,
+ * with the time after it when it carries one.
+ */
 const dayFirst = (text: string): string => {
-  const real = REAL_DATE.exec(text);
+  const real = /^(\d{4})-(\d{2})-(\d{2})(?: |$)/.exec(text);
   return real === null ? text : `${Number(real[3])}/${Number(real[2])}/${real[1]}`;
 };
 
 /** The rows under one sheet's headings; a row with nothing in any of the list's columns is none. */
 const rowsUnder = (
-  sheet: string,
-  grid: readonly (readonly string[])[],
+  { name: sheet, rows: grid, dates }: WorkbookSheet,
   headingRow: number,
   columns: ReadonlyMap<ComplianceEntryField, number>,
 ): SheetRow[] => {
@@ -147,14 +146,15 @@ const rowsUnder = (
     const values: ComplianceEntryValues = {};
     let filled = false;
     let cut = false;
-    let madeDate = false;
+    const madeDates: ComplianceEntryField[] = [];
     for (const [field, column] of columns) {
       const read = grid[index]?.[column] ?? '';
-      const text = dayFirst(tidyComplianceText(read));
+      const date = dates.get(index)?.has(column) === true;
+      const text = date ? dayFirst(read) : tidyComplianceText(read);
       values[field] = text === '' ? null : text;
       filled ||= text !== '';
       cut ||= read.length > EXCEL_CELL_CHARS;
-      madeDate ||= REAL_DATE.test(read) && !COMPLIANCE_DATED_FIELDS.includes(field);
+      if (date && !COMPLIANCE_DATED_FIELDS.includes(field)) madeDates.push(field);
     }
     if (filled) {
       rows.push({
@@ -162,7 +162,7 @@ const rowsUnder = (
         row: index + 1,
         values,
         ...(cut ? { cut } : {}),
-        ...(madeDate ? { madeDate } : {}),
+        ...(madeDates.length > 0 ? { madeDates } : {}),
       });
     }
   }
@@ -221,7 +221,8 @@ export const readLists = async (buffer: Buffer): Promise<ListsRead> => {
   const found = new Map<ComplianceList, SheetList>();
   const unknownSheets: string[] = [];
   const unknownColumns: ComplianceImportColumnDto[] = [];
-  for (const { name, rows: grid } of workbook.sheets) {
+  for (const read of workbook.sheets) {
+    const { name, rows: grid } = read;
     let headingRow = -1;
     let known: ReturnType<typeof listOfHeadings> = null;
     for (let index = 0; index < Math.min(HEADING_ROWS, grid.length) && known === null; index += 1) {
@@ -235,7 +236,7 @@ export const readLists = async (buffer: Buffer): Promise<ListsRead> => {
     const entry = found.get(known.list) ?? { list: known.list, sheets: [], rows: [] };
     entry.sheets.push(name);
     // `concat`, not a spread: a list of twenty thousand rows is too many arguments for one call.
-    entry.rows = entry.rows.concat(rowsUnder(name, grid, headingRow, known.columns));
+    entry.rows = entry.rows.concat(rowsUnder(read, headingRow, known.columns));
     unknownColumns.push(...unreadColumns(name, grid, headingRow, known.columns));
     found.set(known.list, entry);
   }
@@ -270,8 +271,10 @@ export const planList = (from: SheetList, stored: readonly StoredRow[]): ListPla
   const { list } = from;
   const byKey = new Map(stored.map((row) => [row.key, row]));
   const seen = new Set<string>();
-  /** The names of rows left out before they could be told from the stored ones. */
+  // Rows left out before they could be told from the stored ones: by their names — and one whose name
+  // itself is gone could be any of them.
   const unsure = new Set<string>();
+  let nameless = false;
   const plan: ListPlan = {
     adds: [],
     updates: [],
@@ -280,7 +283,7 @@ export const planList = (from: SheetList, stored: readonly StoredRow[]): ListPla
     missing: [],
     problems: [],
   };
-  for (const { sheet, row, values, cut, madeDate } of from.rows) {
+  for (const { sheet, row, values, cut, madeDates = [] } of from.rows) {
     const say = (problem: ComplianceImportProblem): void => {
       plan.problems.push({ sheet, row, problem });
     };
@@ -292,7 +295,8 @@ export const planList = (from: SheetList, stored: readonly StoredRow[]): ListPla
       leaveOut('noName');
       continue;
     }
-    if (madeDate === true) {
+    if (madeDates.length > 0) {
+      nameless ||= madeDates.includes('name');
       unsure.add(complianceValueKey(values.name));
       leaveOut('madeDate');
       continue;
@@ -330,8 +334,10 @@ export const planList = (from: SheetList, stored: readonly StoredRow[]): ListPla
       });
     }
   }
-  plan.missing = stored.filter(
-    (row) => !seen.has(row.key) && !unsure.has(complianceValueKey(row.values.name)),
-  );
+  plan.missing = nameless
+    ? []
+    : stored.filter(
+        (row) => !seen.has(row.key) && !unsure.has(complianceValueKey(row.values.name)),
+      );
   return plan;
 };

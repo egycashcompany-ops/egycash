@@ -120,7 +120,8 @@ one cannot hold the server.
   columns nothing reads. No cell is ever stored cut short.
 - **A number Excel made a date of** — «8-2017» typed in an ordinary cell becomes the first of August —
   is no longer in the workbook as it was typed. A real date in a column that says no day therefore
-  leaves its row out, with the reason; the rows of that name are not counted as missing from the file.
+  leaves its row out, with the reason; a text that reads as one does not. The rows of that name are not
+  counted as missing from the file, and when it is the name that was made a date, no row of the list is.
 - **Never read in part.** A workbook past a limit is refused: a list cut short looks like rows taken
   out of it.
 - **`removeMissing`** also deletes the department's rows the workbook no longer has. The manager's
@@ -164,7 +165,8 @@ who it is shared with, the upload, its edit and its deletion. The page has the s
 
 - a tab for each list, in the address as `tab`. The browser remembers each tab's page size and order,
   and **not what was looked for**: the memory is the browser's, and a name or a case searched by the
-  manager would open in front of the next person to use it;
+  manager would open in front of the next person to use it. A change of tab takes the filters off, so
+  that a case chosen on one list never empties another;
 - the table in the board frame, with a running number, the list's columns, and for the manager who
   entered each row. For anyone else a line above the rows, and on the printed page, says that they are
   their own, and that a name missing there may still be on the department's lists: somebody who looks a

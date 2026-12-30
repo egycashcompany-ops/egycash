@@ -39,8 +39,26 @@ describe('the days a text names', () => {
     ['5/2 - 2018/11/29', ['2018-11-29']],
     ['2018-11-29-2020-3-4', ['2018-11-29', '2020-03-04']],
     ['1/2/2018 - 3-4 مكرر', ['2018-02-01']],
+    ['لسنة 2018 - 1-2-2019 - 3-4-2020', ['2019-02-01', '2020-04-03']],
+    // A day with its year first, beside another day or another year.
+    ['2018-11-29 - 2023/4/3', ['2018-11-29', '2023-04-03']],
+    ['2018-2-1 - 2023/4/3', ['2018-02-01', '2023-04-03']],
+    ['2018-11-29 - 2023', ['2018-11-29']],
+    ['2023-12-30 - 2017/48', ['2023-12-30']],
+    ['2018 /2/ 1', ['2018-02-01']],
+    ['1/2-2018 - 3-4-2023', ['2018-02-01', '2023-04-03']],
+    ['1.2.2018. 3/4/2023', ['2018-02-01', '2023-04-03']],
   ])('%j', (text, days) => {
     expect(complianceDaysIn(text)).toEqual(days);
+  });
+
+  it('reads a cell of nothing but digits, or of nothing but marks, in no time', () => {
+    const at = performance.now();
+    for (const text of ['1'.repeat(200_000), '1/'.repeat(100_000), '2018-1-2-'.repeat(20_000)]) {
+      complianceDaysIn(text);
+    }
+    // Read again from each digit it took a quarter of a minute.
+    expect(performance.now() - at).toBeLessThan(2_000);
   });
 
   it.each(['', null, undefined, 'غير معلوم', '31/2/2020', '1/13/2020', '10 لسنة 2020', '12345678'])(

@@ -37,6 +37,15 @@ export const CHOICE_PARAM: Readonly<Record<ComplianceChoiceField, string>> = {
   decisionNo: 'decision',
 };
 
+/**
+ * What takes every filter off the address: the «clear» button's, and a change of list's. The browser
+ * remembers none of them (`REMEMBERED_FILTERS`), so nothing else would — and a case chosen on one
+ * list would go on emptying the next, where a reader could take it that nobody is listed.
+ */
+export const NO_FILTERS: Readonly<Record<string, null>> = Object.fromEntries(
+  ['q', ...Object.values(CHOICE_PARAM), 'from', 'to', 'owner'].map((name) => [name, null]),
+);
+
 /** The list the address names; the persons', the workbook's first sheet, when it names none. */
 export const listNamed = (tab: string | null): ComplianceList =>
   COMPLIANCE_LISTS.find((list) => list === tab) ?? 'persons';

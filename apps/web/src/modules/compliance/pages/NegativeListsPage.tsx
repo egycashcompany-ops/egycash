@@ -63,6 +63,7 @@ import { FolderDialogs, useFolderDialogs } from '../components/FolderDialogs';
 import { composeEntriesPaper } from '../lib/entries-paper';
 import {
   CHOICE_PARAM,
+  NO_FILTERS,
   fieldLabelKey,
   filtersInAddress,
   isProse,
@@ -82,7 +83,6 @@ const FILES = '/compliance/files';
  * browser's, and the next person to open the page on it may be one who sees only their own rows.
  */
 const REMEMBERED_FILTERS = ['size', 'sort'] as const;
-const FILTER_PARAMS = ['q', ...Object.values(CHOICE_PARAM), 'from', 'to', 'owner'];
 const DEFAULT_PAGE_SIZE = 25;
 const DASH = '—';
 
@@ -359,7 +359,7 @@ const ListsBoard = ({
             role="tab"
             aria-selected={tab === one}
             data-list-tab={one}
-            onClick={() => patch({ tab: one === 'persons' ? null : one })}
+            onClick={() => patch({ ...NO_FILTERS, tab: one === 'persons' ? null : one })}
             className={`rounded-t-lg px-4 py-2 text-sm ${
               tab === one
                 ? 'border-b-2 border-brand-600 font-semibold text-brand-700 dark:text-brand-300'
@@ -371,10 +371,7 @@ const ListsBoard = ({
         ))}
       </div>
 
-      <FilterBar
-        hasActiveFilters={active}
-        onClear={() => patch(Object.fromEntries(FILTER_PARAMS.map((name) => [name, null])))}
-      >
+      <FilterBar hasActiveFilters={active} onClear={() => patch(NO_FILTERS)}>
         <SearchInput
           value={sp.get('q') ?? ''}
           onChange={(value) => patch({ q: value })}

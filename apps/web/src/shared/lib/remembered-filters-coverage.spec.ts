@@ -875,6 +875,13 @@ describe('a tabbed screen keeps one memory per tab', () => {
     },
   );
 
+  it('the negative lists, which remember no filter, take them off as the list changes', () => {
+    // What the hook does not remember it does not clear either: the tab's own button must.
+    expect(text('modules/compliance/pages/NegativeListsPage.tsx')).toContain(
+      "patch({ ...NO_FILTERS, tab: one === 'persons' ? null : one })",
+    );
+  });
+
   it.each(TAB_SHARED.map(([path, why]) => ({ path, why })))(
     '$path reads its tab from the URL and keeps ONE memory for every tab, by decision',
     ({ path, why }) => {

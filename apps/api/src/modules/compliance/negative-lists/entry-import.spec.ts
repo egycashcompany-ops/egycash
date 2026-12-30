@@ -1,7 +1,7 @@
 import JSZip from 'jszip';
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
-import { type ComplianceEntryValues } from '@ecms/contracts';
+import { type ComplianceEntryField, type ComplianceEntryValues } from '@ecms/contracts';
 import { AppError } from '../../../shared/errors';
 import { entryFacts } from './entry-rules';
 import { listOfHeadings, planList, readLists, type SheetList } from './entry-import';
@@ -239,6 +239,8 @@ describe('a workbook read as the lists', () => {
             // «8-2017» typed in an ordinary cell: the first of August.
             ['اسم أول', '1', { serial: 42_948 }, '1/2/2018'],
             ['اسم ثان', '2', '8-2017', { serial: 43_132 }],
+            // Text that reads as a date is text: nothing was lost in it.
+            ['اسم ثالث', '3', '2017-08-01', { serial: 43_132.5 }],
           ],
         },
       ]),
@@ -249,6 +251,7 @@ describe('a workbook read as the lists', () => {
     // A real date where the list writes a day is a day.
     expect(plan.adds).toMatchObject([
       { name: 'اسم ثان', decisionNo: '8-2017', publishedOn: '1/2/2018' },
+      { name: 'اسم ثالث', decisionNo: '2017-08-01', publishedOn: '1/2/2018' },
     ]);
   });
 
@@ -391,9 +394,14 @@ describe('an upload set against the rows there are', () => {
     expect(long.missing).toEqual([]);
     // Nor is one whose case Excel made a date of, though the row it is can no longer be told.
     const from = sheetOf({ ...known.values, caseNo: '1/8/2017' });
-    const made = planList({ ...from, rows: from.rows.map((row) => ({ ...row, madeDate: true })) }, [
-      known,
-    ]);
-    expect(made).toMatchObject({ adds: [], leftOut: 1, missing: [] });
+    const other = stored({ name: 'سعيد', caseNo: '2' });
+    const planned = (field: ComplianceEntryField) =>
+      planList({ ...from, rows: from.rows.map((row) => ({ ...row, madeDates: [field] })) }, [
+        known,
+        other,
+      ]);
+    expect(planned('caseNo')).toMatchObject({ adds: [], leftOut: 1, missing: [other] });
+    // With its name made one, it could be any of them.
+    expect(planned('name')).toMatchObject({ adds: [], leftOut: 1, missing: [] });
   });
 });

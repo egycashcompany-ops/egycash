@@ -184,22 +184,61 @@ const isoDay = (year: number, month: number, day: number): string | null => {
 };
 
 /**
- * A day in figures, in either order. One pattern for both, so that a digit read as part of one day
- * is no part of another: in «1/2/2018 - 3/4/2023» the year of the first is not the start of a third.
- *
- * A year first is written with one mark throughout, and is not the year of something before a day —
- * «لسنة 2018 - 29-11-2018», where the same mark goes on to the day's own year. A day first may mix
- * its marks, unless the year they lead to starts a day of its own: «5/2 - 2018/11/29».
+ * Figures joined by marks: «1/2/2018 - 3/4/2023» is one run of six. It begins where a figure does, or
+ * a long row of digits would be read again from each of them.
  */
-const WRITTEN_DAY = new RegExp(
-  String.raw`(?<!\d)(?:` +
-    String.raw`(?<d>\d{1,2}) ?(?<a>[/\-.]) ?(?<m>\d{1,2}) ?` +
-    String.raw`(?:\k<a>|[/\-.](?! ?\d{4} ?(?<b>[/\-.]) ?\d{1,2} ?\k<b> ?\d{1,2}(?!\d))) ?(?<y>\d{4})` +
-    String.raw`|(?<year>\d{4}) ?(?<c>[/\-.]) ?(?<month>\d{1,2}) ?\k<c> ?(?<day>\d{1,2})` +
-    String.raw`(?! ?\k<c> ?\d{4}(?!\d| ?\k<c> ?\d))` +
-    String.raw`)(?!\d)`,
-  'g',
-);
+const FIGURES = /(?<!\d)\d+(?: ?[/\-.] ?\d+)+/g;
+const JOINT = / ?[/\-.] ?/g;
+
+const isYear = (figure: string | undefined): boolean => /^\d{4}$/.test(figure ?? '');
+const isShort = (figure: string | undefined): boolean => /^\d{1,2}$/.test(figure ?? '');
+
+/**
+ * The days one run of figures writes, in either order. It is read from its start and a figure read
+ * as part of one day is no part of another, so that in «1/2/2018 - 3/4/2023» the year of the first
+ * is not the start of a third.
+ *
+ * What a year stands for is told by what joins it. A day with its year first has one mark
+ * throughout; where the mark goes on to another year, or is spaced one way and then the other, the
+ * first year is something else's — «لسنة 2018 - 29-11-2018», «48/2018/29/11/2018». A day first may
+ * mix its marks, unless the year they lead to starts a day of its own: «5/2 - 2018/11/29».
+ */
+const daysInRun = (run: string): string[] => {
+  const figures = run.split(JOINT);
+  const joints = run.match(JOINT) ?? [];
+  const mark = (at: number): string => (joints[at] ?? '').trim();
+  const day = (year: number, month: number, of: number): string | null =>
+    isoDay(Number(figures[year]), Number(figures[month]), Number(figures[of]));
+
+  const yearFirst = (at: number): string | null => {
+    const [year, month, of, next, after, last] = figures.slice(at, at + 6);
+    if (!isYear(year) || !isShort(month) || !isShort(of) || mark(at) !== mark(at + 1)) return null;
+    const even = joints[at] === joints[at + 1];
+    const goesOn = even ? joints[at + 2] === joints[at] : mark(at + 2) === mark(at);
+    const nextIsADay =
+      even &&
+      isShort(after) &&
+      isShort(last) &&
+      joints[at + 3] === joints[at] &&
+      joints[at + 4] === joints[at] &&
+      day(at + 3, at + 4, at + 5) !== null;
+    return isYear(next) && goesOn && !nextIsADay ? null : day(at, at + 1, at + 2);
+  };
+  const dayFirst = (at: number): string | null => {
+    if (!isShort(figures[at]) || !isShort(figures[at + 1]) || !isYear(figures[at + 2])) return null;
+    const mixed = mark(at) !== mark(at + 1);
+    return mixed && yearFirst(at + 2) !== null ? null : day(at + 2, at + 1, at);
+  };
+
+  const days: string[] = [];
+  for (let at = 0; at + 2 < figures.length; at += 1) {
+    const found = yearFirst(at) ?? dayFirst(at);
+    if (found === null) continue;
+    days.push(found);
+    at += 2;
+  }
+  return days;
+};
 
 /**
  * The days a text names, as `yyyy-mm-dd`, each once, earliest first: «1/2/2018», «1-2-2018»,
@@ -211,19 +250,11 @@ export const complianceDaysIn = (text: string | null | undefined): string[] => {
     .replace(UNSEEN_MARKS, '')
     .replace(/[أإآ]/g, 'ا')
     .replace(/ة/g, 'ه');
-  const days = new Set<string>();
-  const add = (year: string, month: number, day: string): void => {
-    const iso = isoDay(Number(year), month, Number(day));
-    if (iso !== null) days.add(iso);
-  };
-  for (const { groups = {} } of plain.matchAll(WRITTEN_DAY)) {
-    const { d, m, y, year = '', month = '', day = '' } = groups;
-    if (d !== undefined && m !== undefined && y !== undefined) add(y, Number(m), d);
-    else add(year, Number(month), day);
-  }
+  const days = new Set((plain.match(FIGURES) ?? []).flatMap(daysInRun));
   const named = /(?<!\d)(\d{1,2}) ?([ء-ي]{4,7}) ?(\d{4})(?!\d)/g;
   for (const [, d = '', month = '', y = ''] of plain.matchAll(named)) {
-    add(y, MONTH_NUMBER.get(month) ?? 0, d);
+    const iso = isoDay(Number(y), MONTH_NUMBER.get(month) ?? 0, Number(d));
+    if (iso !== null) days.add(iso);
   }
   return [...days].sort();
 };

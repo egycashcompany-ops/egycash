@@ -884,9 +884,10 @@ Each slice is a reviewed PR extending one manifest, in the order HR, Fleet and I
 | **SEC-5** ✅ | Visitor and equipment gate logs, with «رفع البطاقة» as a tick, «تحت الإصلاح» as a query over the open movements, and the one-year retention sweep on the visitor log | SEC-1 |
 | **SEC-5b** ✅ | `security_incidents` (§3.5) — «المواقف الأمنية», the seventh report's source, with the three states, the period count over `occurredAt`, and `other` carrying its description until the vocabulary is confirmed | SEC-1 |
 | **SEC-6** ✅ | The dashboard and the seven reports (§8): one endpoint for ten counts, the two licence warning windows as settings, the expiry sweep with its mark collection (§5.3), and «لوحة المتابعة والتقارير» leading the module's navigation | SEC-2…SEC-5b |
+| **SEC-7** | The import of the ministry's own sheets into both registers — «استيراد الكشوف» on «رخص السلاح» and on «رخص مزاولة المهنة», reading the Word files the department already keeps, matching each row to a person by name and branch, and writing nothing until the rows it could not settle have been answered by one. Its own permission on each register, and its own design: [security-licence-import-design](security-licence-import-design.md) | SEC-2, SEC-3 |
 
-Every slice except **SEC-3c** and **SEC-4c** is delivered. **Nothing waits on a question any
-more** — §9 is closed.
+Every slice except **SEC-3c**, **SEC-4c** and **SEC-7** is delivered. **Nothing waits on a question
+any more** — §9 is closed.
 
 What the two remaining slices wait on is not review and not each other: it is
 **[ADR-042](../03-decisions/ADR-042-weapon-licences-leave-the-employee-record.md)'s backfill, which

@@ -25,6 +25,7 @@ import {
   listWeaponLicenses,
   updateWeaponLicense,
 } from './weapon-license.controller';
+import { importLicenceSheets, licenceSheetUpload } from '../licence-import/licence-import.handler';
 
 export const buildSecurityWeaponLicensesRouter = (): Router => {
   const router = Router();
@@ -49,6 +50,17 @@ export const buildSecurityWeaponLicensesRouter = (): Router => {
     authorize('weaponLicense.create'),
     validate({ body: CreateSecurityWeaponLicenseSchema }),
     asyncHandler(createWeaponLicense),
+  );
+  // «بيان كشف السلاح», uploaded. ITS OWN KEY, not `create`: one upload writes across every branch
+  // in the register at once, which is a different amount of authority from filing one licence.
+  // Declared before '/:id', as the register's other helpers are, and no `validate` because the body
+  // is a multipart upload rather than JSON — `decisions` is checked inside the handler.
+  router.post(
+    '/import',
+    authenticate,
+    authorize('weaponLicense.import'),
+    licenceSheetUpload(),
+    asyncHandler(importLicenceSheets('weapon')),
   );
   router.get(
     '/:id',

@@ -143,12 +143,39 @@ const OPEN_STATUSES = new Set([
 ]);
 
 /**
+ * A row that is about a licence ALREADY ISSUED — it carries a number and the day it was issued.
+ *
+ * Both, not either: a number with no date is a packet somebody has started filing, and a date with
+ * no number is a cell nobody finished. Only the two together say «this licence exists».
+ */
+const alreadyIssued = (read: RowReading): boolean =>
+  read.licenceNumber !== null && read.licenceNumber !== '' && read.issuedAt !== null;
+
+/**
  * What to do about a practice row.
  *
- * THE STATUS IS NOT SET HERE. A practice licence moves along its chain through its own request, and
- * the contract is emphatic that the transition map is the only thing allowed to move it. The plan
- * says which cycle to fill and what to put in it; `run.ts` asks the service to move it afterwards,
- * where the map can refuse.
+ * THE STATUS IS SET HERE, AND ONLY TO «صادرة», AND ONLY FOR A LICENCE THAT EXISTS ON PAPER.
+ *
+ * A practice licence walks six stages — «لم يبدأ ← المستندات جاهزة ← مقدَّمة للقسم ← تحت الفحص
+ * الجنائي ← صادرة / مرفوضة» — and the contract is emphatic that the transition map is the only
+ * thing allowed to move it along them. This file honoured that by setting no status at all, and
+ * that turned out to be its own kind of wrong: of the 774 practice rows in the owner's sheets, 764
+ * carry a licence number and 765 a date of issue. Imported with no status they all sat at «لم
+ * يبدأ», and the stage badges the register counts read 774 not started and none issued — the
+ * register saying something untrue about documents the owner is holding.
+ *
+ * Put the choice to him — leave the stage alone, or let the import set it — he took the second
+ * (2026-12-29: «ب»).
+ *
+ * WHY THAT DOES NOT UNDO THE RULE IT LOOKS LIKE IT UNDOES. The transition map exists so nobody
+ * skips the paperwork by pressing a button: no screen may declare a licence issued that was never
+ * filed. An import of the ministry's own sheet is not a shortcut through that chain — it is
+ * RECORDING A LICENCE THAT ALREADY CAME OUT THE END OF IT, under its own permission, by somebody
+ * holding the paper. A row with no number keeps the stage it had, because for that one nothing has
+ * in fact been issued.
+ *
+ * Nothing else about the status is touched: a cycle already past «لم يبدأ» is left where it is, and
+ * no row is ever moved backwards or to «مرفوضة».
  */
 export const planPracticeRow = (
   read: RowReading,
@@ -169,6 +196,8 @@ export const planPracticeRow = (
         expiresAt: read.expiresAt,
         kind: read.kind,
         notes: read.notes,
+        // A cycle opened for a licence that already exists opens at the stage it is actually at.
+        ...(alreadyIssued(read) ? { status: 'issued' } : {}),
       },
       conflicts,
     };
@@ -179,6 +208,13 @@ export const planPracticeRow = (
   reconcile('expiresAt', open.expiresAt, read.expiresAt, set, conflicts);
   reconcile('kind', open.kind, read.kind, set, conflicts);
   reconcile('notes', open.notes, read.notes, set, conflicts);
+
+  // NOT through `reconcile`, which would read a stage the register already holds as a disagreement
+  // and write nothing. The stage is not a value the sheet and the register argue about; it is where
+  // the paperwork has got to, and a sheet naming an issued licence is evidence it got to the end.
+  // FORWARDS ONLY, and only out of a stage still open: a cycle already «صادرة» or «مرفوضة» is
+  // finished, and this never reopens or overturns one.
+  if (alreadyIssued(read) && OPEN_STATUSES.has(open.status)) set['status'] = 'issued';
 
   return Object.keys(set).length === 0
     ? { kind: 'nothing', id: open.id, conflicts }

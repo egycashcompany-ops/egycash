@@ -269,7 +269,8 @@ describe("the copy of the company's facts, once, from the stored papers", () => 
 
     const run = await runRow();
     expect(run?.outcome).toEqual({ rows: 3, written: 8, alreadySet: 0, edited: 0 });
-    const kept = JSON.stringify(run);
+    // Without its id, which is random: about one in 4,000 holds «0003» by chance.
+    const kept = JSON.stringify({ ...run, _id: undefined });
     for (const value of [...Object.values(INVENTED), ...Object.values(FORM_ONE_AS_PRINTED)]) {
       expect(kept.includes(value), 'a value in the run row').toBe(false);
     }

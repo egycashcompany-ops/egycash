@@ -2138,6 +2138,14 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«التالي» turns the page again on five security screens** (owner, 2026-12-30). «حركة الزوار»,
+  «حركة الأجهزة», «المواقف الأمنية», «أوراق الترخيص» and «رخص مزاولة المهنة» each sent the reader
+  back to the first page the moment they asked for the second, so the button looked dead.
+  - Each screen clears the page number when a FILTER changes, which is right — a narrower list
+    starts at its beginning. It was clearing it when the PAGE changed too, in the same call that set
+    it. The three screens that already got this right are unchanged.
+  - A test now reads every security screen that paginates and fails if any of them clears a page it
+    was just asked to go to.
 - **The dates on «العطلات الرسمية» read `2026/01/07`, instead of «072026/01/»** (owner, 2026-12-29: «عايزك تعدل التاريخ
   هنا»). In Arabic the page printed the parts of every date out of order; they now read as on the other leave pages.
   The dates themselves were right.

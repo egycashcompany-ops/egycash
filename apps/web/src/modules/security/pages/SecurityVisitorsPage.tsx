@@ -94,7 +94,10 @@ export const SecurityVisitorsPage = (): JSX.Element => {
     }
     // Any filter change puts the reader back on the first page: page 4 of the new answer is a
     // different set of rows, and usually an empty one.
-    params.delete('page');
+    // Back to the first page when a FILTER changes — but NOT when the caller is changing the page
+    // itself. Deleting it unconditionally set «التالي»'s page number and threw it away in the same
+    // call, so the button did nothing at all (owner, 2026-12-30).
+    if (!('page' in next)) params.delete('page');
     setSp(params, { replace: true });
   };
 

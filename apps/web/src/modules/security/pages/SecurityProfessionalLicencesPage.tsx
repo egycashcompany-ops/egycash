@@ -115,7 +115,10 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
       if (value === null || value === '') next.delete(name);
       else next.set(name, value);
     }
-    next.delete('page');
+    // Back to the first page when a FILTER changes — but NOT when the caller is changing the page
+    // itself. Deleting it unconditionally set «التالي»'s page number and threw it away in the same
+    // call, so the button did nothing at all (owner, 2026-12-30).
+    if (!('page' in updates)) next.delete('page');
     setSp(next, { replace: true });
   };
 

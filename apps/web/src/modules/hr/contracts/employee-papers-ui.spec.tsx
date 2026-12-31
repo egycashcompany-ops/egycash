@@ -59,6 +59,29 @@ describe('printing', () => {
     expect(TAB.indexOf('await chain.current;')).toBeLessThan(TAB.indexOf('print.mutateAsync('));
   });
 
+  // «العقد ينتظر الاعتماد قبل توليده» — the owner asked for the approval where the printing is.
+  it('offers «اعتماد وطباعة المحدد» for a ticked contract that awaits approval, to whoever may approve it', () => {
+    expect(TAB).toContain("data.contractNeedsApproval && selected.some((p) => p.kind === 'contract')");
+    expect(TAB).toContain("can('contract.approve') && can('contract.create') && can('contract.generate')");
+    expect(TAB).toMatch(/\{awaitsApproval && mayApprove && \(\s*<Button[\s\S]*?data-approve-and-print/);
+    expect(TAB).toContain('void run(selected.map((p) => p.key), true)');
+    // Anybody else is told whom it waits for; the plain print beside it approves nothing.
+    expect(TAB).toContain("t(mayApprove ? 'employeePapers.approveHint' : 'employeePapers.awaitsApproval')");
+    expect(TAB).toContain('onClick={() => void run(selected.map((p) => p.key))}');
+    expect(translate('ar', 'employeePapers.approveAndPrint', { count: 7 })).toBe('اعتماد وطباعة المحدد (7)');
+  });
+
+  it('says where a draft is changed, and that an issued contract is not', () => {
+    expect(TAB).toContain("held.status === 'draft'");
+    for (const locale of ['ar', 'en'] as Locale[]) {
+      expect(translate(locale, 'employeePapers.draftHint')).toContain(`«${translate(locale, 'employees.tabs.contracts')}»`);
+      expect(translate(locale, 'employeePapers.approveHint')).toContain(
+        `«${translate(locale, 'employeePapers.approveAndPrint').replace(' ({{count}})', '')}»`,
+      );
+      expect(translate(locale, 'employeePapers.awaitsApproval')).not.toBe('employeePapers.awaitsApproval');
+    }
+  });
+
   it('names everything in both languages', () => {
     const used = [...TAB.matchAll(/t\('([a-zA-Z.]+)'/g)].map((m) => m[1] ?? '');
     for (const locale of ['ar', 'en'] as Locale[]) {

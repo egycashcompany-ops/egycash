@@ -29,7 +29,7 @@ import {
   type UpdateContractDraft,
 } from '@ecms/contracts';
 import { BusinessRuleError, NotFoundError } from '../../../../shared/errors';
-import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
+import { hasPermission, scopeSelector, type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { auditService } from '../../../../platform/audit';
 import { settingsService } from '../../../../platform/settings';
 import { notificationsService } from '../../../../platform/notifications';
@@ -236,19 +236,48 @@ class ContractService {
     return after;
   }
 
+  /** Whether a contract made now must be approved before it is issued. */
+  async newContractNeedsApproval(): Promise<boolean> {
+    return (await this.settings()).requireApproval;
+  }
+
+  /** Whether this caller may approve this contract: the key, and the contract within its reach. */
+  async mayApprove(ctx: AuthContext, id: string): Promise<boolean> {
+    if (!hasPermission(ctx, 'contract.approve')) return false;
+    return (await contractRepository.findById(id, scopeSelector(ctx, 'contract.approve'))) !== null;
+  }
+
+  /**
+   * «اعتماد وطباعة» — the gate's two steps at once, for somebody who `mayApprove`: submitted, if it
+   * is still a draft, then approved. One that lacks a required value is refused first and stays a
+   * draft, where the value can be filled in: an approved contract is no longer edited.
+   */
+  async approveToIssue(ctx: AuthContext, id: string, version: number, scope: ScopeSelector): Promise<ContractDoc> {
+    const doc = await contractRepository.getById(id, scope);
+    await this.valuesToIssue(ctx, doc, scope);
+    const awaiting = doc.status === 'draft' ? (await this.submitForApproval(ctx, id, version, scope)).__v : version;
+    return this.decideApproval(
+      ctx,
+      id,
+      { decision: 'approved', version: awaiting },
+      scopeSelector(ctx, 'contract.approve'),
+    );
+  }
+
   // ── Generation (A13 sync freeze + async PDF) ───────────────────────────────
 
-  async generate(ctx: AuthContext, id: string, version: number, scope: ScopeSelector): Promise<ContractDoc> {
-    const doc = await contractRepository.getById(id, scope);
-    this.assertMutable(doc);
-    const approvalPending = doc.approval !== null && doc.status !== 'approved';
-    if (doc.status !== 'draft' && doc.status !== 'approved') {
-      throw new BusinessRuleError('the contract is already generated');
-    }
-    if (doc.status === 'draft' && approvalPending) {
-      throw new BusinessRuleError('the contract requires approval before generation');
-    }
-
+  /**
+   * What the contract would be issued with now: its template's published version and every value.
+   * Throws when a required one is missing.
+   */
+  private async valuesToIssue(
+    ctx: AuthContext,
+    doc: ContractDoc,
+    scope: ScopeSelector,
+  ): Promise<{
+    pinned: Awaited<ReturnType<typeof contractTemplateService.publishedVersionOf>>;
+    values: Awaited<ReturnType<typeof resolveContractVariables>>['values'];
+  }> {
     // A17 — pin the PUBLISHED version of the chosen template key.
     const pinned = await contractTemplateService.publishedVersionOf(String(doc.templateId));
     const employee = await employeeService.getById(String(doc.employeeId), scope);
@@ -278,7 +307,21 @@ class ContractService {
         })),
       );
     }
+    return { pinned, values };
+  }
 
+  async generate(ctx: AuthContext, id: string, version: number, scope: ScopeSelector): Promise<ContractDoc> {
+    const doc = await contractRepository.getById(id, scope);
+    this.assertMutable(doc);
+    const approvalPending = doc.approval !== null && doc.status !== 'approved';
+    if (doc.status !== 'draft' && doc.status !== 'approved') {
+      throw new BusinessRuleError('the contract is already generated');
+    }
+    if (doc.status === 'draft' && approvalPending) {
+      throw new BusinessRuleError('the contract requires approval before generation');
+    }
+
+    const { pinned, values } = await this.valuesToIssue(ctx, doc, scope);
     const branding = await contractBrandingService.resolveRenderBranding(ctx, pinned.language);
     const renderedHtml = renderContractHtml(pinned, values, { branding });
     const sha256 = createHash('sha256').update(renderedHtml).digest('hex');

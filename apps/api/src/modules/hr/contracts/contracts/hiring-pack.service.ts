@@ -12,6 +12,7 @@
 // through the ordinary create and generate, so numbering, approval and every A16 check apply.
 // Whatever stops that (no template for the job, approval required, a required value missing, a
 // caller who may not create contracts) is reported beside the set, and the forms still print.
+// «اعتماد وطباعة» approves it on the way, for a caller who may approve contracts.
 //
 // A FORM IS NOT A CONTRACT. It is rendered fresh each time, keeps no snapshot and fails nothing:
 // a value the record lacks prints as a dotted line to fill in by hand.
@@ -141,6 +142,8 @@ class HiringPackService {
     terms: ContractTerms | null = null,
     /** A28 — the values typed in on the employee's tab, when the contract is made from it. */
     typed: readonly ContractOverride[] = [],
+    /** «اعتماد وطباعة» — approve it on the way, when it awaits approval. */
+    approve = false,
   ): Promise<{ doc: ContractDoc | null; created: boolean; note: HiringPackContractNote | null }> {
     const id = String(employee._id);
     const contracts = await contractService.listForEmployee(id);
@@ -184,8 +187,11 @@ class HiringPackService {
 
     if (!mayMake) return { doc: null, created, note: 'notPermitted' };
     const needsApproval = pending.approval !== null && pending.status !== 'approved';
-    if (needsApproval) return { doc: null, created, note: 'approvalRequired' };
+    if (needsApproval && !(approve && (await contractService.mayApprove(ctx, String(pending._id))))) {
+      return { doc: null, created, note: 'approvalRequired' };
+    }
     try {
+      if (needsApproval) pending = await contractService.approveToIssue(ctx, String(pending._id), pending.__v, scope);
       const generated = await contractService.generate(ctx, String(pending._id), pending.__v, scope);
       return { doc: generated, created, note: null };
     } catch (error) {
@@ -273,6 +279,12 @@ class HiringPackService {
       });
     }
     return { papers, held, contractTemplate, contractTemplates, forms: forms.map((paper) => paper.template) };
+  }
+
+  /** Whether their contract — the one on its way, else the one a print would make — awaits approval. */
+  private async needsApproval({ held, contractTemplates }: PaperList): Promise<boolean> {
+    if (held !== null) return IN_PROGRESS.has(held.status) && held.approval !== null && held.status !== 'approved';
+    return (contractTemplates[0]?.contractTypeId ?? null) !== null && contractService.newContractNeedsApproval();
   }
 
   /**
@@ -384,6 +396,7 @@ class HiringPackService {
               endDate: held.endDate === null ? null : dateOnlyIso(held.endDate),
               version: held.__v,
             },
+      contractNeedsApproval: await this.needsApproval(list),
       // The company's facts print, but are not offered for typing (A29).
       values: values.filter((v) => !isCompanyFact(v.key)).map(valueDto),
       contractValues: heldValues.map(valueDto),
@@ -497,9 +510,11 @@ class HiringPackService {
     /** A28 — only these papers (template keys); absent, the whole set. */
     keys?: readonly string[],
     copies: PaperCopies = [],
+    /** «اعتماد وطباعة» — approve the contract on the way, when it awaits approval. */
+    approve = false,
   ): Promise<HiringPackDto> {
     const employee = await employeeService.getById(employeeId, scope);
-    const { parts, documents, contract } = await this.assemble(ctx, employee, scope, keys, copies);
+    const { parts, documents, contract } = await this.assemble(ctx, employee, scope, keys, copies, approve);
     const language = parts[0]?.template.language ?? 'ar';
     const html = renderHiringPackHtml(parts, language, await letterheadFor(language));
     await this.recordPrint(ctx, employeeId, documents);
@@ -598,6 +613,7 @@ class HiringPackService {
     scope: ScopeSelector,
     keys?: readonly string[],
     copies: PaperCopies = [],
+    approve = false,
   ): Promise<{
     parts: HiringPackPart[];
     documents: HiringPackDto['documents'];
@@ -619,7 +635,7 @@ class HiringPackService {
     // What was typed in on the employee's tab: every form prints it, and a contract made now too.
     const { overrides: typed } = await this.typedFor(employee);
     const contract = withContract
-      ? await this.contractFor(ctx, employee, contracts, scope, null, typed)
+      ? await this.contractFor(ctx, employee, contracts, scope, null, typed, approve)
       : { doc: null, created: false, note: null };
     if (contract.doc !== null && contract.doc.pinnedTemplateVersion !== null) {
       const pinned = await contractTemplateService.pinnedVersion(

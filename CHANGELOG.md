@@ -11,6 +11,15 @@ its entry here in the same PR.
 
 ### Added
 
+- **«اعتماد وطباعة المحدد» on the employee's «طباعة العقد والمستندات»** (the owner, 2026-12-31: «أضف زرار الاعتماد»;
+  [contracts design, A27 stage 2e](docs/12-planning/contracts-module-design.md)).
+  - A contract that awaits approval is said to before the print, and whoever may approve contracts approves it, issues it
+    and prints it with the rest in one press. The plain print beside it approves nothing, and anybody else is told whom
+    the contract waits for.
+  - A contract that lacks a required value is not approved: it stays a draft, to be completed.
+  - Why a print gave no contract is said in full: the message was cut short after its first words. A print of the contract
+    alone no longer answers that the job has no papers.
+  - `POST /hr/contracts/hiring-pack` takes `approve`. No new permission; the approval setting is unchanged.
 - **«مقترح الإجازات السنوية» and «الإجازات المتوقعة»** (the owner, 2026-12-31: «يفتح Calendar يختار منه الموظف مقترح
   لأجازاته السنوية ولما يختار يقلل من المتبقى له .. (بس كل دا زى مقترح مش بيقلل فعلى)»;
   [leave design §19](docs/12-planning/leave-management-design.md)).

@@ -9,7 +9,7 @@
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Express } from 'express';
 import {
   platformPermissions,
@@ -1158,6 +1158,124 @@ describe('«مستندات التعيين» — the printed hiring set (A27)', (
         .set('Authorization', `Bearer ${adminToken}`)
     ).body.data as EmployeePapersDto;
     expect(after.contract).toMatchObject({ code: withContract.contract?.code, status: 'active', endDate: '2027-11-14' });
+  });
+
+  /**
+   * «اعتماد وطباعة» — the owner printed with the approval gate on: «العقد ينتظر الاعتماد قبل توليده»,
+   * and no contract. A print may approve it on the way, for whoever may approve contracts.
+   */
+  describe('with the approval gate on', () => {
+    let clerkToken = '';
+    const print = (employeeId: string, body: object = {}, token = adminToken) =>
+      request(app)
+        .post('/api/v1/hr/contracts/hiring-pack')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ employeeId, keys: [contractTemplate.key, jobForm.key], ...body });
+    const papersOf = async (employeeId: string): Promise<EmployeePapersDto> => {
+      const res = await request(app)
+        .get(`/api/v1/hr/contracts/employee-papers/${employeeId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return res.body.data as EmployeePapersDto;
+    };
+
+    beforeAll(async () => {
+      const clerk = await rbacService.ensureSystemRole(
+        'contracts-clerk',
+        { en: 'Contracts clerk', ar: 'موظف العقود' },
+        hrPermissions.map((p) => p.key).filter((k) => k !== 'contract.approve'),
+      );
+      await rbacService.ensureAssignment(await mkUser('clerk@ecms.local'), String(clerk._id), 'organization');
+      clerkToken = await login('clerk@ecms.local');
+    });
+    beforeEach(() => setContractsSetting(HrContractSettingKeys.RequireApproval, true));
+    afterEach(() => setContractsSetting(HrContractSettingKeys.RequireApproval, false));
+
+    it('says the contract needs approval before anything is printed, and leaves it out of a plain print', async () => {
+      const employee = await employeeIn(jobId);
+      expect(await papersOf(employee.id)).toMatchObject({ contract: null, contractNeedsApproval: true });
+
+      const set = (await print(employee.id)).body.data as HiringPackDto;
+      expect(set).toMatchObject({ contract: null, contractNote: 'approvalRequired' });
+      expect(set.documents.map((d) => d.key)).toEqual([jobForm.key]);
+      const held = await papersOf(employee.id);
+      expect(held).toMatchObject({ contract: { status: 'draft' }, contractNeedsApproval: true });
+
+      // Asked for again with its approval: that same contract, approved, issued and printed first.
+      const approved = (await print(employee.id, { approve: true })).body.data as HiringPackDto;
+      expect(approved.contractNote).toBeNull();
+      expect(approved.contract).toMatchObject({ id: held.contract?.id, created: false });
+      expect(approved.documents.map((d) => d.key)).toEqual([contractTemplate.key, jobForm.key]);
+      const contract = await getContract(held.contract?.id ?? '');
+      expect(contract.status).toBe('active');
+      expect(contract.approval?.steps).toHaveLength(1);
+      expect(contract.approval?.steps[0]).toMatchObject({ step: 1, decision: 'approved', decidedBy: adminId });
+      expect(await papersOf(employee.id)).toMatchObject({ contract: { status: 'active' }, contractNeedsApproval: false });
+    });
+
+    it('makes, approves and prints one in a single press, and approves one already submitted', async () => {
+      const fresh = await employeeIn(jobId);
+      const set = (await print(fresh.id, { approve: true })).body.data as HiringPackDto;
+      expect(set).toMatchObject({ contract: { created: true }, contractNote: null });
+      expect(set.documents[0]?.key).toBe(contractTemplate.key);
+
+      const waiting = await employeeIn(jobId);
+      await print(waiting.id);
+      const draft = (await papersOf(waiting.id)).contract;
+      const submitted = await request(app)
+        .post(`/api/v1/hr/contracts/${draft?.id}/submit`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ version: draft?.version });
+      expect((submitted.body.data as ContractDto).status).toBe('pendingApproval');
+      expect((await papersOf(waiting.id)).contractNeedsApproval).toBe(true);
+      const after = (await print(waiting.id, { approve: true })).body.data as HiringPackDto;
+      expect(after).toMatchObject({ contract: { id: draft?.id }, contractNote: null });
+    });
+
+    it('approves nothing for somebody who may not approve contracts', async () => {
+      const employee = await employeeIn(jobId);
+      const res = await print(employee.id, { approve: true }, clerkToken);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.data).toMatchObject({ contract: null, contractNote: 'approvalRequired' });
+      const held = (await papersOf(employee.id)).contract;
+      expect(held?.status).toBe('draft');
+      expect((await getContract(held?.id ?? '')).approval?.steps).toEqual([]);
+    });
+
+    it('does not approve a contract that lacks a value: it stays a draft, to be completed', async () => {
+      const title = await request(app)
+        .post('/api/v1/platform/job-titles')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ code: 'JT-PACK-2', name: { ar: 'حارس', en: 'Guard' }, jobGrade: 'G5' });
+      const guardJob = (title.body as { data: { id: string } }).data.id;
+      const type = await mkType({ name: { ar: 'عقد حراسة', en: 'Guard contract' } });
+      const template = await publishTemplate(
+        await mkTemplate(type.id, {
+          kind: 'contract',
+          allJobs: false,
+          jobTitleIds: [guardJob],
+          printOrder: 0,
+          sections: { header: '', body: '<p>الرقم القومي {{employee.nationalId}}</p>', footer: '' },
+        }),
+      );
+      const employee = await employeeIn(guardJob);
+      // One of the records filed before registration required a national ID.
+      await EmployeeModel.updateOne({ _id: employee.id }, { $set: { 'personal.nationalId': null } }).exec();
+      const set = (await print(employee.id, { keys: [template.key], approve: true })).body.data as HiringPackDto;
+      expect(set).toMatchObject({ contract: null, contractNote: 'missingValues', documents: [] });
+      const held = (await papersOf(employee.id)).contract;
+      expect(held?.status).toBe('draft');
+      expect((await getContract(held?.id ?? '')).approval?.steps).toEqual([]);
+    });
+
+    it('asks for no approval once the gate is off, but of a contract made while it was on', async () => {
+      const [before, after] = [await employeeIn(jobId), await employeeIn(jobId)];
+      await print(before.id);
+      await setContractsSetting(HrContractSettingKeys.RequireApproval, false);
+      expect((await papersOf(before.id)).contractNeedsApproval).toBe(true);
+      expect((await papersOf(after.id)).contractNeedsApproval).toBe(false);
+      expect((await print(after.id)).body.data).toMatchObject({ contract: { created: true }, contractNote: null });
+    });
   });
 
   /**

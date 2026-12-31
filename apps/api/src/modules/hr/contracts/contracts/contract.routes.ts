@@ -172,7 +172,17 @@ const act =
 const hiringPack = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const { body } = validated<HiringPackRequest>(req);
-  ok(res, await hiringPackService.build(ctx, body.employeeId, scopeSelector(ctx, 'contract.print'), body.keys, body.copies));
+  ok(
+    res,
+    await hiringPackService.build(
+      ctx,
+      body.employeeId,
+      scopeSelector(ctx, 'contract.print'),
+      body.keys,
+      body.copies,
+      body.approve,
+    ),
+  );
 };
 
 /** A28 — the employee's «طباعة العقد والمستندات» tab: their job's papers and their contract. */

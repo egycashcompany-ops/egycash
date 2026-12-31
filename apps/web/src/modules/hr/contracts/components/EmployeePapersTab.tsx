@@ -6,7 +6,9 @@
 //     one year, through the contract's own renewal (approval and generation as always).
 //   · THE PAPERS of their job — the contract, every job's forms, their job's own — as the same tiles
 //     as «عقد جديد»: tick, «طباعة» one alone, or «طباعة المحدد». The contract prints as generated;
-//     an employee who holds none has one made, as «مستندات التعيين» makes it.
+//     an employee who holds none has one made, as «مستندات التعيين» makes it. One that awaits
+//     approval is left out, and the page says so before the print; whoever may approve contracts has
+//     «اعتماد وطباعة المحدد», which approves it, issues it and prints it with the rest.
 //   · «تعديل» under a paper — «زي معملنا قبل كدا تحت الtoggle تعديل و طباعه و تحت يظهر البيانات عشان
 //     التعديل و النص التاني الفورم»: below, on one half, every value the paper prints, changeable for
 //     this employee; on the other, the paper as it prints, redrawn with each change. What is typed is
@@ -23,7 +25,7 @@ import {
   type PaperCopies,
 } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
-import { Can } from '../../../../platform/rbac/Can';
+import { Can, useCan } from '../../../../platform/rbac/Can';
 import { useAppSelector } from '../../../../store';
 import { Button, Card, CardBody, CardHeader, toast } from '../../../../shared/ui';
 import { formatDate, formatDateTime, localized } from '../../../../shared/lib/format';
@@ -59,6 +61,7 @@ const RENEWABLE = new Set(['active', 'signed']);
 
 const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element => {
   const t = useT();
+  const can = useCan();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const client = useQueryClient();
   const queryKey = ['hr', 'contracts', 'employeePapers', employee.id];
@@ -123,7 +126,7 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
     return chain.current;
   };
 
-  const run = async (keys: string[]): Promise<void> => {
+  const run = async (keys: string[], approve = false): Promise<void> => {
     if (keys.length === 0) return;
     // The tab opens on the click itself — one opened after the request returns is a blocked popup.
     const win = openPrintWindow(t('hiringPack.preparing'));
@@ -133,14 +136,17 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
     }
     try {
       await chain.current; // what was just typed prints as typed
-      const set = await print.mutateAsync({ employeeId: employee.id, keys, copies });
+      const set = await print.mutateAsync({ employeeId: employee.id, keys, copies, approve });
       if (set.documents.length === 0) {
         win.close();
-        toast.warning(t('hiringPack.empty'));
+        // Nothing printed: because of the contract, when there is something to say of it.
+        if (set.contractNote === null) toast.warning(t('hiringPack.empty'));
+        toastContractNote(t, set.contractNote);
         return;
       }
       writePrintWindow(win, set.html, { prepare: arrangeSheets });
-      if (set.contract?.created === true) toast.success(t('hiringPack.contractCreated', { code: set.contract.code }));
+      if (approve && set.contract !== null) toast.success(t('employeePapers.approved', { code: set.contract.code }));
+      else if (set.contract?.created === true) toast.success(t('hiringPack.contractCreated', { code: set.contract.code }));
       toastContractNote(t, set.contractNote);
     } catch {
       win.close(); // the error itself is surfaced globally
@@ -152,6 +158,9 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
 
   const held = data.contract;
   const selected = papers.filter((p) => chosen.has(p.key));
+  // The contract ticked is not issued before it is approved — here, by whoever may do all three.
+  const awaitsApproval = data.contractNeedsApproval && selected.some((p) => p.kind === 'contract');
+  const mayApprove = can('contract.approve') && can('contract.create') && can('contract.generate');
   const toggle = (key: string, on: boolean): void =>
     setChosen((current) => {
       const next = new Set(current);
@@ -237,16 +246,35 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
               ))}
             </div>
           )}
+          {awaitsApproval && (
+            <p
+              className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300"
+              data-awaits-approval
+            >
+              {t(mayApprove ? 'employeePapers.approveHint' : 'employeePapers.awaitsApproval')}
+            </p>
+          )}
           <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
             <p className="me-auto text-xs text-slate-500 dark:text-slate-400">{t('hiringPack.bothSides')}</p>
             <Button
-              disabled={selected.length === 0}
-              loading={print.isPending}
+              variant={awaitsApproval && mayApprove ? 'secondary' : 'primary'}
+              disabled={selected.length === 0 || print.isPending}
+              loading={print.isPending && print.variables.approve !== true}
               onClick={() => void run(selected.map((p) => p.key))}
               data-print-selected
             >
               {t('contracts.candidate.printSelected', { count: selected.length })}
             </Button>
+            {awaitsApproval && mayApprove && (
+              <Button
+                disabled={print.isPending}
+                loading={print.isPending && print.variables.approve === true}
+                onClick={() => void run(selected.map((p) => p.key), true)}
+                data-approve-and-print
+              >
+                {t('employeePapers.approveAndPrint', { count: selected.length })}
+              </Button>
+            )}
           </div>
         </CardBody>
       </Card>
@@ -258,7 +286,9 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
               title={t('employeePapers.formTitle', { name: localized(active.name, locale) })}
               description={
                 active.locked && held !== null
-                  ? t('employeePapers.lockedHint', { code: held.code })
+                  ? held.status === 'draft'
+                    ? t('employeePapers.draftHint', { code: held.code })
+                    : t('employeePapers.lockedHint', { code: held.code })
                   : t('employeePapers.formHint')
               }
             />

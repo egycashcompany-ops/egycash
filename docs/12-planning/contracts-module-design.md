@@ -641,6 +641,25 @@ which forms depends on the job.
   ends on the front of a sheet, and numbers each contract from its own first page. The two-page job
   cards come out on one sheet.
 
+### A27, stage 2e — «اعتماد وطباعة» (2026-12-31)
+
+- **What.** With the approval gate on (`contracts.requireApproval`, the default), a print left the
+  contract out and said so in a line the toast cut short; the approval was two presses away, on the
+  contract's own page. «أضف زرار الاعتماد»: the employee's «طباعة العقد والمستندات» says before the
+  print that the ticked contract awaits approval (`contractNeedsApproval`), and offers «اعتماد وطباعة
+  المحدد» to whoever holds `contract.approve`, `contract.create` and `contract.generate`. Anybody else
+  is told whom it waits for. The plain print beside it approves nothing.
+- **How.** `POST /hr/contracts/hiring-pack` takes `approve: true`. The contract, made first if there is
+  none, goes through the gate's own steps (A7), submitted and approved, each audited and recorded as
+  on its page, then is generated and printed. Without the permission the flag changes nothing: the
+  note stays `approvalRequired`.
+- **A contract that lacks a required value is not approved.** It is checked first and stays a draft,
+  where the value can be typed; an approved contract is no longer edited.
+- **The notes.** Why there is no contract is a short title, «لم يصدر العقد.», with the reason and what
+  to do under it, on all three screens. When nothing printed because of the contract, that is said in
+  place of «لا توجد مستندات منشورة لوظيفة هذا الموظف».
+- The gate itself is unchanged, and so is the bulk print, which approves nothing.
+
 ### A27, stage 3 — the papers COLLECTED are the employee's job's too
 
 - **What.** A hiring document type (the signed papers uploaded to «مستندات التعيين») is collected
@@ -811,7 +830,7 @@ buttoms للنمازج … و بعد ميختار هيبقا فيه 2 زرار �
   `POST …/:offerId/render {keys, print, copies?}`, `POST …/:offerId/hire {version}`;
   `POST …/candidates/bulk/open {offerIds}`, `POST …/candidates/bulk/render {people: [{offerId, keys, copies?}]}`;
   `GET /hr/contracts/employee-papers/:employeeId`, `PATCH …/:employeeId/values {overrides, version}`,
-  `POST …/:employeeId/preview {key}`, `POST /hr/contracts/hiring-pack {employeeId, keys?, copies?}`;
+  `POST …/:employeeId/preview {key}`, `POST /hr/contracts/hiring-pack {employeeId, keys?, copies?, approve?}`;
   `POST …/employees/bulk/open {employeeIds}`, `POST …/employees/bulk/render {people: [{employeeId, keys, copies?}]}`;
   `GET /hr/contracts/job-papers`, `PATCH /hr/contracts/job-papers {lines: [{departmentId, jobTitleId, keys}]}`.
 

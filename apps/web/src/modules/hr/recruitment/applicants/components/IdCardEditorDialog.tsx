@@ -207,7 +207,7 @@ export const IdCardEditorDialog = ({
   const changed = (turns !== 0 || box !== null) && !cropping;
 
   const save = async (): Promise<void> => {
-    if (img === null || side === null || !changed) return;
+    if (img === null || file === null || side === null || !changed) return;
     setSaving(true);
     try {
       // Full resolution: the edit is made on the real pixels, not on the preview.
@@ -225,7 +225,7 @@ export const IdCardEditorDialog = ({
       ]
         .filter((p): p is string => p !== null)
         .join(' · ');
-      await editCard(applicantId, side, blob, note);
+      await editCard(applicantId, side, blob, note, file.id);
       await refreshCardQueries(qc, applicantId);
       toast.success(t('applicants.idCard.edit.saved'));
       onClose();

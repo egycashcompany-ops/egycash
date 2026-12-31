@@ -858,13 +858,27 @@ export const nationalIdCardTag = (side: NationalIdCardSide): string => `national
  * («تدوير 90° · قص») and is shown in the card's history.
  */
 export const EditNationalIdCardSchema = z
-  .object({ note: z.string().trim().min(1).check(utf16Max(200)) })
+  .object({
+    note: z.string().trim().min(1).check(utf16Max(200)),
+    /** The image that was edited: the edit is filed on it even if it changed sides meanwhile. */
+    fileId: objectId().optional(),
+  })
   .strict();
 export type EditNationalIdCard = z.infer<typeof EditNationalIdCardSchema>;
 
 /** Bring back an earlier version of a card image (the original is version 1). */
 export const RestoreNationalIdCardSchema = z.object({ fileId: objectId() }).strict();
 export type RestoreNationalIdCard = z.infer<typeof RestoreNationalIdCardSchema>;
+
+/**
+ * The front and the back were filed the wrong way round: they trade places. Each image is named by
+ * the side the screen shows it on now, so a second press, or a second person pressing, finds them
+ * already traded and changes nothing.
+ */
+export const SwapNationalIdCardSidesSchema = z
+  .object({ frontFileId: objectId(), backFileId: objectId() })
+  .strict();
+export type SwapNationalIdCardSides = z.infer<typeof SwapNationalIdCardSidesSchema>;
 
 /** One version in a card image's history — newest first; `isCurrent` is the one shown everywhere. */
 export interface NationalIdCardVersionDto {

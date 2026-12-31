@@ -16,6 +16,7 @@ import {
   type FileDto,
   type NationalIdCardHistoryDto,
   type NationalIdCardSide,
+  type SwapNationalIdCardSides,
 } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
@@ -29,6 +30,7 @@ import {
   EditIcon,
   EyeIcon,
   HistoryIcon,
+  SwapIcon,
   UploadIcon,
   WandIcon,
 } from '../../../../../shared/ui/icons';
@@ -41,9 +43,10 @@ import {
   autoFixCard,
   cardHistory,
   restoreCard,
+  swapCardSides,
 } from '../../applicant-documents/api/applicant-document-api';
 import { IdCardEditorDialog } from './IdCardEditorDialog';
-import { ReplaceCardInput } from './card-replace';
+import { refreshCardQueries, ReplaceCardInput } from './card-replace';
 import { VersionThumb } from './VersionThumb';
 
 /** Which side a filed image shows, read from its tag. */
@@ -69,6 +72,20 @@ export const cutAwaitedUntil = (cards: { file: FileDto; side: NationalIdCardSide
     return Number.isNaN(filed) ? until : Math.max(until, filed + CUT_WATCH_MS);
   }, 0);
 
+/**
+ * The front and the back to trade when they were filed the wrong way round; null unless there is
+ * exactly one of each, for with two fronts nothing says which one is meant.
+ */
+export const swappableSides = (
+  cards: { file: FileDto; side: NationalIdCardSide }[],
+): SwapNationalIdCardSides | null => {
+  const [front, ...moreFronts] = cards.filter((c) => c.side === 'front');
+  const [back, ...moreBacks] = cards.filter((c) => c.side === 'back');
+  if (front === undefined || back === undefined) return null;
+  if (moreFronts.length > 0 || moreBacks.length > 0) return null;
+  return { frontFileId: front.file.id, backFileId: back.file.id };
+};
+
 export const NationalIdCardPanel = ({
   applicant,
 }: {
@@ -86,6 +103,7 @@ export const NationalIdCardPanel = ({
   const [restoring, setRestoring] = useState<string | null>(null);
   /** The card side being cut and turned by the reader. */
   const [fixing, setFixing] = useState<NationalIdCardSide | null>(null);
+  const [swapping, setSwapping] = useState(false);
   /** The history version being looked at before restoring it. */
   const [viewing, setViewing] = useState<{
     side: NationalIdCardSide;
@@ -171,6 +189,20 @@ export const NationalIdCardPanel = ({
       toast.error(t('applicants.idCard.autoFix.failed'));
     } finally {
       setFixing(null);
+    }
+  };
+
+  const sides = swappableSides(cards);
+  const swap = async (seen: SwapNationalIdCardSides): Promise<void> => {
+    setSwapping(true);
+    try {
+      await swapCardSides(applicant.id, seen);
+      await refreshCardQueries(qc, applicant.id);
+      toast.success(t('applicants.idCard.swap.done'));
+    } catch {
+      toast.error(t('applicants.idCard.swap.failed'));
+    } finally {
+      setSwapping(false);
     }
   };
 
@@ -299,6 +331,7 @@ export const NationalIdCardPanel = ({
                     <Button
                       size="sm"
                       variant="ghost"
+                      disabled={swapping}
                       onClick={() => setEditing({ file, side })}
                       aria-label={`${t('applicants.idCard.edit.open')} — ${nameOf(side)}`}
                       title={t('applicants.idCard.edit.open')}
@@ -338,6 +371,25 @@ export const NationalIdCardPanel = ({
               );
             })}
           </ul>
+        )}
+
+        {sides !== null && (
+          // Under the pictures rather than in the header: in this narrow column the words would
+          // leave the card's title no room.
+          <Can permission="applicantDocument.review">
+            <div className="mt-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<SwapIcon className="h-4 w-4" />}
+                loading={swapping}
+                disabled={fixing !== null}
+                onClick={() => void swap(sides)}
+              >
+                {t('applicants.idCard.swap.open')}
+              </Button>
+            </div>
+          </Can>
         )}
 
         {awaitingCut && (

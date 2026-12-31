@@ -19,6 +19,7 @@ import {
   type ApplicantDocumentSetDto,
   type Paginated,
   type ReviewApplicantDocument,
+  type SwapNationalIdCardSides,
 } from '@ecms/contracts';
 import {
   buildQuery,
@@ -121,10 +122,13 @@ export const editCard = (
   side: NationalIdCardSide,
   image: Blob,
   note: string,
+  /** The image that was edited: the edit is filed on it even if it changed sides meanwhile. */
+  fileId: string,
 ): Promise<NationalIdCardHistoryDto> => {
   const form = new FormData();
   form.append('file', image, `${side}.jpg`);
   form.append('note', note);
+  form.append('fileId', fileId);
   return upload(`${BASE}/${applicantId}/card/${side}/edit`, form);
 };
 
@@ -141,6 +145,15 @@ export const restoreCard = (
   fileId: string,
 ): Promise<NationalIdCardHistoryDto> =>
   post(`${BASE}/${applicantId}/card/${side}/restore`, { fileId });
+
+/**
+ * The front and the back were filed the wrong way round: they trade places. The body names the two
+ * images as this screen shows them now, so pressing twice does not put them back.
+ */
+export const swapCardSides = (
+  applicantId: string,
+  seen: SwapNationalIdCardSides,
+): Promise<{ swapped: boolean }> => post(`${BASE}/${applicantId}/card/swap`, seen);
 
 /**
  * «Fix automatically»: the card found by its print, cut out whole and stood upright, filed as its

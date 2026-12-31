@@ -4,10 +4,12 @@ import { type Request, type Response } from 'express';
 import {
   type BulkDeleteApplicantFolders,
   type DeleteApplicantFolder,
+  type EditNationalIdCard,
   type ListApplicantDocumentSetsQuery,
   type ListApplicantFoldersQuery,
   type ListApplicantDocumentTypesQuery,
   type ReviewApplicantDocument,
+  type SwapNationalIdCardSides,
   type UpdateApplicantDocumentType,
   type UploadApplicantDocument,
   type PageMeta,
@@ -204,8 +206,17 @@ type CardParam = { applicantId: string; side: 'front' | 'back' | 'portrait' };
 
 /** HR's rotate / crop of a card image — the edited picture becomes the card's next version. */
 export const editApplicantCard = async (req: Request, res: Response): Promise<void> => {
-  const { params, body } = validated<{ note: string }, unknown, CardParam>(req);
-  ok(res, await applicantDocumentService.editCard(authContext(req), params.applicantId, params.side, binaryOf(req), body.note));
+  const { params, body } = validated<EditNationalIdCard, unknown, CardParam>(req);
+  ok(
+    res,
+    await applicantDocumentService.editCard(
+      authContext(req),
+      params.applicantId,
+      params.side,
+      binaryOf(req),
+      body,
+    ),
+  );
 };
 
 /** Every version of a card image, with who made it and when. */
@@ -239,6 +250,14 @@ export const startCardAutoFixRun = async (req: Request, res: Response): Promise<
 /** Stop the running run; what it already fixed stays fixed. */
 export const stopCardAutoFixRun = async (req: Request, res: Response): Promise<void> => {
   ok(res, await cardAutoFixRunService.stop(authContext(req)));
+};
+
+/** The front and the back were filed the wrong way round: they trade places. */
+export const swapApplicantCardSides = async (req: Request, res: Response): Promise<void> => {
+  const { params, body } = validated<SwapNationalIdCardSides, unknown, { applicantId: string }>(
+    req,
+  );
+  ok(res, await applicantDocumentService.swapCardSides(authContext(req), params.applicantId, body));
 };
 
 export const staffReplaceApplicantCard = async (req: Request, res: Response): Promise<void> => {

@@ -44,6 +44,7 @@ import {
   editApplicantCard,
   applicantCardHistory,
   restoreApplicantCard,
+  swapApplicantCardSides,
   autoFixApplicantCard,
   cardAutoFixOverview,
   startCardAutoFixRun,
@@ -62,7 +63,11 @@ import {
   ApplicantParamSchema,
   StaffDocumentBodySchema,
 } from './applicant-document.validation';
-import { EditNationalIdCardSchema, RestoreNationalIdCardSchema } from '@ecms/contracts';
+import {
+  EditNationalIdCardSchema,
+  RestoreNationalIdCardSchema,
+  SwapNationalIdCardSidesSchema,
+} from '@ecms/contracts';
 
 /** Outer multipart cap (first-line defence); the file category's `maxSizeMb` is authoritative. */
 const DOCUMENT_MAX_MB = 15;
@@ -240,6 +245,15 @@ export const buildApplicantDocumentsRouter = (): Router => {
     authorize('applicantDocument.delete'),
     validate({ params: ApplicantDocumentParamSchema }),
     asyncHandler(staffRemoveApplicantDocument),
+  );
+  // The front and the back filed the wrong way round trade places. Before `/card/:side`, which
+  // would read «swap» as a side.
+  router.post(
+    '/:applicantId/card/swap',
+    authenticate,
+    authorize('applicantDocument.review'),
+    validate({ body: SwapNationalIdCardSidesSchema, params: ApplicantParamSchema }),
+    asyncHandler(swapApplicantCardSides),
   );
   router.post(
     '/:applicantId/card/:side',

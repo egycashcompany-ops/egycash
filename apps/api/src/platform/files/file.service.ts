@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
 import { type Readable } from 'node:stream';
+import { isDeepStrictEqual } from 'node:util';
 import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   ErrorCodes,
@@ -164,6 +165,10 @@ class FileService {
     await provider.put(key, binary.buffer, { contentType: binary.mime });
     try {
       const doc = await unitOfWork(async (session) => {
+        // Read again here, after the bytes were stored: `relabel` may have run meanwhile, and the
+        // new version must not bring the old tags and name back.
+        const labels =
+          fileVersion === 1 ? null : await fileRepository.latestLabels(groupId, session);
         await fileRepository.markGroupNotLatest(groupId, session);
         const created = await fileRepository.create(
           {
@@ -172,14 +177,14 @@ class FileService {
             isLatest: true,
             originalName: binary.originalName,
             storedName,
-            displayName: fields.displayName,
+            displayName: labels?.displayName ?? fields.displayName,
             description: fields.description,
             mime: binary.mime,
             extension,
             size: binary.size,
             checksum: `sha256:${sha256Buffer(binary.buffer)}`,
             categoryId: category._id,
-            tags: fields.tags,
+            tags: labels?.tags ?? fields.tags,
             visibility: fields.visibility,
             status: 'active',
             scanStatus: hasFileProcessor('virusScan') ? 'pending' : 'unscanned',
@@ -391,6 +396,45 @@ class FileService {
     session: ClientSession,
   ): Promise<number> {
     return fileRepository.reassignGroupEntity(fileId, to, to.entityId, session);
+  }
+
+  /**
+   * Changes what several files are tagged and called, together: in one transaction, and over every
+   * version of each. For an owning module that finds its files by their tag and has to exchange two
+   * of them (HR: the front and the back of an ID card, filed the wrong way round). Two separate
+   * `update` calls would leave both under one tag in between, and the older versions under the
+   * wrong one. No bytes move and no version is added.
+   *
+   * Each `file` is the row the caller read and decided on. Answers `false`, with nothing changed,
+   * when somebody re-tagged one of them since.
+   */
+  async relabel(
+    ctx: AuthContext,
+    files: readonly { file: FileDoc; tags: string[]; displayName: string }[],
+  ): Promise<boolean> {
+    for (const { file } of files) await this.assertEntityAccess(ctx, file, 'write');
+    const done = await unitOfWork(async (session) => {
+      for (const { file } of files) {
+        const now = await fileRepository.latestLabels(file.groupId, session);
+        if (!isDeepStrictEqual(now?.tags, file.tags)) return false;
+      }
+      for (const { file, tags, displayName } of files) {
+        await fileRepository.relabelGroup(file.groupId, { tags, displayName }, ctx.userId, session);
+      }
+      return true;
+    });
+    if (!done) return false;
+    for (const { file, tags, displayName } of files) {
+      await auditService.record({
+        entityRef: entityRefOf(String(file._id)),
+        action: 'update',
+        changes: diffChanges(
+          { displayName: file.displayName, tags: file.tags },
+          { displayName, tags },
+        ),
+      });
+    }
+    return true;
   }
 
   // ── Reads ──────────────────────────────────────────────────────────────────

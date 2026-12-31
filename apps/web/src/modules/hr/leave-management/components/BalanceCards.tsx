@@ -1,4 +1,5 @@
 // Balance cards per banked type (My Leave + the profile Leave tab + HR balances view).
+import { type ReactNode } from 'react';
 import { type LeaveBalanceDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { Card, CardBody, ErrorState } from '../../../../shared/ui';
@@ -6,7 +7,16 @@ import { useEmployeeLeaveBalances } from '../api/leave-queries';
 import { typeLabel } from './typeLabel';
 import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
 
-export const BalanceCards = ({ employeeId, year }: { employeeId: string; year?: number }): JSX.Element => {
+export const BalanceCards = ({
+  employeeId,
+  year,
+  note,
+}: {
+  employeeId: string;
+  year?: number;
+  /** A line under one balance's figures: what the reader's own proposal would leave of it. */
+  note?: (balance: LeaveBalanceDto) => ReactNode;
+}): JSX.Element => {
   const t = useT();
   const numeral = useReaderNumeral();
   const { data, isError, error, refetch } = useEmployeeLeaveBalances(employeeId, year);
@@ -35,6 +45,7 @@ export const BalanceCards = ({ employeeId, year }: { employeeId: string; year?: 
               <span>{t('leave.balances.reserved')}: {numeral(b.reserved)}</span>
               <span>{t('leave.balances.consumed')}: {numeral(b.consumed)}</span>
             </div>
+            {note?.(b)}
           </CardBody>
         </Card>
       ))}

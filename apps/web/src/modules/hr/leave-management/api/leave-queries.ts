@@ -93,6 +93,19 @@ export const useLeaveCalendar = (from: string, to: string) =>
     placeholderData: (prev) => prev,
   });
 
+/** The caller's own proposal for the leave year. */
+export const useMyLeavePlan = (enabled = true) =>
+  useQuery({ queryKey: [...ROOT, 'plan', 'me'], queryFn: api.myLeavePlan, enabled });
+
+/** The proposals of the people the caller decides leave for; nobody's when they decide for nobody. */
+export const useTeamLeavePlans = (enabled = true) =>
+  useQuery({ queryKey: [...ROOT, 'plan', 'team'], queryFn: api.teamLeavePlans, enabled });
+
+export const useSaveLeavePlan = () => {
+  const invalidate = useLeaveInvalidation();
+  return useMutation({ mutationFn: api.saveMyLeavePlan, onSuccess: invalidate });
+};
+
 export const useUnreconciledLeave = (enabled: boolean) =>
   useQuery({
     queryKey: [...ROOT, 'unreconciled'],
@@ -100,10 +113,11 @@ export const useUnreconciledLeave = (enabled: boolean) =>
     enabled,
   });
 
-export const useWorkCalendar = (from: string, to: string) =>
+export const useWorkCalendar = (from: string, to: string, enabled = true) =>
   useQuery({
     queryKey: [...ROOT, 'workCalendar', from, to],
     queryFn: () => api.getWorkCalendar(from, to),
+    enabled,
     staleTime: 5 * 60_000,
   });
 

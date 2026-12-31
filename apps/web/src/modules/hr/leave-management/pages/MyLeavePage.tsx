@@ -13,12 +13,18 @@ import { useAppSelector } from '../../../../store';
 import { useCan } from '../../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../../platform/layout/PageContainer';
 import { Button, EmptyState } from '../../../../shared/ui';
-import { PlusIcon } from '../../../../shared/ui/icons';
+import { CalendarIcon, PlusIcon } from '../../../../shared/ui/icons';
 import { LastUpdated } from '../../../../platform/offline/LastUpdated';
-import { employeeLeaveBalancesQuery, useLeaveRequests } from '../api/leave-queries';
+import {
+  employeeLeaveBalancesQuery,
+  useLeaveRequests,
+  useMyLeavePlan,
+  useTeamLeavePlans,
+} from '../api/leave-queries';
 import { BalanceCards } from '../components/BalanceCards';
 import { RequestsTable } from '../components/RequestsTable';
 import { RequestLeaveDialog } from '../components/RequestLeaveDialog';
+import { LeavePlanDialog } from '../components/LeavePlanDialog';
 
 const Shortcut = ({ to, label }: { to: string; label: string }): JSX.Element => (
   <Link
@@ -35,6 +41,9 @@ export const MyLeavePage = (): JSX.Element => {
   const employeeId = useAppSelector((state) => state.auth.me?.employeeId ?? null);
   const offline = useAppSelector((state) => state.auth.status === 'offline');
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [planning, setPlanning] = useState(false);
+  const plan = useMyLeavePlan(employeeId !== null && !offline).data;
+  const team = useTeamLeavePlans(!offline).data;
   const params = useMemo(() => ({ page: 1, pageSize: 50, sortBy: 'createdAt', sortDir: 'desc' }), []);
   const { data, isLoading, isError, error, refetch } = useLeaveRequests(params, !offline);
   const requestButton = (
@@ -62,12 +71,25 @@ export const MyLeavePage = (): JSX.Element => {
               </p>
             </div>
           ) : (
-            requestButton
+            <div className="flex flex-wrap gap-2">
+              {requestButton}
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<CalendarIcon className="h-4 w-4" />}
+                onClick={() => setPlanning(true)}
+              >
+                {t('leave.plan.open')}
+              </Button>
+            </div>
           )
         }
       />
       <div className="mb-4 flex flex-wrap gap-2">
         <Shortcut to="/leave/approvals" label={t('leave.approvals.title')} />
+        {(team?.people.length ?? 0) > 0 && (
+          <Shortcut to="/leave/plans" label={t('leave.plans.title')} />
+        )}
         {can('leave.view') && <Shortcut to="/leave/calendar" label={t('leave.calendar.title')} />}
         {can('leave.view') && <Shortcut to="/leave/requests" label={t('leave.all.title')} />}
         {can('leave.manageTypes') && <Shortcut to="/leave/types" label={t('leave.types.title')} />}
@@ -80,7 +102,19 @@ export const MyLeavePage = (): JSX.Element => {
           {offline && (
             <LastUpdated queryKeys={[employeeLeaveBalancesQuery(employeeId).queryKey]} />
           )}
-          <BalanceCards employeeId={employeeId} />
+          <BalanceCards
+            employeeId={employeeId}
+            note={(b) =>
+              b.typeCode === 'ANNUAL' && plan !== undefined && plan.dates.length > 0 ? (
+                <p className="mt-2 border-t border-slate-100 pt-2 text-xs text-brand-700 dark:border-slate-800 dark:text-brand-300">
+                  {t('leave.plan.card', {
+                    days: plan.dates.length,
+                    left: b.available - plan.dates.length,
+                  })}
+                </p>
+              ) : null
+            }
+          />
           {!offline && (
             <RequestsTable
               rows={data?.items ?? []}
@@ -90,6 +124,7 @@ export const MyLeavePage = (): JSX.Element => {
               empty={<EmptyState title={t('leave.my.empty')} />}
             />
           )}
+          {planning && <LeavePlanDialog onClose={() => setPlanning(false)} />}
           <RequestLeaveDialog open={dialogOpen} onClose={() => setDialogOpen(false)} employeeId={employeeId} />
         </div>
       )}

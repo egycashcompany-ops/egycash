@@ -13,6 +13,7 @@ import { AllRequestsPage } from './pages/AllRequestsPage';
 import { LeaveRequestDetailPage } from './pages/LeaveRequestDetailPage';
 import { LeaveTypesPage } from './pages/LeaveTypesPage';
 import { HolidaysPage } from './pages/HolidaysPage';
+import { LeavePlansPage } from './pages/LeavePlansPage';
 
 export default function LeaveManagementRoutes(): JSX.Element {
   return (
@@ -20,6 +21,7 @@ export default function LeaveManagementRoutes(): JSX.Element {
       <Route element={<AppShell />}>
         <Route index element={<MyLeavePage />} />
         <Route path="approvals" element={<ApprovalsInboxPage />} />
+        <Route path="plans" element={<LeavePlansPage />} />
         <Route path="requests/:id" element={<LeaveRequestDetailPage />} />
         <Route
           element={

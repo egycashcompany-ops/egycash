@@ -25,6 +25,11 @@ class LeavePlanRepository {
   async remove(employeeId: string, year: number): Promise<void> {
     await LeavePlanModel.deleteOne({ employeeId: new Types.ObjectId(employeeId), year }).exec();
   }
+
+  /** Every year's proposal of somebody who left. */
+  async removeAll(employeeId: string): Promise<void> {
+    await LeavePlanModel.deleteMany({ employeeId: new Types.ObjectId(employeeId) }).exec();
+  }
 }
 
 export const leavePlanRepository = new LeavePlanRepository();

@@ -1343,7 +1343,7 @@ request and sends no notice. Leave is still asked for by «طلب إجازة», 
 - **What it is counted against**: the annual balance, which regular and casual leave share (L11). A
   proposal holds no more days than are left of it. Emptying it is always open.
 - **Which days may be marked**: a working day from today to 24 December. Not a weekly rest day or a
-  public holiday, which no leave counts, and not a day that already has a leave waiting or approved,
+  public holiday, which regular and casual leave do not count, and not a day that already has a leave waiting or approved,
   of any type. The server refuses the others by name (`LEAVE_PLAN_DAY_CLOSED`), and more days than are
   left (`LEAVE_PLAN_OVER_BALANCE`).
 - **What is kept**: one row per employee and leave year in `hr_leave_plans`, its `dates`, replaced
@@ -1355,15 +1355,18 @@ request and sends no notice. Leave is still asked for by «طلب إجازة», 
   group that covers their leave, in the place of their manager, else the manager by the lines or on
   the file. Nobody needs a permission for it, and nobody reads it by permission alone. There is
   nothing to approve or refuse.
+- **An employee who leaves** takes their proposals with them: hired again in the same year, they start
+  without one.
 - **An employee whose leave HR decides**, with no manager and no such group, may propose; the proposal
   is then on nobody's page until they have one.
 
 **Screens.** «إجازاتي» has the button «مقترح الإجازات السنوية» beside «طلب إجازة», for whoever holds
 `leave.request`. The balance card says what the proposal would leave. Its dialog shows «رصيدك
 المتبقي», «الأيام المقترحة» and «بعد المقترح» over the thirteen months the year touches, and lists the
-days marked as periods. «الإجازات المتوقعة» (`/leave/plans`), which «إجازاتي» links to for whoever has
-people of their own, lists those people with their periods and their balance before and after, says
-who has proposed nothing, and lays a month out with the number of people away on each day.
+days marked as periods. «الإجازات المتوقعة» (`/leave/plans`), which «إجازاتي» links to beside
+«الاعتمادات», lists the reader's people with their periods and their balance before and after, says
+who has proposed nothing, and lays a month out with the number of people away on each day. To anybody
+else it says that no employees answer to them.
 
 **Migration and rollback.** The collection starts empty and nothing else changes. Rolling the code back
 leaves it unread.

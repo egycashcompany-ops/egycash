@@ -189,7 +189,7 @@ import {
 import { buildLeaveTypesRouter } from './leave-management/leave-types';
 import { buildLeaveSubstituteDepartmentsRouter } from './leave-management/leave-substitutes';
 import { buildLeaveBalancesRouter, leaveBalanceService } from './leave-management/leave-balances';
-import { buildLeavePlansRouter } from './leave-management/leave-plans';
+import { buildLeavePlansRouter, leavePlanService } from './leave-management/leave-plans';
 import {
   buildLeaveCalendarRouter,
   buildLeaveRequestsRouter,
@@ -2432,6 +2432,17 @@ export const hrModule: ModuleManifest = {
         const payload = envelope.payload as { employeeId?: string };
         if (typeof payload.employeeId === 'string') {
           await leaveRequestService.onEmployeeExited(payload.employeeId);
+        }
+      },
+    },
+    {
+      // The annual leave they proposed goes with them (leave design §19).
+      event: 'hr.employee.exited',
+      handlerId: 'leave.planRemoval',
+      handler: async (envelope) => {
+        const payload = envelope.payload as { employeeId?: string };
+        if (typeof payload.employeeId === 'string') {
+          await leavePlanService.onEmployeeExited(payload.employeeId);
         }
       },
     },

@@ -21,6 +21,7 @@ its entry here in the same PR.
     are left. A day leaves the proposal by itself once a leave is filed on it.
   - «الإجازات المتوقعة» shows whoever decides the leave, the manager or the officers of a group that covers it, what each
     of their people proposes, as a list and as a month with the number away on each day. There is nothing to approve.
+    Somebody who leaves takes their proposal with them.
   - `GET|PUT /hr/leave-plans/me` (`leave.request`), `GET /hr/leave-plans/team`, and the collection `hr_leave_plans`. No
     new permission.
 - **«القوائم السلبية» is a table** (owner, 2026-12-30: «أنا محتاج الملف يبقي مش مجرد ملف .. ولكن لكون جدول بـ Form input +

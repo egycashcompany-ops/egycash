@@ -100,24 +100,20 @@ export const useMyLeavePlan = (enabled = true) =>
   useQuery({ queryKey: MY_PLAN, queryFn: api.myLeavePlan, enabled });
 
 /** The proposals of the people the caller decides leave for; nobody's when they decide for nobody. */
-export const useTeamLeavePlans = ({ enabled = true, staleTime = 0 } = {}) =>
-  useQuery({
-    queryKey: [...ROOT, 'plan', 'team'],
-    queryFn: api.teamLeavePlans,
-    enabled,
-    staleTime,
-  });
+export const useTeamLeavePlans = () =>
+  useQuery({ queryKey: [...ROOT, 'plan', 'team'], queryFn: api.teamLeavePlans });
 
 export const useSaveLeavePlan = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: api.saveMyLeavePlan,
     // A refusal means the calendar on screen is out of date: a leave filed or a holiday added since.
-    // `onSettled`, because an `onError` here would silence the message that says so.
-    onSettled: (saved) =>
-      saved === undefined
-        ? qc.invalidateQueries({ queryKey: ROOT })
-        : qc.setQueryData(MY_PLAN, saved),
+    // `onSettled`, because an `onError` here would silence the message that says so. Not awaited: with
+    // the connection gone the reads wait for it, and the dialog would stay locked with them.
+    onSettled: (saved) => {
+      if (saved === undefined) void qc.invalidateQueries({ queryKey: ROOT });
+      else qc.setQueryData(MY_PLAN, saved);
+    },
   });
 };
 

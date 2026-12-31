@@ -3,6 +3,7 @@
 // a proposal waits for no decision. The list says each person's periods over the year; the calendar
 // lays one month out, a line a person, and counts who would be away on each day.
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { cairoYmd, type Locale, type PageMeta, type TeamLeavePlanDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
@@ -13,6 +14,7 @@ import { SearchInput } from '../../../../shared/ui/SearchInput';
 import { Pagination } from '../../../../shared/ui/Pagination';
 import { ChevronEndIcon, ChevronStartIcon } from '../../../../shared/ui/icons';
 import { cn } from '../../../../shared/lib/cn';
+import { useRememberedFilters } from '../../../../shared/lib/useRememberedFilters';
 import { columnSearchMatches } from '../../../../shared/lib/column-filter';
 import { localized, readerDateTimeFormat } from '../../../../shared/lib/format';
 import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
@@ -21,6 +23,9 @@ import { usePlanWords } from '../components/LeavePlanPeriod';
 import { isoWeekday, monthsBetween, planPeriods } from '../lib/leave-plan';
 
 const VIEWS = ['list', 'month'] as const;
+
+/** Filters this screen keeps for the reader between visits. `view` is a way of looking, not a filter. */
+const REMEMBERED_FILTERS = ['q'] as const;
 
 /** One month, a line per person on this page of the list. The count of a day is over everybody listed. */
 const MonthBoard = ({
@@ -125,13 +130,20 @@ export const LeavePlansPage = (): JSX.Element => {
   const numeral = useReaderNumeral();
   const words = usePlanWords();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const [view, setView] = useState<(typeof VIEWS)[number]>('list');
-  const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
+  const [sp, setSp] = useSearchParams();
+  useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
+  const view = sp.get('view') === 'month' ? 'month' : 'list';
+  const q = sp.get('q') ?? '';
+  const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const [pageSize, setPageSize] = useState(25);
-  const search = (next: string): void => {
-    setQ(next);
-    setPage(1);
+  // Replaces rather than pushes: these are views of one screen, not places to go Back to.
+  const patch = (updates: Record<string, string>): void => {
+    const next = new URLSearchParams(sp);
+    for (const [key, value] of Object.entries(updates)) {
+      if (value === '') next.delete(key);
+      else next.set(key, value);
+    }
+    setSp(next, { replace: true });
   };
   const { data, isLoading, isError, error, refetch } = useTeamLeavePlans();
   const from = data?.from ?? '';
@@ -222,7 +234,14 @@ export const LeavePlansPage = (): JSX.Element => {
         p.proposedAt === null ? (
           '—'
         ) : (
-          <span className="font-semibold">{numeral(p.available - p.dates.length)}</span>
+          <span
+            className={cn(
+              'font-semibold',
+              p.dates.length > p.available && 'text-red-600 dark:text-red-400',
+            )}
+          >
+            {numeral(p.available - p.dates.length)}
+          </span>
         ),
     },
   ];
@@ -246,7 +265,7 @@ export const LeavePlansPage = (): JSX.Element => {
                 type="button"
                 role="tab"
                 aria-selected={view === key}
-                onClick={() => setView(key)}
+                onClick={() => patch({ view: key === 'list' ? '' : key })}
                 className={
                   view === key
                     ? 'rounded-md bg-brand-600 px-3 py-1 text-xs font-medium text-white'
@@ -262,16 +281,18 @@ export const LeavePlansPage = (): JSX.Element => {
       <div className="space-y-4">
         <FilterBar
           hasActiveFilters={q !== ''}
-          onClear={() => search('')}
+          onClear={() => patch({ q: '', page: '' })}
           trailing={
-            <span className="text-sm text-slate-500 dark:text-slate-400">
-              {t('leave.plans.answered', { done: answered, all: everyone.length })}
-            </span>
+            everyone.length > 0 && (
+              <span className="text-sm text-slate-500 dark:text-slate-400">
+                {t('leave.plans.answered', { done: answered, all: everyone.length })}
+              </span>
+            )
           }
         >
           <SearchInput
             value={q}
-            onChange={search}
+            onChange={(next) => patch({ q: next, page: '' })}
             placeholder={t('leave.plans.search')}
             ariaLabel={t('leave.plans.search')}
           />
@@ -287,7 +308,7 @@ export const LeavePlansPage = (): JSX.Element => {
             empty={<EmptyState title={t(q === '' ? 'leave.plans.empty' : 'common.noResults')} />}
           />
         ) : (
-          <Card>
+          <Card className="overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <Button
@@ -331,10 +352,10 @@ export const LeavePlansPage = (): JSX.Element => {
         {matched.length > 0 && (
           <Pagination
             meta={meta}
-            onPageChange={setPage}
+            onPageChange={(next) => patch({ page: String(next) })}
             onPageSizeChange={(size) => {
               setPageSize(size);
-              setPage(1);
+              patch({ page: '' });
             }}
           />
         )}

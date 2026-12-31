@@ -2,7 +2,14 @@
 // goes down with each day marked, and only here: a proposal reserves nothing and files nothing. Days
 // nobody works, days that have passed and days of a leave already filed cannot be marked.
 import { useMemo, useState } from 'react';
-import { addDaysYmd, cairoYmd, ErrorCodes, type LeavePlanDto, type Locale } from '@ecms/contracts';
+import {
+  addDaysYmd,
+  cairoYmd,
+  ErrorCodes,
+  type LeavePlanDto,
+  type Locale,
+  type WorkCalendarDto,
+} from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
 import { Button, Dialog, ErrorState, LoadingState } from '../../../../shared/ui';
@@ -32,18 +39,19 @@ const LEGEND: readonly DayKind[] = ['picked', 'taken', 'holiday', 'weekend'];
 const Figure = ({
   label,
   value,
-  strong = false,
+  tone,
 }: {
   label: string;
   value: string;
-  strong?: boolean;
+  tone?: 'after' | 'short';
 }): JSX.Element => (
   <div className="px-2 py-3 text-center">
     <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
     <p
       className={cn(
         'mt-1 text-2xl font-semibold tabular-nums',
-        strong && 'text-brand-700 dark:text-brand-300',
+        tone === 'after' && 'text-brand-700 dark:text-brand-300',
+        tone === 'short' && 'text-red-600 dark:text-red-400',
       )}
     >
       {value}
@@ -53,10 +61,12 @@ const Figure = ({
 
 const Planner = ({
   plan,
+  work,
   days,
   onChange,
 }: {
   plan: LeavePlanDto;
+  work: WorkCalendarDto;
   days: ReadonlySet<string>;
   onChange: (next: ReadonlySet<string>) => void;
 }): JSX.Element => {
@@ -65,15 +75,14 @@ const Planner = ({
   const words = usePlanWords();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [full, setFull] = useState(false);
-  const { data: work } = useWorkCalendar(plan.from, plan.to);
   const today = cairoYmd(new Date());
   const months = useMemo(() => monthsBetween(plan.from, plan.to), [plan.from, plan.to]);
   const holidays = useMemo(
-    () => new Map((work?.holidays ?? []).map((h) => [h.date, h.name[locale]])),
+    () => new Map(work.holidays.map((h) => [h.date, h.name[locale]])),
     [work, locale],
   );
   const taken = useMemo(() => new Set(plan.taken), [plan.taken]);
-  const rest = work?.weekendDays ?? [5, 6];
+  const rest = work.weekendDays;
   const isOff = (date: string): boolean => holidays.has(date) || rest.includes(isoWeekday(date));
   const kindOf = (date: string): DayKind => {
     if (days.has(date)) return 'picked';
@@ -84,6 +93,8 @@ const Planner = ({
   };
   const periods = planPeriods(days, isOff);
   const left = plan.available - days.size;
+  const notice =
+    days.size > 0 && left < 0 ? 'over' : !full ? null : days.size > 0 ? 'full' : 'none';
 
   const toggle = (date: string): void => {
     const next = new Set(days);
@@ -122,11 +133,15 @@ const Planner = ({
         <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-lg border border-slate-200 rtl:divide-x-reverse dark:divide-slate-700 dark:border-slate-700">
           <Figure label={t('leave.plan.available')} value={numeral(plan.available)} />
           <Figure label={t('leave.plan.proposed')} value={numeral(days.size)} />
-          <Figure label={t('leave.plan.after')} value={numeral(left)} strong />
+          <Figure
+            label={t('leave.plan.after')}
+            value={numeral(left)}
+            tone={left < 0 ? 'short' : 'after'}
+          />
         </div>
-        {(full || left < 0) && (
+        {notice !== null && (
           <p role="alert" className="mt-2 text-sm text-amber-700 dark:text-amber-400">
-            {t(left < 0 ? 'leave.plan.over' : 'leave.plan.full')}
+            {t(`leave.plan.${notice}`)}
           </p>
         )}
       </div>
@@ -219,6 +234,9 @@ const Planner = ({
 export const LeavePlanDialog = ({ onClose }: { onClose: () => void }): JSX.Element => {
   const t = useT();
   const plan = useMyLeavePlan();
+  // Drawn only with its holidays in hand: without them a holiday would look like a day to propose.
+  const work = useWorkCalendar(plan.data?.from ?? '', plan.data?.to ?? '', plan.data !== undefined);
+  const failed = plan.isError ? plan : work.isError ? work : null;
   const save = useSaveLeavePlan();
   const [edited, setEdited] = useState<ReadonlySet<string> | null>(null);
   const days = edited ?? new Set(plan.data?.dates ?? []);
@@ -226,7 +244,7 @@ export const LeavePlanDialog = ({ onClose }: { onClose: () => void }): JSX.Eleme
   const dropClosed = (error: unknown): void => {
     if (!(error instanceof ApiError) || error.code !== ErrorCodes.LEAVE_PLAN_DAY_CLOSED) return;
     const closed = new Set((error.details ?? []).map((detail) => detail.message));
-    setEdited(new Set([...days].filter((day) => !closed.has(day))));
+    setEdited((now) => new Set([...(now ?? days)].filter((day) => !closed.has(day))));
   };
 
   return (
@@ -264,10 +282,13 @@ export const LeavePlanDialog = ({ onClose }: { onClose: () => void }): JSX.Eleme
         </>
       }
     >
-      {plan.data !== undefined ? (
-        <Planner plan={plan.data} days={days} onChange={setEdited} />
-      ) : plan.isError ? (
-        <ErrorState error={plan.error} onRetry={() => void plan.refetch()} />
+      {plan.data !== undefined && work.data !== undefined ? (
+        // Held while it saves: a day marked then would be on screen and in no proposal.
+        <fieldset disabled={save.isPending} className="min-w-0">
+          <Planner plan={plan.data} work={work.data} days={days} onChange={setEdited} />
+        </fieldset>
+      ) : failed !== null ? (
+        <ErrorState error={failed.error} onRetry={() => void failed.refetch()} />
       ) : (
         <LoadingState />
       )}

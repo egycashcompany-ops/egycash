@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
+import { cn } from '../../../../shared/lib/cn';
 import { useCan } from '../../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../../platform/layout/PageContainer';
 import { Button, EmptyState } from '../../../../shared/ui';
@@ -19,7 +20,6 @@ import {
   employeeLeaveBalancesQuery,
   useLeaveRequests,
   useMyLeavePlan,
-  useTeamLeavePlans,
 } from '../api/leave-queries';
 import { BalanceCards } from '../components/BalanceCards';
 import { RequestsTable } from '../components/RequestsTable';
@@ -44,8 +44,6 @@ export const MyLeavePage = (): JSX.Element => {
   const [planning, setPlanning] = useState(false);
   const mayPlan = employeeId !== null && !offline && can('leave.request');
   const plan = useMyLeavePlan(mayPlan).data;
-  // Only whether the reader has people of their own is asked here, which seldom changes.
-  const team = useTeamLeavePlans({ enabled: !offline, staleTime: 5 * 60_000 }).data;
   const params = useMemo(() => ({ page: 1, pageSize: 50, sortBy: 'createdAt', sortDir: 'desc' }), []);
   const { data, isLoading, isError, error, refetch } = useLeaveRequests(params, !offline);
   const requestButton = (
@@ -91,9 +89,7 @@ export const MyLeavePage = (): JSX.Element => {
       />
       <div className="mb-4 flex flex-wrap gap-2">
         <Shortcut to="/leave/approvals" label={t('leave.approvals.title')} />
-        {(team?.people.length ?? 0) > 0 && (
-          <Shortcut to="/leave/plans" label={t('leave.plans.title')} />
-        )}
+        <Shortcut to="/leave/plans" label={t('leave.plans.title')} />
         {can('leave.view') && <Shortcut to="/leave/calendar" label={t('leave.calendar.title')} />}
         {can('leave.view') && <Shortcut to="/leave/requests" label={t('leave.all.title')} />}
         {can('leave.manageTypes') && <Shortcut to="/leave/types" label={t('leave.types.title')} />}
@@ -110,7 +106,14 @@ export const MyLeavePage = (): JSX.Element => {
             employeeId={employeeId}
             note={(b) =>
               b.typeCode === 'ANNUAL' && plan !== undefined && plan.dates.length > 0 ? (
-                <p className="mt-2 border-t border-slate-100 pt-2 text-xs text-brand-700 dark:border-slate-800 dark:text-brand-300">
+                <p
+                  className={cn(
+                    'mt-2 border-t border-slate-100 pt-2 text-xs dark:border-slate-800',
+                    plan.dates.length > b.available
+                      ? 'text-red-600 dark:text-red-400'
+                      : 'text-brand-700 dark:text-brand-300',
+                  )}
+                >
                   {t('leave.plan.card', {
                     days: plan.dates.length,
                     left: b.available - plan.dates.length,

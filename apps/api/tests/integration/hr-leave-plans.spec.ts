@@ -369,6 +369,28 @@ describe('the employee’s own proposal', () => {
   });
 });
 
+describe('somebody who leaves', () => {
+  it('takes their proposal with them', async () => {
+    const hoda = await person('هدى');
+    await proposed(hoda, ['2027-06-01']);
+    await proposed(mona, ['2027-06-01']);
+    const { version } = data<EmployeeDto>(await call('get', `/hr/employees/${hoda.employee.id}`));
+    const exited = await call(
+      'post',
+      `/hr/employees/${hoda.employee.id}/actions/exit`,
+      adminToken,
+      { type: 'resignation', eligibleForRehire: true, version },
+    );
+    expect(exited.status, JSON.stringify(exited.body)).toBe(201);
+    // The exit is settled by an event handler.
+    await vi.waitFor(async () => expect(await LeavePlanModel.countDocuments({})).toBe(1), {
+      timeout: 5000,
+      interval: 100,
+    });
+    expect((await plan(mona)).dates).toEqual(['2027-06-01']);
+  });
+});
+
 describe('what whoever decides their leave reads', () => {
   it('is the manager’s own people, the ones with no proposal too, and nobody else’s', async () => {
     await proposed(mona, ['2027-05-02', '2027-05-03']);

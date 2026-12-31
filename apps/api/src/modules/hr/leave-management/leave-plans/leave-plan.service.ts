@@ -152,6 +152,11 @@ class LeavePlanService {
     };
   }
 
+  /** Whoever leaves takes their proposal with them: hired again, they start without one. */
+  async onEmployeeExited(employeeId: string): Promise<void> {
+    await leavePlanRepository.removeAll(employeeId);
+  }
+
   /**
    * The people whose leave the caller decides now, each with what they propose: the answer every leave
    * question about «the manager» gets (`loadLeaveDeciders`), so whoever a group covers is on its

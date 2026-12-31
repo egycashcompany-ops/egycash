@@ -473,8 +473,8 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   'hr.applicantExport': 'export artifact — no screen lists exports',
   'hr.employeeExport': 'export artifact — no screen lists exports',
   // «مقترح الإجازات السنوية»: read by its own employee, whose page the save refreshes, and by whoever
-  // decides their leave, a relationship no key names. On `leave.view`, which every employee holds for
-  // their own leave, one save would make everybody's open page read again.
+  // decides their leave, a relationship no key names. A topic on `leave.view` would reach HR's branch
+  // and company readers, who read no proposals, and not the employee, whose `own` grant joins no room.
   'hr.leavePlan': 'its readers share no permission; both pages read it when they are opened',
   // «Fix every ID card photo»: one run at a time, whose window asks for its progress every few
   // seconds while it is open. No screen lists runs, and the cards it cuts reach their screens

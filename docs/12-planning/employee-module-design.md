@@ -71,7 +71,8 @@ Every change to employment is an append-only **Personnel Action** in `hr_employe
 - `employeeId`, `seq` (per-employee, atomic `$inc` on the employee document — also the ordering guarantee)
 - `type`: `hire | probationConfirm | probationExtend | probationFail | promotion | transfer |
   salaryChange | managerChange | suspend | reinstate | leaveStart | leaveEnd | resignation |
-  termination | contractEnd | retirement | death | rehire | dataCorrection`
+  termination | contractEnd | retirement | death | rehire | dataCorrection |
+  exitCorrection`
 - `effectiveDate` — past-dated is legal (applies immediately, past date recorded);
   future-dated ⇒ `scheduled`, applied by the scheduler strictly in effective-date order
 - `status`: `scheduled | applied | cancelled | failed` (+ reserved `pendingApproval` — ADR-011 seam)
@@ -99,6 +100,14 @@ Rules:
   Signed contracts, frozen payroll months and closed leave years stay. Personal-profile edits are
   NOT actions (I4) — they are ordinary audited updates surfaced on the timeline via the platform
   audit entity-timeline.
+- `exitCorrection` is «تعديل» on the profile's «انتهاء الخدمة» (owner, 2026-12-30): the type, the last day
+  and the reason of an exit already recorded, for somebody who has left. It is always applied now, and
+  the action that recorded the exit stays as written. The last employment period and the attendance days
+  between the two dates follow it (only dates attendance already has days on; frozen days stay), and so
+  does an automatic fingerprint removal still waiting out its grace period. What reads the exit live
+  (end-of-service settlement, open payroll months, the HR home page) follows by itself. A last day still
+  to come or before the hire date is refused, as is a termination with no reason. `eligibleForRehire` is
+  not part of it, and leave the exit cancelled is not brought back when the last day moves later.
 - The employee document holds only the current snapshot; history is read from actions.
   `statusHistory` becomes legacy-read-only after migration.
 
@@ -185,6 +194,7 @@ New — actions engine, **one engine, permission-grouped routes (F5):**
 - `POST /hr/employees/:id/actions/compensation` — salaryChange → `employee.manageCompensation`
 - `POST /hr/employees/:id/actions/exit` — resignation / termination / contractEnd / retirement /
   death → `employee.exit`
+- `POST /hr/employees/:id/actions/exit/correction` — exitCorrection → `employee.exit`
 - `POST /hr/employees/:id/actions/rehire` → `employee.rehire` (+ `employee.rehireOverride` when
   `eligibleForRehire=false`)
 - `POST /hr/employees/:id/actions/:actionId/cancel` — scheduled only; permission of the group

@@ -9,6 +9,7 @@ import {
   type CompensationAction,
   type EmploymentAction,
   type ExitAction,
+  type ExitCorrection,
   type ListEmployeeActionsQuery,
   type RehireAction,
 } from '@ecms/contracts';
@@ -84,6 +85,22 @@ export const createExitAction = async (req: Request, res: Response): Promise<voi
   );
   created(res, toEmployeeActionDto(doc, { compensationVisible: compVisible(req) }),
     `/api/v1/hr/employees/${params.id}/actions/${String(doc._id)}`);
+};
+
+export const correctExit = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { body, params } = validated<ExitCorrection, never, IdParam>(req);
+  const doc = await employeeActionService.correctExit(
+    ctx,
+    params.id,
+    body,
+    scopeSelector(ctx, 'employee.exit'),
+  );
+  created(
+    res,
+    toEmployeeActionDto(doc, { compensationVisible: compVisible(req) }),
+    `/api/v1/hr/employees/${params.id}/actions/${String(doc._id)}`,
+  );
 };
 
 export const createRehireAction = async (req: Request, res: Response): Promise<void> => {

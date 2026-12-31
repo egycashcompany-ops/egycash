@@ -6,6 +6,7 @@ export {
   CompensationActionSchema,
   EmploymentActionSchema,
   ExitActionSchema,
+  ExitCorrectionSchema,
   ListEmployeeActionsQuerySchema,
   RehireActionSchema,
 } from '@ecms/contracts';

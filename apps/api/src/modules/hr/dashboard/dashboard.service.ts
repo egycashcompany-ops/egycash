@@ -46,7 +46,15 @@ import { applicantService } from '../recruitment/applicants';
 import { stageCountsService } from '../recruitment/counters';
 import { jobOfferService } from '../recruitment/job-offers';
 import { jobRequisitionRepository } from '../recruitment/job-requisitions';
-import { lastMonths, lastMonthsPeriod, monthLines, monthToDate, splitDay } from './dashboard-rules';
+import {
+  correctedLeavings,
+  lastMonths,
+  lastMonthsPeriod,
+  LEAVING_TYPES,
+  monthLines,
+  monthToDate,
+  splitDay,
+} from './dashboard-rules';
 
 /** The company's own people: somebody else's staff working here are on no headcount. */
 const OWN_PEOPLE = ['recruitment', 'direct'] as const;
@@ -282,13 +290,26 @@ class HrDashboardService {
       { origin: OWN_PEOPLE, departmentId: query.departmentId },
       scope,
     );
-    const actions = await employeeActionRepository.latestApplied({
+    // An action saved without a date takes effect at that instant, not at the day's midnight.
+    const before = ymdToUtcDate(addDaysYmd(cairoYmd(new Date()), 1));
+    // A corrected leaving takes its place by its own day, not by the day it was first recorded with.
+    const corrected = correctedLeavings(
+      await employeeActionRepository.ofCorrectedExits(employeeIds, [
+        ...LEAVING_TYPES,
+        'rehire',
+        'exitCorrection',
+      ]),
+    );
+    const others = await employeeActionRepository.latestApplied({
       employeeIds,
       types: HR_DASHBOARD_MOVE_TYPES,
-      // An action saved without a date takes effect at that instant, not at the day's midnight.
-      before: ymdToUtcDate(addDaysYmd(cairoYmd(new Date()), 1)),
+      before,
       limit: HR_DASHBOARD_MOVES,
+      except: { employeeIds: corrected.map((one) => one.employeeId), types: LEAVING_TYPES },
     });
+    const actions = [...others, ...corrected.filter((one) => one.effectiveDate < before)]
+      .sort((a, b) => b.effectiveDate.getTime() - a.effectiveDate.getTime())
+      .slice(0, HR_DASHBOARD_MOVES);
     const places = actions.map(placeChange);
     const idsOf = (unit: 'branch' | 'department'): string[] =>
       places.flatMap((place) =>

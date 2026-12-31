@@ -7,7 +7,14 @@ import {
 } from '@ecms/contracts';
 import { ATTENDED_STATUSES } from '../attendance/day-records/period-figures';
 import { attendanceByBranch } from '../company-figures';
-import { lastMonths, lastMonthsPeriod, monthLines, monthToDate, splitDay } from './dashboard-rules';
+import {
+  correctedLeavings,
+  lastMonths,
+  lastMonthsPeriod,
+  monthLines,
+  monthToDate,
+  splitDay,
+} from './dashboard-rules';
 
 const row = (
   employeeId: string,
@@ -102,5 +109,55 @@ describe('the months', () => {
       { month: '2026-01', hired: 0, left: 0 },
       { month: '2026-02', hired: 3, left: 0 },
     ]);
+  });
+});
+
+describe('a leaving corrected since', () => {
+  type Step = Parameters<typeof correctedLeavings>[0][number];
+  const step = (
+    employeeId: string,
+    type: string,
+    day: string,
+    changes: { field: string; to: string }[] = [],
+  ): Step => ({ employeeId, type, effectiveDate: new Date(day), changes }) as unknown as Step;
+  const to = (type: string | null, day: string | null): { field: string; to: string }[] => [
+    ...(type === null ? [] : [{ field: 'exit.type', to: type }]),
+    ...(day === null ? [] : [{ field: 'exit.effectiveDate', to: `${day}T00:00:00.000Z` }]),
+  ];
+  const read = (steps: Step[]): string[] =>
+    correctedLeavings(steps).map(
+      (one) =>
+        `${String(one.employeeId)} ${one.type} ${one.effectiveDate.toISOString().slice(0, 10)}`,
+    );
+
+  it('takes the last correction, of the leaving before it alone', () => {
+    const recorded = step('a', 'resignation', '2026-12-15');
+    expect(
+      read([
+        step('a', 'resignation', '2026-01-01'),
+        step('a', 'rehire', '2026-05-01'),
+        recorded,
+        step('a', 'exitCorrection', '2026-12-20', to('termination', '2026-12-10')),
+        step('a', 'exitCorrection', '2026-12-21', to(null, '2026-12-01')),
+        step('b', 'probationFail', '2026-11-01'),
+        step('b', 'exitCorrection', '2026-12-21', to(null, '2026-11-05')),
+      ]),
+    ).toEqual([
+      'a resignation 2026-01-01',
+      'a termination 2026-12-01',
+      'b probationFail 2026-11-05',
+    ]);
+    expect(recorded.effectiveDate).toEqual(new Date('2026-12-15'));
+  });
+
+  it('leaves the earlier one alone when the corrected leaving wrote no action', () => {
+    expect(
+      read([
+        step('a', 'resignation', '2026-01-01'),
+        step('a', 'rehire', '2026-05-01'),
+        step('a', 'exitCorrection', '2026-12-20', to('termination', '2026-12-10')),
+        step('b', 'exitCorrection', '2026-12-21', to(null, '2026-11-05')),
+      ]),
+    ).toEqual(['a resignation 2026-01-01']);
   });
 });

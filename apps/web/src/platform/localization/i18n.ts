@@ -4997,6 +4997,15 @@ const en: Record<string, string> = {
     'The linked login account is suspended automatically on exit.',
   'employees.actions.exit.type': 'Exit type',
   'employees.actions.exit.eligibleForRehire': 'Eligible for rehire',
+  'employees.actions.exit.lastDay': 'Exit date',
+  'employees.actions.exitCorrection.title': 'Edit exit',
+  'employees.actions.exitCorrection.body':
+    'The employment period, the attendance days between the two dates and the end-of-service settlement follow the new date. Closed payroll months do not change.',
+  'employees.actions.exitCorrection.dateRequired': 'Choose the exit date.',
+  'employees.actions.exitCorrection.future': 'The exit date cannot be later than today.',
+  'employees.actions.exitCorrection.beforeHire':
+    'The exit date is before the hiring date, {{date}}.',
+  'employees.actions.exitCorrection.same': 'Nothing was changed.',
   'employees.actions.rehire.title': 'Rehire',
   'employees.actions.rehire.body':
     'Reopens employment on the SAME employee number ({{number}}) and file.',
@@ -5029,6 +5038,7 @@ const en: Record<string, string> = {
   'employees.actionType.rehire': 'Rehire',
   'employees.actionType.dataCorrection': 'Hiring date change',
   'employees.actionType.operatingBranchChange': 'Operating branch change',
+  'employees.actionType.exitCorrection': 'Exit edited',
   'employees.actionStatus.scheduled': 'Scheduled',
   'employees.actionStatus.applied': 'Applied',
   'employees.actionStatus.cancelled': 'Cancelled',
@@ -28795,6 +28805,14 @@ const ar: Record<string, string> = {
   'employees.actions.exit.loginNote': 'يتم تعليق حساب الدخول المرتبط تلقائيًا عند انتهاء الخدمة.',
   'employees.actions.exit.type': 'نوع انتهاء الخدمة',
   'employees.actions.exit.eligibleForRehire': 'مؤهل لإعادة التعيين',
+  'employees.actions.exit.lastDay': 'تاريخ انتهاء الخدمة',
+  'employees.actions.exitCorrection.title': 'تعديل انتهاء الخدمة',
+  'employees.actions.exitCorrection.body':
+    'تتبع التاريخَ الجديد فترةُ الخدمة وأيامُ الحضور بين التاريخين وتسوية نهاية الخدمة. ولا تتغيّر شهور الرواتب المقفلة.',
+  'employees.actions.exitCorrection.dateRequired': 'اختر تاريخ انتهاء الخدمة.',
+  'employees.actions.exitCorrection.future': 'تاريخ انتهاء الخدمة لا يكون بعد اليوم.',
+  'employees.actions.exitCorrection.beforeHire': 'تاريخ انتهاء الخدمة قبل تاريخ التعيين {{date}}.',
+  'employees.actions.exitCorrection.same': 'لم يتغيّر شيء.',
   'employees.actions.rehire.title': 'إعادة تعيين',
   'employees.actions.rehire.body': 'يعيد فتح التوظيف بنفس الرقم الوظيفي ({{number}}) ونفس الملف.',
   'employees.actions.rehire.overrideWarning':
@@ -28826,6 +28844,7 @@ const ar: Record<string, string> = {
   'employees.actionType.rehire': 'إعادة تعيين',
   'employees.actionType.dataCorrection': 'تغيير تاريخ التعيين',
   'employees.actionType.operatingBranchChange': 'تغيير فرع التشغيل',
+  'employees.actionType.exitCorrection': 'تعديل انتهاء الخدمة',
   'employees.actionStatus.scheduled': 'مجدول',
   'employees.actionStatus.applied': 'منفّذ',
   'employees.actionStatus.cancelled': 'ملغى',

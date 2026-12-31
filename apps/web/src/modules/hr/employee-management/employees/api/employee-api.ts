@@ -24,6 +24,7 @@ import {
   type EmployeeTimelineItemDto,
   type EmploymentAction,
   type ExitAction,
+  type ExitCorrection,
   type Paginated,
   type RehireAction,
   type RehireCheckResultDto,
@@ -239,6 +240,10 @@ export const createCompensationAction = (id: string, body: CompensationAction): 
 
 export const createExitAction = (id: string, body: ExitAction): Promise<EmployeeActionDto> =>
   post<EmployeeActionDto>(`/hr/employees/${id}/actions/exit`, body);
+
+/** «تعديل» on «انتهاء الخدمة»: an exit already recorded. */
+export const correctExit = (id: string, body: ExitCorrection): Promise<EmployeeActionDto> =>
+  post<EmployeeActionDto>(`/hr/employees/${id}/actions/exit/correction`, body);
 
 export const createRehireAction = (id: string, body: RehireAction): Promise<EmployeeActionDto> =>
   post<EmployeeActionDto>(`/hr/employees/${id}/actions/rehire`, body);

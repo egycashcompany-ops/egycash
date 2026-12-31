@@ -608,7 +608,7 @@ from the fact that a document exists.
 |---|---|
 | §1 features behind barrels | `shifts` · `assignments` · `punches` · `day-records` · `regularizations` · `overtime` |
 | §1.2/§1.3 reads work-calendar and the Cairo date rule, adds no second notion of "today" | as designed |
-| §1.4/§1.5 subscribes to `hr.leave.started` / `.ended` / `hr.employee.exited` | all three subscribed; the exit handler recomputes the affected span |
+| §1.4/§1.5 subscribes to `hr.leave.started` / `.ended` / `hr.employee.exited` | all three subscribed; the exit handler recomputes the affected span. A corrected leaving date (`exitCorrection`) recomputes the days between the two dates |
 | §3 five collections, zero changes to existing ones | as designed, including `branchIdAtPunch`, `importBatchId`, `supersededBy`, and the partial unique `{deviceId, at, employeeId}` |
 | §3 unique `{employeeId, workDate}` | as designed — recomputation is idempotent |
 | **D1** sources | `device` · `manual` · `regularization` (AT-D2) · `web`; `hr.attendance.selfPunchEnabled` defaults **off** |

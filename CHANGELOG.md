@@ -139,6 +139,13 @@ its entry here in the same PR.
   - An applicant left out by an earlier change of the decision has «استعادة» on their page. If all their checks were
     approved, it takes them to the Job Offer stage.
   - It needs the permission to decide at the stage that rejected them; no new permission.
+- **«تعديل» on «انتهاء الخدمة» in the employee's page** (owner, 2026-12-30: «يقدر منه يعدل السبب والنوع والتاريخ»).
+  Whoever has left can have the type, the date and the reason of it corrected. It is there with «تسجيل انتهاء خدمة
+  الموظف»; no new permission. What it was and what it became are kept in the employment history.
+  - The employment period, the attendance days between the two dates, the end-of-service settlement and the HR home page
+    follow the new date, and so does an automatic fingerprint removal still in its grace period. Closed payroll months
+    do not change.
+  - A date later than today or before the hiring date is refused, and a termination needs a reason.
 - **«تغيير تاريخ التعيين» in the employee's actions** (owner, 2026-12-28). The old date, the new one and the reason are kept
   in the employment history. It is there for whoever is employed, with «تنفيذ إجراءات الموظفين».
   - This leave year's balance is worked out again from the new date; what was adjusted by hand stays.
@@ -2843,6 +2850,9 @@ its entry here in the same PR.
 
 ### Security
 
+- **`ws` 8.23.1 → 8.23.4** (2026-12-31): four published ways to stop a server through its live connection
+  (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525). Nothing else in the lock file
+  moved.
 - **The fuel cards' PINs are sealed at rest (DB-6).** Every card's PIN was stored in the clear in
   `fleet_fuel_cards.password`. It is now sealed by the platform secret store under
   `fleet_fuel_cards:<id>:password` (a copy moved to another card does not open), in a new

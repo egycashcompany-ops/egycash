@@ -13,12 +13,15 @@ import {
   type LeaveAttachmentDto,
   type LeaveBalanceDto,
   type LeaveEligibilityDto,
+  type LeavePlanDto,
   type LeaveRequestDto,
   type LeaveSubstituteCandidateDto,
   type LeaveSubstituteDepartmentsDto,
   type LeaveTypeDto,
   type Paginated,
   type ReturnLeaveRequest,
+  type SaveLeavePlan,
+  type TeamLeavePlansDto,
   type UnreconciledLeaveDto,
   type UpdateHoliday,
   type UpdateLeaveSubstituteDepartment,
@@ -29,13 +32,12 @@ import { buildQuery, del, downloadBlob, get, getPage, patch, post, upload,
   put,
   type QueryParams,
 } from '../../../../shared/lib/api-client';
-import { type LeavePlanDto, type TeamLeavePlansDto } from '../lib/leave-plan';
 
 export type LeaveListParams = QueryParams;
 
 // ── «مقترح الإجازات السنوية»: a proposal, never a request ─────────────────────
 export const myLeavePlan = (): Promise<LeavePlanDto> => get<LeavePlanDto>('/hr/leave-plans/me');
-export const saveMyLeavePlan = (body: { dates: string[] }): Promise<LeavePlanDto> =>
+export const saveMyLeavePlan = (body: SaveLeavePlan): Promise<LeavePlanDto> =>
   put<LeavePlanDto>('/hr/leave-plans/me', body);
 export const teamLeavePlans = (): Promise<TeamLeavePlansDto> =>
   get<TeamLeavePlansDto>('/hr/leave-plans/team');

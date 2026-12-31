@@ -25,6 +25,7 @@
 | **L13** | (owner, 2026-12-23) The notice days, past days, yearly maximum and per-time maximum leave the types («مش محتاجينهم»): «يقدر يقدم على أجازة بفترة سابقة عادي (بس تتكتبله كملحوظة)». A request filed after its first day is shown with a note that it is for a past period |
 | **L14** | (owner, 2026-12-23) «وهو بيقدم الأعتيادى والعارضة يختار من إدارته فى فرعه مين البديل ؟ بس دا خلينى أختار أنا الإدارات والمسميات الوظيفية اللى ممكن تعمل دا.. الباقي مش بيختار حد» and «واللى بيختار بديل لازم البديل يوافق (أو المدير ممكن يوافق عادي) أو المدير نفسه يعين أو يغير البديل»: a substitute on regular and casual leave, for the departments and jobs HR chooses (§17) |
 | **L15** | (owner, 2026-12-29) of a request that went to HR because nobody was the employee's manager when it was filed, «مفروض يظهر لمدير تكنولوجيا المعلومات الأول»: HR hands it to the manager there is now, by a button, in place of cancelling it and filing it again («ضيف زرار التحويل») (§18) |
+| **L16** | (owner, 2026-12-31) «عمل زر جديد يفتح Calendar يختار منه الموظف مقترح لأجازاته السنوية ولما يختار يقلل من المتبقى له .. (بس كل دا زى مقترح مش بيقلل فعلى) ولا يتنفذ تلقائي !» and «يظهر للمدير أو المسئول (وفقاً لمسؤولو المواقف والإجازات) ويبينله كل الناس اللى تبعه أجازاتهم المتوقعه إيه ؟»: the days of the year an employee proposes, which take nothing from the balance, and a page of them for whoever decides their leave (§19) |
 
 Guiding principle: **law and policy are data, not code**. Entitlements, chains, counting modes,
 pay tiers — all admin-editable configuration with seeded defaults.
@@ -210,7 +211,8 @@ on a request submitted before the pin shipped, which reads its chain live;
 `actualReturnDate`, `statusDriveOutcome`, `recordedBy` (`statusOfficer` or `manager` on a leave recorded
 for an absence, null otherwise), `substitute` (null where none is asked for, §17), `version`, createdBy; indexes `(employeeId, status, startDate)`, `(status, startDate)`,
 `(branchId, status, startDate)`, `(employeeUserId, startDate)` · `hr_leave_ledger` (§4) ·
-`hr_leave_balances` (§4) · `hr_holidays` (§5) · `hr_leave_substitute_departments` (§17).
+`hr_leave_balances` (§4) · `hr_holidays` (§5) · `hr_leave_substitute_departments` (§17) ·
+`hr_leave_plans` (§19).
 
 ## 7. APIs (mounted under `/api/v1/hr`)
 
@@ -236,6 +238,8 @@ for an absence, null otherwise), `substitute` (null where none is asked for, §1
   (employeeId, version) · `POST /leave-requests/:id/substitute/answer` (accept, comment) ·
   `GET /leave-substitute-departments` · `PUT /leave-substitute-departments/:departmentCatalogId`
   (`leave.manageTypes`).
+- Proposal (§19): `GET /leave-plans/me` · `PUT /leave-plans/me` (dates; `leave.request`) ·
+  `GET /leave-plans/team` (the people the caller decides leave for; authenticated).
 - Preflight: `GET /employees/:id/leave-eligibility?typeId&start&end&halfDayStart&halfDayEnd` —
   computed days, balance-after, violated rules (hard vs soft) — powers live wizard validation.
 - Calendar view: `GET /leave-calendar?from&to` (scoped approved+active leave).
@@ -1329,6 +1333,40 @@ later. HR may then give it the step it missed.
 - **The route**: `POST /hr/leave-requests/:id/hand-to-manager` with the `version`. `viewer.handsTo` on
   the request's page names the people it would go to: empty when there is nobody, null when handing it
   over is not the reader's to do.
+
+## 19. The annual leave an employee proposes
+
+L16. «مقترح الإجازات السنوية» is a calendar of the running leave year (L12) on which an employee marks
+the days they mean to take. It is a proposal: it reserves no day, writes no ledger row, files no
+request and sends no notice. Leave is still asked for by «طلب إجازة», day by day, as before.
+
+- **What it is counted against**: the annual balance, which regular and casual leave share (L11). A
+  proposal holds no more days than are left of it. Emptying it is always open.
+- **Which days may be marked**: a working day from today to 24 December. Not a weekly rest day or a
+  public holiday, which no leave counts, and not a day that already has a leave waiting or approved,
+  of any type. The server refuses the others by name (`LEAVE_PLAN_DAY_CLOSED`), and more days than are
+  left (`LEAVE_PLAN_OVER_BALANCE`).
+- **What is kept**: one row per employee and leave year in `hr_leave_plans`, its `dates`, replaced
+  whole by each save and removed when emptied. A change writes an audit row.
+- **What is read back** is worked out each time: the days that passed, that a leave was filed on
+  since, or that became a holiday are left out. So a filed day leaves the proposal by itself, and is
+  never taken from «المتبقي» twice.
+- **Who reads it**: whoever decides the employee's leave now (`loadLeaveDeciders`): the officers of a
+  group that covers their leave, in the place of their manager, else the manager by the lines or on
+  the file. Nobody needs a permission for it, and nobody reads it by permission alone. There is
+  nothing to approve or refuse.
+- **An employee whose leave HR decides**, with no manager and no such group, may propose; the proposal
+  is then on nobody's page until they have one.
+
+**Screens.** «إجازاتي» has the button «مقترح الإجازات السنوية» beside «طلب إجازة», for whoever holds
+`leave.request`. The balance card says what the proposal would leave. Its dialog shows «رصيدك
+المتبقي», «الأيام المقترحة» and «بعد المقترح» over the thirteen months the year touches, and lists the
+days marked as periods. «الإجازات المتوقعة» (`/leave/plans`), which «إجازاتي» links to for whoever has
+people of their own, lists those people with their periods and their balance before and after, says
+who has proposed nothing, and lays a month out with the number of people away on each day.
+
+**Migration and rollback.** The collection starts empty and nothing else changes. Rolling the code back
+leaves it unread.
 
 ## Review trail
 

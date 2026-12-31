@@ -2,23 +2,18 @@
 // goes down with each day marked, and only here: a proposal reserves nothing and files nothing. Days
 // nobody works, days that have passed and days of a leave already filed cannot be marked.
 import { useMemo, useState } from 'react';
-import { cairoCalendarDate, type Locale } from '@ecms/contracts';
+import { addDaysYmd, cairoYmd, ErrorCodes, type LeavePlanDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
 import { Button, Dialog, ErrorState, LoadingState } from '../../../../shared/ui';
 import { CloseIcon } from '../../../../shared/ui/icons';
 import { cn } from '../../../../shared/lib/cn';
+import { ApiError } from '../../../../shared/lib/api-client';
 import { readerDateTimeFormat } from '../../../../shared/lib/format';
 import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import { useMyLeavePlan, useSaveLeavePlan, useWorkCalendar } from '../api/leave-queries';
-import {
-  addDays,
-  isoWeekday,
-  monthsBetween,
-  planPeriods,
-  type LeavePlanDto,
-} from '../lib/leave-plan';
+import { isoWeekday, monthsBetween, planPeriods } from '../lib/leave-plan';
 import { usePlanWords } from './LeavePlanPeriod';
 
 type DayKind = 'free' | 'picked' | 'taken' | 'holiday' | 'weekend' | 'past';
@@ -71,13 +66,13 @@ const Planner = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [full, setFull] = useState(false);
   const { data: work } = useWorkCalendar(plan.from, plan.to);
-  const today = cairoCalendarDate(new Date()).toISOString().slice(0, 10);
+  const today = cairoYmd(new Date());
   const months = useMemo(() => monthsBetween(plan.from, plan.to), [plan.from, plan.to]);
   const holidays = useMemo(
     () => new Map((work?.holidays ?? []).map((h) => [h.date, h.name[locale]])),
     [work, locale],
   );
-  const taken = useMemo(() => new Set(plan.taken.map((d) => d.date)), [plan.taken]);
+  const taken = useMemo(() => new Set(plan.taken), [plan.taken]);
   const rest = work?.weekendDays ?? [5, 6];
   const isOff = (date: string): boolean => holidays.has(date) || rest.includes(isoWeekday(date));
   const kindOf = (date: string): DayKind => {
@@ -118,7 +113,7 @@ const Planner = ({
   });
   // 2 January 2027 is a Saturday, the week's first day.
   const weekdays = Array.from({ length: 7 }, (_, i) =>
-    weekdayName.format(new Date(addDays('2027-01-02', i))),
+    weekdayName.format(new Date(addDaysYmd('2027-01-02', i))),
   );
 
   return (
@@ -129,9 +124,9 @@ const Planner = ({
           <Figure label={t('leave.plan.proposed')} value={numeral(days.size)} />
           <Figure label={t('leave.plan.after')} value={numeral(left)} strong />
         </div>
-        {full && (
+        {(full || left < 0) && (
           <p role="alert" className="mt-2 text-sm text-amber-700 dark:text-amber-400">
-            {t('leave.plan.full')}
+            {t(left < 0 ? 'leave.plan.over' : 'leave.plan.full')}
           </p>
         )}
       </div>
@@ -227,6 +222,12 @@ export const LeavePlanDialog = ({ onClose }: { onClose: () => void }): JSX.Eleme
   const save = useSaveLeavePlan();
   const [edited, setEdited] = useState<ReadonlySet<string> | null>(null);
   const days = edited ?? new Set(plan.data?.dates ?? []);
+  /** The days the server named as closed leave the calendar; the rest wait to be saved again. */
+  const dropClosed = (error: unknown): void => {
+    if (!(error instanceof ApiError) || error.code !== ErrorCodes.LEAVE_PLAN_DAY_CLOSED) return;
+    const closed = new Set((error.details ?? []).map((detail) => detail.message));
+    setEdited(new Set([...days].filter((day) => !closed.has(day))));
+  };
 
   return (
     <Dialog
@@ -243,7 +244,7 @@ export const LeavePlanDialog = ({ onClose }: { onClose: () => void }): JSX.Eleme
             {t('common.cancel')}
           </Button>
           <Button
-            disabled={edited === null}
+            disabled={edited === null || days.size > Math.max(0, plan.data?.available ?? 0)}
             loading={save.isPending}
             onClick={() =>
               save.mutate(
@@ -253,6 +254,7 @@ export const LeavePlanDialog = ({ onClose }: { onClose: () => void }): JSX.Eleme
                     toast.success(t('leave.plan.saved'));
                     onClose();
                   },
+                  onError: dropClosed,
                 },
               )
             }
@@ -262,12 +264,12 @@ export const LeavePlanDialog = ({ onClose }: { onClose: () => void }): JSX.Eleme
         </>
       }
     >
-      {plan.isError ? (
-        <ErrorState error={plan.error} onRetry={() => void plan.refetch()} />
-      ) : plan.data === undefined ? (
-        <LoadingState />
-      ) : (
+      {plan.data !== undefined ? (
         <Planner plan={plan.data} days={days} onChange={setEdited} />
+      ) : plan.isError ? (
+        <ErrorState error={plan.error} onRetry={() => void plan.refetch()} />
+      ) : (
+        <LoadingState />
       )}
     </Dialog>
   );

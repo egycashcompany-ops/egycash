@@ -3,29 +3,34 @@
 // a proposal waits for no decision. The list says each person's periods over the year; the calendar
 // lays one month out, a line a person, and counts who would be away on each day.
 import { useMemo, useState } from 'react';
-import { cairoCalendarDate, type Locale } from '@ecms/contracts';
+import { cairoYmd, type Locale, type PageMeta, type TeamLeavePlanDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
 import { PageContainer, PageHeader } from '../../../../platform/layout/PageContainer';
 import { Badge, Button, Card, DataTable, EmptyState, type Column } from '../../../../shared/ui';
 import { FilterBar } from '../../../../shared/ui/FilterBar';
 import { SearchInput } from '../../../../shared/ui/SearchInput';
+import { Pagination } from '../../../../shared/ui/Pagination';
 import { ChevronEndIcon, ChevronStartIcon } from '../../../../shared/ui/icons';
 import { cn } from '../../../../shared/lib/cn';
-import { readerDateTimeFormat } from '../../../../shared/lib/format';
+import { columnSearchMatches } from '../../../../shared/lib/column-filter';
+import { localized, readerDateTimeFormat } from '../../../../shared/lib/format';
 import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
 import { useTeamLeavePlans, useWorkCalendar } from '../api/leave-queries';
 import { usePlanWords } from '../components/LeavePlanPeriod';
-import { isoWeekday, monthsBetween, planPeriods, type TeamLeavePlanDto } from '../lib/leave-plan';
+import { isoWeekday, monthsBetween, planPeriods } from '../lib/leave-plan';
 
 const VIEWS = ['list', 'month'] as const;
 
+/** One month, a line per person on this page of the list. The count of a day is over everybody listed. */
 const MonthBoard = ({
   people,
+  everybody,
   days,
   isOff,
 }: {
   people: readonly TeamLeavePlanDto[];
+  everybody: readonly TeamLeavePlanDto[];
   days: readonly string[];
   isOff: (date: string) => boolean;
 }): JSX.Element => {
@@ -33,11 +38,15 @@ const MonthBoard = ({
   const numeral = useReaderNumeral();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const weekday = readerDateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' });
-  const marks = people.map((p) => ({
-    planned: new Set(p.dates),
-    taken: new Set(p.taken.map((d) => d.date)),
-  }));
-  const away = days.map((d) => marks.filter((m) => m.planned.has(d) || m.taken.has(d)).length);
+  const marks = people.map((p) => ({ planned: new Set(p.dates), taken: new Set(p.taken) }));
+  // A day is proposed or taken, never both: the server leaves a filed day out of the proposal.
+  const awayOn = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of everybody)
+      for (const d of [...p.dates, ...p.taken]) counts.set(d, (counts.get(d) ?? 0) + 1);
+    return counts;
+  }, [everybody]);
+  const away = days.map((d) => awayOn.get(d) ?? 0);
   const name = 'sticky start-0 z-10 bg-white px-4 py-2 text-start dark:bg-slate-900';
 
   return (
@@ -64,7 +73,7 @@ const MonthBoard = ({
           {people.map((p, i) => (
             <tr key={p.employeeId} className="border-b border-slate-100 dark:border-slate-800">
               <th scope="row" className={cn(name, 'whitespace-nowrap font-normal')}>
-                {p.name}
+                {p.employeeName}
               </th>
               {days.map((d) => {
                 const planned = marks[i]!.planned.has(d);
@@ -118,6 +127,12 @@ export const LeavePlansPage = (): JSX.Element => {
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [view, setView] = useState<(typeof VIEWS)[number]>('list');
   const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const search = (next: string): void => {
+    setQ(next);
+    setPage(1);
+  };
   const { data, isLoading, isError, error, refetch } = useTeamLeavePlans();
   const from = data?.from ?? '';
   const to = data?.to ?? '';
@@ -127,7 +142,7 @@ export const LeavePlansPage = (): JSX.Element => {
   const isOff = (date: string): boolean => holidays.has(date) || rest.includes(isoWeekday(date));
 
   const months = useMemo(() => (from === '' ? [] : monthsBetween(from, to)), [from, to]);
-  const today = cairoCalendarDate(new Date()).toISOString().slice(0, 7);
+  const today = cairoYmd(new Date()).slice(0, 7);
   const [picked, setPicked] = useState<number | null>(null);
   const month =
     picked ??
@@ -142,12 +157,21 @@ export const LeavePlansPage = (): JSX.Element => {
     timeZone: 'UTC',
   });
 
-  const everyone = data?.people ?? [];
-  const needle = q.trim().toLowerCase();
-  const people = everyone.filter(
-    (p) => needle === '' || p.name.toLowerCase().includes(needle) || p.code.includes(needle),
+  const everyone = useMemo(() => data?.people ?? [], [data]);
+  const matched = useMemo(
+    () => everyone.filter((p) => columnSearchMatches(`${p.employeeName} ${p.employeeCode}`, q)),
+    [everyone, q],
   );
-  const answered = everyone.filter((p) => p.updatedAt !== null).length;
+  const answered = everyone.filter((p) => p.proposedAt !== null).length;
+  // Everybody is in hand, for the count of a day; the page is cut here.
+  const totalPages = Math.max(1, Math.ceil(matched.length / pageSize));
+  const meta: PageMeta = {
+    page: Math.min(page, totalPages),
+    pageSize,
+    totalItems: matched.length,
+    totalPages,
+  };
+  const people = matched.slice((meta.page - 1) * pageSize, meta.page * pageSize);
 
   const columns: Column<TeamLeavePlanDto>[] = [
     {
@@ -155,12 +179,14 @@ export const LeavePlansPage = (): JSX.Element => {
       header: t('leave.plans.employee'),
       render: (p) => (
         <span>
-          {p.name}{' '}
+          {p.employeeName}{' '}
           <span className="font-mono text-xs text-slate-500" dir="ltr">
-            {p.code}
+            {p.employeeCode}
           </span>
           <span className="block text-xs text-slate-500">
-            {[p.jobTitle, p.branch].filter((part) => part !== null).join(' · ')}
+            {[p.jobTitle, p.branch]
+              .flatMap((part) => (part === null ? [] : localized(part, locale)))
+              .join(' · ')}
           </span>
         </span>
       ),
@@ -169,8 +195,10 @@ export const LeavePlansPage = (): JSX.Element => {
       key: 'periods',
       header: t('leave.plans.periods'),
       render: (p) =>
-        p.updatedAt === null ? (
-          <span className="text-sm text-slate-500">{t('leave.plans.none')}</span>
+        p.dates.length === 0 ? (
+          <span className="text-sm text-slate-500">
+            {t(p.proposedAt === null ? 'leave.plans.none' : 'leave.plans.noneAhead')}
+          </span>
         ) : (
           <span className="flex flex-wrap gap-1.5">
             {planPeriods(p.dates, isOff).map((period) => (
@@ -185,13 +213,13 @@ export const LeavePlansPage = (): JSX.Element => {
     {
       key: 'proposed',
       header: t('leave.plans.proposed'),
-      render: (p) => (p.updatedAt === null ? '—' : numeral(p.dates.length)),
+      render: (p) => (p.proposedAt === null ? '—' : numeral(p.dates.length)),
     },
     {
       key: 'after',
       header: t('leave.plans.after'),
       render: (p) =>
-        p.updatedAt === null ? (
+        p.proposedAt === null ? (
           '—'
         ) : (
           <span className="font-semibold">{numeral(p.available - p.dates.length)}</span>
@@ -234,7 +262,7 @@ export const LeavePlansPage = (): JSX.Element => {
       <div className="space-y-4">
         <FilterBar
           hasActiveFilters={q !== ''}
-          onClear={() => setQ('')}
+          onClear={() => search('')}
           trailing={
             <span className="text-sm text-slate-500 dark:text-slate-400">
               {t('leave.plans.answered', { done: answered, all: everyone.length })}
@@ -243,12 +271,12 @@ export const LeavePlansPage = (): JSX.Element => {
         >
           <SearchInput
             value={q}
-            onChange={setQ}
+            onChange={search}
             placeholder={t('leave.plans.search')}
             ariaLabel={t('leave.plans.search')}
           />
         </FilterBar>
-        {view === 'list' || data === undefined ? (
+        {view === 'list' || matched.length === 0 ? (
           <DataTable
             columns={columns}
             rows={people}
@@ -256,7 +284,7 @@ export const LeavePlansPage = (): JSX.Element => {
             loading={isLoading}
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
-            empty={<EmptyState title={t('leave.plans.empty')} />}
+            empty={<EmptyState title={t(q === '' ? 'leave.plans.empty' : 'common.noResults')} />}
           />
         ) : (
           <Card>
@@ -297,8 +325,18 @@ export const LeavePlansPage = (): JSX.Element => {
                 </li>
               </ul>
             </div>
-            <MonthBoard people={people} days={days} isOff={isOff} />
+            <MonthBoard people={people} everybody={matched} days={days} isOff={isOff} />
           </Card>
+        )}
+        {matched.length > 0 && (
+          <Pagination
+            meta={meta}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         )}
       </div>
     </PageContainer>

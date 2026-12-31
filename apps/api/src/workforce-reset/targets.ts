@@ -165,6 +165,7 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   hr_shift_assignments: { action: 'purge', why: 'somebody’s shift' },
   hr_leave_requests: { action: 'purge', why: 'somebody’s leave request' },
   hr_leave_balances: { action: 'purge', why: 'somebody’s leave balance' },
+  hr_leave_plans: { action: 'purge', why: 'the annual leave somebody proposes to take' },
   hr_leave_ledger: { action: 'purge', why: 'the ledger behind somebody’s balance' },
   hr_payslips: { action: 'purge', why: 'somebody’s payslip' },
   hr_payroll_adjustments: { action: 'purge', why: 'an adjustment to somebody’s pay' },

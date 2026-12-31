@@ -11,6 +11,18 @@ its entry here in the same PR.
 
 ### Added
 
+- **«مقترح الإجازات السنوية» and «الإجازات المتوقعة»** (the owner, 2026-12-31: «يفتح Calendar يختار منه الموظف مقترح
+  لأجازاته السنوية ولما يختار يقلل من المتبقى له .. (بس كل دا زى مقترح مش بيقلل فعلى)»;
+  [leave design §19](docs/12-planning/leave-management-design.md)).
+  - On «إجازاتي», beside «طلب إجازة», an employee marks on a calendar the days of the leave year they mean to take, and
+    sees what would be left. Nothing is taken from the balance and no request is filed; the days can be changed at any
+    time.
+  - Rest days, public holidays, days that passed and days with a leave already filed cannot be marked, nor more days than
+    are left. A day leaves the proposal by itself once a leave is filed on it.
+  - «الإجازات المتوقعة» shows whoever decides the leave, the manager or the officers of a group that covers it, what each
+    of their people proposes, as a list and as a month with the number away on each day. There is nothing to approve.
+  - `GET|PUT /hr/leave-plans/me` (`leave.request`), `GET /hr/leave-plans/team`, and the collection `hr_leave_plans`. No
+    new permission.
 - **«القوائم السلبية» is a table** (owner, 2026-12-30: «أنا محتاج الملف يبقي مش مجرد ملف .. ولكن لكون جدول بـ Form input +
   إمكانية Bulk Upload»). The folder in «الالتزام والمخاطر» opens on its three lists, a tab each: persons, entities and
   legal persons.

@@ -42,8 +42,10 @@ export const MyLeavePage = (): JSX.Element => {
   const offline = useAppSelector((state) => state.auth.status === 'offline');
   const [dialogOpen, setDialogOpen] = useState(false);
   const [planning, setPlanning] = useState(false);
-  const plan = useMyLeavePlan(employeeId !== null && !offline).data;
-  const team = useTeamLeavePlans(!offline).data;
+  const mayPlan = employeeId !== null && !offline && can('leave.request');
+  const plan = useMyLeavePlan(mayPlan).data;
+  // Only whether the reader has people of their own is asked here, which seldom changes.
+  const team = useTeamLeavePlans({ enabled: !offline, staleTime: 5 * 60_000 }).data;
   const params = useMemo(() => ({ page: 1, pageSize: 50, sortBy: 'createdAt', sortDir: 'desc' }), []);
   const { data, isLoading, isError, error, refetch } = useLeaveRequests(params, !offline);
   const requestButton = (
@@ -73,14 +75,16 @@ export const MyLeavePage = (): JSX.Element => {
           ) : (
             <div className="flex flex-wrap gap-2">
               {requestButton}
-              <Button
-                size="sm"
-                variant="secondary"
-                leftIcon={<CalendarIcon className="h-4 w-4" />}
-                onClick={() => setPlanning(true)}
-              >
-                {t('leave.plan.open')}
-              </Button>
+              {mayPlan && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<CalendarIcon className="h-4 w-4" />}
+                  onClick={() => setPlanning(true)}
+                >
+                  {t('leave.plan.open')}
+                </Button>
+              )}
             </div>
           )
         }

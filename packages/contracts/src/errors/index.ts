@@ -1324,6 +1324,16 @@ export const ErrorCodes = {
   /** 409 — the date already has a public holiday, in force or switched off. Nothing was written. */
   HOLIDAY_DATE_TAKEN: 'HOLIDAY_DATE_TAKEN',
 
+  // ── HR leave: the annual leave proposal (docs/12-planning/leave-management-design.md §19) ───────
+  /**
+   * 422 — the proposal holds days that cannot be proposed: passed, outside the leave year, a day of
+   * rest or a public holiday, or a day of a leave already filed. One detail each, the day in
+   * `message`. Nothing was written.
+   */
+  LEAVE_PLAN_DAY_CLOSED: 'LEAVE_PLAN_DAY_CLOSED',
+  /** 422 — the proposal holds more days than are left of the annual balance. Nothing was written. */
+  LEAVE_PLAN_OVER_BALANCE: 'LEAVE_PLAN_OVER_BALANCE',
+
   // ── HR attendance: regularizations (docs/12-planning/offline-mode-design.md §3.11) ─────────────
   /**
    * 409 — another user already filed a regularization with this `clientRequestId`. Nothing was

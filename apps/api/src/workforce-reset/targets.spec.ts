@@ -107,6 +107,7 @@ describe('what the classification decides', () => {
     for (const collection of [
       'hr_payslips',
       'hr_leave_requests',
+      'hr_leave_plans',
       'hr_attendance_days',
       'hr_contracts',
       'hr_employee_loans',

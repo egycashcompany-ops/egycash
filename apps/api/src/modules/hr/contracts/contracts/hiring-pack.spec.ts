@@ -3,7 +3,7 @@ import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { type ContractTemplateDoc } from '../contract-templates/contract-template.model';
 import {
-  pageFootCells,
+  arabicFigures,
   renderContractHtml,
   renderFormHtml,
   renderHiringPackHtml,
@@ -169,63 +169,125 @@ describe('the salary on the contract', () => {
       'salary.grossInWords': 'عشرة آلاف جنيه لا غير',
     });
   });
+
+  /** «أجر/دخل الاشتراك … بيتحسب تلقائي من الأجر الشامل مقسوماً على 1.3». */
+  it('counts every part from the gross typed in for the person, form 1\'s two wages with it', async () => {
+    const { resolveContractVariables } = await import('./contract-variables');
+    const employee = {
+      employment: { salary: { amount: 10000, currency: 'EGP' } },
+    } as unknown as Parameters<typeof resolveContractVariables>[1]['employee'];
+    const keys = [
+      'salary.gross',
+      'salary.fixed',
+      'salary.attendanceBonus',
+      'salary.grossInWords',
+      'salary.insurancePounds',
+      'salary.insurancePiasters',
+      'salary.grossPounds',
+      'salary.grossPiasters',
+    ];
+    const resolve = async (overrides: Record<string, string>) =>
+      (
+        await resolveContractVariables(keys, {
+          employee, code: '', startDate: '', endDate: null, language: 'ar', overrides, overriddenBy: null,
+        })
+      ).values;
+    const figures = async (overrides: Record<string, string>) =>
+      Object.fromEntries((await resolve(overrides)).map((v) => [v.key, v.value]));
+
+    expect(await figures({})).toMatchObject({
+      'salary.insurancePounds': '7692',
+      'salary.insurancePiasters': '31',
+      'salary.grossPounds': '10000',
+      'salary.grossPiasters': '00',
+    });
+    const typed = {
+      'salary.gross': '8,350.50',
+      'salary.fixed': '5,845.35',
+      'salary.attendanceBonus': '2,505.15',
+      'salary.grossInWords': 'ثمانية آلاف وثلاثمائة وخمسون جنيهًا وخمسون قرشًا لا غير',
+      'salary.insurancePounds': '6423',
+      'salary.insurancePiasters': '46',
+      'salary.grossPounds': '8350',
+      'salary.grossPiasters': '50',
+    };
+    expect(await figures({ 'salary.gross': '8350.5' })).toEqual(typed);
+    // Typed with its thousands marked, or in Arabic figures, it is the same amount.
+    expect(await figures({ 'salary.gross': '٨٬٣٥٠٫٥' })).toEqual(typed);
+    for (const value of await resolve({ 'salary.gross': '8350.5' })) expect(value.source, value.key).toBe('override');
+    // A part typed on its own — the contract screen's own boxes — still prints as typed.
+    expect(await figures({ 'salary.gross': '8350.5', 'salary.fixed': '6,000' })).toEqual({ ...typed, 'salary.fixed': '6,000' });
+  });
 });
 
-describe('his contract as printed — the page foot, the page number, the basmala (A27)', () => {
+describe('his contract as printed (A27)', () => {
   const FOOT =
     '<table class="foot"><tbody><tr><td>EGYCASH-HR-F-10-04</td><td>Issue / Rev. no.: 1/0</td><td>Issue date: 1/5/2022</td></tr></tbody></table>';
-  const contract = (footer: string, body = '<p>نص</p>') =>
+  const contract = (body = '<p>نص</p>', footer = ''): ContractTemplateDoc =>
     template({ kind: 'contract', sections: { header: '', body, footer } });
-  const part = (footer: string, body?: string): HiringPackPart => ({
+  const part = (over: { body?: string; copies?: number } = {}): HiringPackPart => ({
     kind: 'contract',
-    template: contract(footer, body),
+    template: contract(over.body),
     values: [],
     options: {},
+    ...(over.copies === undefined ? {} : { copies: over.copies }),
   });
   const form: HiringPackPart = { kind: 'form', template: template({ kind: 'form' }), values: [] };
 
-  it('reads the doc-control line cell by cell, and nothing else as one', () => {
-    expect(pageFootCells(FOOT)).toEqual(['EGYCASH-HR-F-10-04', 'Issue / Rev. no.: 1/0', 'Issue date: 1/5/2022']);
-    expect(pageFootCells('<p>تذييل</p>')).toBeNull();
-    expect(pageFootCells('')).toBeNull();
+  // «وعايز فى كله تشيل الكود اللى بيبقى مكتوب تحت اللى هو egycash-hr-f issue».
+  it('prints no document-control line, not even one an edited template still holds', () => {
+    const html = renderContractHtml(contract('<p>نص</p>', `<p>تذييل</p>${FOOT}`), []);
+    expect(html).not.toContain('EGYCASH-HR-F');
+    expect(html).not.toContain('Issue');
+    expect(html).toContain('تذييل');
+    const sheet = template({ kind: 'form', sections: { header: '', body: '<p>نص</p>', footer: FOOT } });
+    expect(renderFormHtml(sheet, [], LETTERHEAD)).not.toContain('EGYCASH-HR-F');
   });
 
-  it('prints it at the foot of every page, and the page number from the second page', () => {
-    const html = renderContractHtml(contract(FOOT), []);
-    expect(html).toContain('@bottom-center { content: "EGYCASH-HR-F-10-04');
-    expect(html).toContain('@top-center { content: "- " counter(page) " -"');
-    expect(html).toContain('@page :first { @top-center { content: none; } }');
-    // On screen (no pages) the line shows under the text instead.
-    expect(html).toContain('<div class="page-foot"><table class="foot">');
-    // A contract without one prints as before.
-    expect(renderContractHtml(contract('<p>تذييل</p>'), [])).not.toContain('@bottom-center');
-  });
-
-  it('numbers a printed set only when it holds one contract, and never a form\'s page', () => {
-    const one = renderHiringPackHtml([part(FOOT), form], 'ar', LETTERHEAD);
-    expect(one).toContain('counter(page)');
-    expect(one).toContain('@page form { @top-center { content: none; } @bottom-center { content: none; } }');
-    const two = renderHiringPackHtml([part(FOOT), form, part(FOOT)], 'ar', LETTERHEAD);
-    expect(two).not.toContain('counter(page)');
-    expect(two).toContain('@bottom-center { content: "EGYCASH-HR-F-10-04');
-  });
-
-  it('can never close the style with what a footer holds', () => {
-    // Tags are dropped from the line; a bare «<», a quote and a backslash are escaped.
-    const html = renderContractHtml(
-      contract('<table class="foot"><tbody><tr><td>a"b\\c </style x</td><td>y<script>z</td></tr></tbody></table>'),
-      [],
+  // «عايز كل الأرقام عربي في العقد.. تواريخ وأرقام ورقم قومي وهكذا».
+  it('writes every figure in Arabic: the national ID, the dates day-first, the amounts, the page number', () => {
+    const written = arabicFigures(
+      '<p class="t14">رقم قومي 00000000000001 من 31/12/2026 بمبلغ 8,350.50 جنيها &#1571; a1@b2.com</p>',
     );
-    const style = html.slice(html.indexOf('<style>'), html.indexOf('</style>') + 8);
-    expect(style).toContain('content: "a\\"b\\\\c \\3c /style x          yz"');
-    expect(style.match(/<\/style>/g)).toHaveLength(1);
-    expect(style).not.toContain('<script>');
+    expect(written).toBe(
+      '<p class="t14">رقم قومي ٠٠٠٠٠٠٠٠٠٠٠٠٠١ من ٣١\u200F/١٢\u200F/٢٠٢٦ بمبلغ ٨٬٣٥٠٫٥٠ جنيها &#1571; a1@b2.com</p>',
+    );
+    const html = renderContractHtml(contract('<ol><li>بند 12</li></ol>'), []);
+    expect(html).toContain('بند ١٢');
+    expect(html).toContain("html[lang='ar'] .page ol { list-style-type: arabic-indic; }");
+    expect(html).toContain('content: "- " counter(page, arabic-indic) " -"');
+    // A contract in English keeps its own figures.
+    const english = renderContractHtml({ ...contract('<p>Clause 12</p>'), language: 'en' }, []);
+    expect(english).toContain('Clause 12');
+    expect(english).toContain('content: "- " counter(page) " -"');
   });
 
-  it('carries the basmala picture only in a document that uses it', () => {
-    expect(renderContractHtml(contract(FOOT, '<p class="basmala">بسم الله الرحمن الرحيم</p>'), [])).toContain(
-      'p.basmala { height: 11mm',
-    );
-    expect(renderContractHtml(contract(FOOT), [])).not.toContain('data:image/png;base64,iVBOR');
+  // «عنوان "البند الثالث" ظاهر فى أخر الصفحة .. عايز أرحله للصفحة التالية».
+  it('opens the second page with the clause marked for it', () => {
+    const html = renderContractHtml(contract('<p>قبل</p><p class="cclause page2"><b>البند الثالث</b></p><p>بعد</p>'), []);
+    expect(html).toContain('<div class="firstpage"><p>قبل</p></div><p class="cclause page2"><b>البند الثالث</b></p><p>بعد</p>');
+    expect(renderContractHtml(contract(), [])).not.toContain('<div class="firstpage">');
+  });
+
+  // «العقد بيطبع 4 نسخ … نموذج رقم 1 بيطبع نسختين».
+  it('prints each paper as many times as its copies, one after another, each on a fresh page', () => {
+    const html = renderHiringPackHtml([part({ body: '<p>عقد</p>', copies: 4 }), { ...form, copies: 2 }, form], 'ar', LETTERHEAD);
+    const kinds = [...html.matchAll(/<section class="doc doc-(contract|form)/g)].map((m) => m[1]);
+    expect(kinds).toEqual(['contract', 'contract', 'contract', 'contract', 'form', 'form', 'form']);
+    expect(html.match(/style="break-before: page;"/g)).toHaveLength(6);
+  });
+
+  it('numbers a printed set here only when it holds one contract, once — and never a form\'s page', () => {
+    const one = renderHiringPackHtml([part(), form], 'ar', LETTERHEAD);
+    expect(one).toContain('counter(page, arabic-indic)');
+    expect(one).toContain('@page form { @top-center { content: none; } }');
+    expect(renderHiringPackHtml([part(), form, part()], 'ar', LETTERHEAD)).not.toContain('counter(page');
+    expect(renderHiringPackHtml([part({ copies: 2 })], 'ar', LETTERHEAD)).not.toContain('counter(page');
+  });
+
+  it('tells the browser how to count each paper\'s pages, and the figures a contract\'s are numbered in', () => {
+    const html = renderHiringPackHtml([part(), form], 'ar', LETTERHEAD);
+    expect(html).toContain('<section class="doc doc-contract" data-box="174x257" data-figures="٠١٢٣٤٥٦٧٨٩">');
+    expect(html).toMatch(/<section class="doc doc-form" data-box="173\.2x260\.2"/);
   });
 });

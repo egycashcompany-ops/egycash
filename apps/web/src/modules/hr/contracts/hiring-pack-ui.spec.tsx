@@ -26,7 +26,7 @@ describe('the print button', () => {
   it('opens the tab on the click itself, before asking the server — or the popup blocker wins', () => {
     expect(BUTTON.indexOf('openPrintWindow(')).toBeGreaterThan(-1);
     expect(BUTTON.indexOf('openPrintWindow(')).toBeLessThan(BUTTON.indexOf('pack.mutateAsync(employeeId)'));
-    expect(BUTTON).toContain('writePrintWindow(win, set.html)');
+    expect(BUTTON).toContain('writePrintWindow(win, set.html, { prepare: arrangeSheets })');
   });
 
   it('is offered only to whoever may print contracts', () => {

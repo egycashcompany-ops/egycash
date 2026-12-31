@@ -11,6 +11,7 @@ import { Button } from '../../../../shared/ui/Button';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import { openPrintWindow, writePrintWindow } from '../../../../shared/lib/print-window';
 import { useHiringPack } from '../api/contract-queries';
+import { arrangeSheets } from '../lib/print-sheets';
 import { toastContractNote } from './contract-note-toast';
 
 export const PrintHiringPackButton = ({
@@ -40,7 +41,7 @@ export const PrintHiringPackButton = ({
         toast.warning(t('hiringPack.empty'));
         return;
       }
-      writePrintWindow(win, set.html);
+      writePrintWindow(win, set.html, { prepare: arrangeSheets });
       if (set.contract?.created === true) {
         toast.success(t('hiringPack.contractCreated', { code: set.contract.code }));
       }

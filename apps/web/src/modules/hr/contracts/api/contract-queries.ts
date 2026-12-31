@@ -12,6 +12,7 @@ import {
   type CreateContractTemplate,
   type CreateContractType,
   type DecideContractApproval,
+  type PaperCopies,
   type PreviewContract,
   type RenderCandidateBulk,
   type RenderEmployeeBulk,
@@ -185,7 +186,8 @@ export const usePrintEmployeePapers = () => {
   const invalidate = useContractsInvalidation();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { employeeId: string; keys: string[] }) => api.hiringPack(vars.employeeId, vars.keys),
+    mutationFn: (vars: { employeeId: string; keys: string[]; copies: PaperCopies }) =>
+      api.hiringPack(vars.employeeId, vars.keys, vars.copies),
     onSuccess: (set, vars) => {
       if (set.contract?.created === true) invalidate();
       void client.invalidateQueries({ queryKey: ['hr', 'contracts', 'employeePapers', vars.employeeId] });

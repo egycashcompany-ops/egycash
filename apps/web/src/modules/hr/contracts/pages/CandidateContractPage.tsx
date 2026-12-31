@@ -23,6 +23,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   type CandidateDraftDto,
   type Locale,
+  type PaperCopies,
   type UpdateCandidateDraft,
 } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
@@ -41,9 +42,10 @@ import {
   useUpdateCandidate,
 } from '../api/contract-queries';
 import { CandidateCodeField } from '../components/CandidateCodeField';
-import { PaperTile } from '../components/PaperTile';
+import { PaperTile, copiesOf } from '../components/PaperTile';
 import { PaperValuesForm } from '../components/PaperValuesForm';
 import { toastContractNote } from '../components/contract-note-toast';
+import { arrangeSheets } from '../lib/print-sheets';
 
 /** One year from an ISO start, the day before its anniversary — as the server makes it. */
 export const oneYearFromIso = (start: string): string => {
@@ -68,6 +70,7 @@ export const CandidateContractPage = ({ offerId }: { offerId: string }): JSX.Ele
   const openDocs = useOpenHiringDocs();
   const [preview, setPreview] = useState('');
   const [opened, setOpened] = useState<string | null>(null);
+  const [copies, setCopies] = useState<PaperCopies>([]);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const chain = useRef<Promise<void>>(Promise.resolve());
   // The employee code as it stands in its box; null until somebody types in it.
@@ -170,8 +173,8 @@ export const CandidateContractPage = ({ offerId }: { offerId: string }): JSX.Ele
         win.close();
         return;
       }
-      const out = await render.mutateAsync({ keys, print: true });
-      writePrintWindow(win, out.html);
+      const out = await render.mutateAsync({ keys, print: true, copies });
+      writePrintWindow(win, out.html, { prepare: arrangeSheets });
     } catch {
       win.close(); // the error itself is surfaced globally
     }
@@ -232,6 +235,7 @@ export const CandidateContractPage = ({ offerId }: { offerId: string }): JSX.Ele
               onToggle={(on) => toggle(p.key, on)}
               onEdit={() => setOpened(p.key)}
               onPrint={() => void print([p.key])}
+              {...copiesOf(p, copies, setCopies)}
             />
           ))}
         </div>
@@ -377,11 +381,14 @@ export const CandidateContractPage = ({ offerId }: { offerId: string }): JSX.Ele
       </div>
 
       <div className="sticky bottom-0 mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 bg-white/95 py-3 dark:border-slate-700 dark:bg-slate-900/95">
-        <span className="me-auto text-xs text-slate-500">
-          {printed
-            ? t('contracts.candidate.printedAt', { at: formatDateTime(draft.printedAt ?? '', locale), count: draft.printCount })
-            : t('contracts.candidate.printFirst')}
-        </span>
+        <div className="me-auto space-y-0.5 text-xs text-slate-500">
+          <p>
+            {printed
+              ? t('contracts.candidate.printedAt', { at: formatDateTime(draft.printedAt ?? '', locale), count: draft.printCount })
+              : t('contracts.candidate.printFirst')}
+          </p>
+          <p>{t('hiringPack.bothSides')}</p>
+        </div>
         <Button
           variant="secondary"
           disabled={selected.length === 0}

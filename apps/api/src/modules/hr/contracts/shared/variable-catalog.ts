@@ -1,6 +1,6 @@
 // The server-owned placeholder catalog (frozen contracts design D5) — the ONE list that
 // drives the editor's variable browser, template validation and the generation resolver.
-import { type ContractVariableDto } from '@ecms/contracts';
+import { GROSS_SALARY_KEY, isGrossPart, type ContractVariableDto } from '@ecms/contracts';
 
 export const CONTRACT_VARIABLE_CATALOG: ContractVariableDto[] = [
   { key: 'employee.fullName', label: { en: 'Employee full name', ar: 'اسم الموظف الكامل' }, source: 'employee', sample: 'أحمد محمد علي', required: true },
@@ -39,6 +39,11 @@ export const CONTRACT_VARIABLE_CATALOG: ContractVariableDto[] = [
   { key: 'salary.fixed', label: { en: 'Basic pay (70%)', ar: 'الأجر الأساسي (70%)' }, source: 'employment', sample: '7,000', required: false },
   { key: 'salary.attendanceBonus', label: { en: 'Attendance allowance (30%)', ar: 'بدل الانتظام (30%)' }, source: 'employment', sample: '3,000', required: false },
   { key: 'salary.grossInWords', label: { en: 'Gross salary in words', ar: 'الراتب الشامل بالحروف' }, source: 'employment', sample: 'عشرة آلاف جنيه لا غير', required: false },
+  // «أجر/دخل الاشتراك» (the gross ÷ 1.3) and «الأجر الشامل» in form 1's boxes of pounds and piasters.
+  { key: 'salary.insurancePounds', label: { en: 'Subscription wage — pounds', ar: 'أجر/دخل الاشتراك — جنيه' }, source: 'employment', sample: '7692', required: false },
+  { key: 'salary.insurancePiasters', label: { en: 'Subscription wage — piasters', ar: 'أجر/دخل الاشتراك — قرش' }, source: 'employment', sample: '31', required: false },
+  { key: 'salary.grossPounds', label: { en: 'Gross salary — pounds', ar: 'الأجر الشامل — جنيه' }, source: 'employment', sample: '10000', required: false },
+  { key: 'salary.grossPiasters', label: { en: 'Gross salary — piasters', ar: 'الأجر الشامل — قرش' }, source: 'employment', sample: '00', required: false },
   // A27 — «نموذج رقم (1)», the social-insurance registration: his facts, and the start date in its
   // day, month and year boxes.
   { key: 'employee.nationality', label: { en: 'Nationality', ar: 'الجنسية' }, source: 'employee', sample: 'مصري', required: false },
@@ -68,6 +73,16 @@ export const CONTRACT_VARIABLE_CATALOG: ContractVariableDto[] = [
   { key: 'company.payrollBankName', label: { en: 'Payroll bank', ar: 'بنك حسابات المرتبات' }, source: 'company', sample: 'اسم البنك', required: false },
   { key: 'company.payrollBankCode', label: { en: 'Company code at the bank', ar: 'كود الشركة لدى البنك' }, source: 'company', sample: '00001', required: false },
 ];
+
+/**
+ * The values a person's papers show on «تعديل»: what they print, and — when they print any part of
+ * the salary — the gross the parts are counted from, the one figure of it that is typed in.
+ */
+export const shownValueKeys = (placeholders: readonly string[]): string[] => {
+  const keys = new Set(placeholders);
+  if (placeholders.some(isGrossPart)) keys.add(GROSS_SALARY_KEY);
+  return [...keys];
+};
 
 export const CATALOG_KEYS = new Set(CONTRACT_VARIABLE_CATALOG.map((v) => v.key));
 

@@ -20,7 +20,7 @@ import { cn } from '../../../../shared/lib/cn';
  * a paper here keeps its layout instead of dropping it on save.
  */
 const PAPER_CLASSES = new Set([
-  'plain', 'cols', 'dots', 'band', 'foot', 'rule', 'basmala', 'star',
+  'plain', 'cols', 'dots', 'band', 'foot', 'rule', 'page2', 'star',
   't10', 't12', 't14', 't16', 't20',
   'l1', 'l15', 'l2', 'l3',
   'cells', 'c1', 'c2', 'c3', 'c4', 'c5', 'c7', 'c8', 'c9', 'c14', 'mini', 'divider', 'ownhead', 'nosi', 'newpage',

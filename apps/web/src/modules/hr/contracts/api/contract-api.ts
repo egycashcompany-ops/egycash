@@ -39,6 +39,7 @@ import {
   type PreviewEmployeePaperDto,
   type UpdateEmployeePaperValues,
   type HiringPackDto,
+  type PaperCopies,
   type HiringPaperSettingsDto,
   type Paginated,
   type PreviewContract,
@@ -116,8 +117,8 @@ export const removeContractAttachment = (id: string, attachmentId: string, versi
 // Exports (audited server-side under contract.print).
 export const contractDocumentHtml = (id: string): Promise<string> => getText(`/hr/contracts/${id}/document`);
 /** «مستندات التعيين» (A27): the employee's contract (made if missing) and every form for the job. */
-export const hiringPack = (employeeId: string, keys?: string[]): Promise<HiringPackDto> =>
-  post<HiringPackDto>('/hr/contracts/hiring-pack', keys === undefined ? { employeeId } : { employeeId, keys });
+export const hiringPack = (employeeId: string, keys?: string[], copies: PaperCopies = []): Promise<HiringPackDto> =>
+  post<HiringPackDto>('/hr/contracts/hiring-pack', keys === undefined ? { employeeId } : { employeeId, keys, copies });
 /** A28 — the employee's «طباعة العقد والمستندات» tab: their job's papers and their contract. */
 export const employeePapers = (employeeId: string): Promise<EmployeePapersDto> =>
   get<EmployeePapersDto>(`/hr/contracts/employee-papers/${employeeId}`);

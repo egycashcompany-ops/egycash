@@ -19,7 +19,12 @@
 // establishment's social-insurance number and address, the insured basic wage and the payroll bank
 // print from `{{company.*}}` placeholders, filled from «بيانات الشركة في أوراق التعيين» — settings
 // HR keeps in the database (A29). This file keeps the wording only: the offices, never a person.
-import { type ContractTemplateKind, type LocalizedString, type SignatureBlock } from '@ecms/contracts';
+import {
+  INSURANCE_FORM_ONE_KEY,
+  type ContractTemplateKind,
+  type LocalizedString,
+  type SignatureBlock,
+} from '@ecms/contracts';
 import { CIT_SPECIALISTS, CREW_LEADERS, matchesJob, type JobMatch, type JobNames } from '../../shared/job-match';
 
 /** The jobs a paper prints for, by name — job titles carry no other link to a paper. */
@@ -53,8 +58,9 @@ export interface HiringPaper {
 // «نموزج 1 و العقد و خطاب البنك هما الوحيدين اللي هيتملو … و الباقي لازم يكون فاضي الموظف هو اللي
 // يكتب بياناته فيه و يمضي»; «رجعهم كلهم زي الاصل». Every form but the bank letter carries no
 // placeholder: it prints as his blank paper — his words and spelling, his type sizes and line
-// spacing, a dotted line where the employee writes, his document-control line at the foot of the
-// page. The layout classes are the few the sanitizer allows (`PAPER_CLASSES`).
+// spacing, a dotted line where the employee writes. His document-control line at the foot of the page
+// (its code, issue and date) went on 2026-12-31: «عايز فى كله تشيل الكود اللى بيبقى مكتوب تحت». The
+// layout classes are the few the sanitizer allows (`PAPER_CLASSES`).
 
 /** Spaces that hold their width — his papers leave room with them. */
 const gap = (count: number): string => '&nbsp;'.repeat(count);
@@ -74,9 +80,6 @@ const shaded = (text: string): string => `<table class="band"><tbody><tr><td>${t
 /** Two labels on one line, one at each end — where his paper spaces them apart (signatures). */
 const apart = (start: string, end: string, cls = ''): string =>
   `<table class="plain${cls === '' ? '' : ` ${cls}`}"><tbody><tr><td>${gap(6)}${start}</td><td style="text-align: left">${end}${gap(6)}</td></tr></tbody></table>`;
-/** His document-control line, at the foot of the page. */
-const docControl = (code: string): string =>
-  `<table class="foot"><tbody><tr><td>${code}</td><td>Issue / Rev. no.: 1/0</td><td>Issue date: 1/5/2022</td></tr></tbody></table>`;
 /** «   /        /   202» — a date written by hand. */
 const handDate = (year: string): string => `${gap(4)}/${gap(8)}/${gap(4)}${year}`;
 
@@ -116,7 +119,8 @@ const CONTRACT_BODY = [
     'موضوع هذا العقد هو عمل الطرف الثاني في وظيفة ( {{job.title}} ) لدى الطرف الأول ويؤهله لذلك ما قدمه من مؤهلات دراسية أو شهادات خبرة ويكون مسئولاً عن صحتها وسلامة ما تتضمنه من بيانات.',
     'واتفق الطرفان على أنه يحق للشركة أن تعهد إلى الموظف بأي عمل آخر يتفق مع طبيعة مؤهلاته أو يصبح مؤهلاً لأدائه بما اكتسبه من خبرة وتدريب خلال عمله بالشركة دون الحاجة إلى الحصول على موافقة الموظف وأنه يقبل أن يعمل في أي جهة تحتاج الشركة إلى خدماته فيها داخل جمهورية مصر العربية سواء بصفة مؤقتة أو دائمة وفي الوظائف التي تحددها بنفس مرتبه ودرجته المتفق عليها في هذا العقد مع مراعاة اللوائح التنظيمية للشركة وعدم المساس بحقوقه المقررة بهذا العقد أو بمقتضى القانون والذي يقر بعلمه بطبيعة عمل الشركة ونشاطها في نقل الأموال وما يمثله ذلك من خطورة وحساسية هذا النشاط وتعلقه بالأمن القومي وأنه يقر بمسئوليته الكاملة عن أية أضرار محققة أو محتملة الحدوث تكون نتيجة خطأ في تنفيذ مهام وظيفته أياً كان هذا الخطأ ويقر بتحمله جميع الأضرار المادية المالية الناتجة عن ذلك الخطأ تجاه الشركة أو تجاه الغير فضلاً عن تحمله المسئولية الجنائية كاملة عن هذا الخطأ والتقصير.',
   ]),
-  cclause('البند الثالث'),
+  // It opens the second page (`page2`) — «عايز أرحله للصفحة التالية».
+  cclause('البند الثالث', 't14 page2'),
   stars([
     'مدة هذا العقد هي عام واحد تبدأ من {{contract.startDate}} وتنتهي في {{contract.endDate}} قابلة للتجديد بناء على طلب الطرف الأول ويعتبر العقد مجددا لمدة مماثلة ما لم يبد الطرف الأول رغبته في انهاء التعاقد قبل انتهاء مدته بشهر على الأقل.',
   ]),
@@ -207,7 +211,7 @@ const CONTRACT_BODY = [
   ]),
   `<table class="plain cols ${CONTRACT_TYPE}"><tbody>` +
     '<tr><td style="text-align: center"><b>(الطرف الأول بصفته)</b></td><td style="text-align: center"><b>(الطرف الثاني)</b></td></tr>' +
-    '<tr><td><b>الاسم/</b></td><td><b>الاسم/ {{employee.fullName}}</b></td></tr>' +
+    '<tr><td><b>الاسم/</b></td><td><b>الاسم/</b></td></tr>' +
     '<tr><td><b>التوقيع/</b></td><td><b>التوقيع/</b></td></tr>' +
     '</tbody></table>',
 ].join('\n');
@@ -220,17 +224,16 @@ const CONTRACT: HiringPaper = {
   printOrder: 0,
   // 3: the company's head office and the people who sign for it come from the company's settings
   // («بيانات الشركة في أوراق التعيين», A29) — the offices stay in his words.
-  revision: 3,
+  // 4: no basmala, no document-control line, the third clause on the second page, the second party's
+  // name left for the hand at the signature.
+  revision: 4,
   sections: {
     header: '',
     body: [
-      // His basmala is calligraphy, a picture in his file: the paragraph shows it (`basmala`).
-      '<p class="basmala">بسم الله الرحمن الرحيم</p>',
       '<p class="t20 l1" style="text-align: center"><b><u>عقد عمل محدد المدة</u></b></p>',
       CONTRACT_BODY,
     ].join('\n'),
-    // His document-control line, at the foot of every page; the page number at the top.
-    footer: docControl('EGYCASH-HR-F-10-04'),
+    footer: '',
   },
   signatures: [],
 };
@@ -260,7 +263,7 @@ const amountBoxes = (count: number, value: string): string => `<span class="cell
 const at = (place: string, value: string): string => `<span class="at ${place}">${value}</span>`;
 
 const FORM_ONE: HiringPaper = {
-  key: 'egycash.hiring.insurance-form-1',
+  key: INSURANCE_FORM_ONE_KEY,
   name: { ar: 'نموذج رقم (1) — طلب اشتراك مؤمن عليه', en: 'Form 1 — insured person registration' },
   kind: 'form',
   jobs: 'all',
@@ -270,7 +273,8 @@ const FORM_ONE: HiringPaper = {
   // 4: the establishment's number and address fixed, the job's wage in its two boxes, no date written.
   // 5: the declaration overleaf left for the hand — «اقر انا دي سبها متكتبش فيها اسم الموظف».
   // 6: the establishment's number and address and the basic wage come from the company's settings.
-  revision: 6,
+  // 7: «أجر /دخل الاشتراك» is the person's gross ÷ 1.3 and «الأجر الشامل» their gross, not the job's.
+  revision: 7,
   sections: {
     header: '',
     body: [
@@ -296,11 +300,11 @@ const FORM_ONE: HiringPaper = {
         // «*أجر أساسي»: the pounds in the last four of its five boxes, the piasters in their two.
         at('f1-wage', boxes(4, '{{company.insuredBasicWage}}')) +
         at('f1-qirsh', boxes(2, '00')) +
-        // «*أجر /دخل الاشتراك» and «*الأجر الشامل»: the job's «الراتب الثابت» (the organization chart).
-        at('f1-subwage', amountBoxes(5, '{{job.fixedSalaryPounds}}')) +
-        at('f1-subqirsh', boxes(2, '{{job.fixedSalaryPiasters}}')) +
-        at('f1-totwage', amountBoxes(5, '{{job.fixedSalaryPounds}}')) +
-        at('f1-totqirsh', boxes(2, '{{job.fixedSalaryPiasters}}')) +
+        // «*أجر /دخل الاشتراك»: the gross ÷ 1.3. «*الأجر الشامل»: the gross. The person's own.
+        at('f1-subwage', amountBoxes(5, '{{salary.insurancePounds}}')) +
+        at('f1-subqirsh', boxes(2, '{{salary.insurancePiasters}}')) +
+        at('f1-totwage', amountBoxes(5, '{{salary.grossPounds}}')) +
+        at('f1-totqirsh', boxes(2, '{{salary.grossPiasters}}')) +
         at('f1-street', '{{employee.address}}') +
         at('f1-phone', '{{employee.phone}}') +
         at('f1-email', '{{employee.email}}') +
@@ -327,7 +331,8 @@ const DATA_SHEET: HiringPaper = {
   kind: 'form',
   jobs: 'all',
   printOrder: 10,
-  revision: 2,
+  // 3: no document-control line.
+  revision: 3,
   sections: {
     header: heading('صـحـيـفــة بـيــانــات', 't14'),
     body: [
@@ -351,7 +356,7 @@ const DATA_SHEET: HiringPaper = {
       '<p style="text-align: center">الإســــــم :</p>',
       '<p style="text-align: center">الـتـوقـيــع :</p>',
     ].join('\n'),
-    footer: docControl('EGYCASH-HR-F-10-04'),
+    footer: '',
   },
   signatures: [],
 };
@@ -362,7 +367,8 @@ const WORK_RECEIPT: HiringPaper = {
   kind: 'form',
   jobs: 'all',
   printOrder: 20,
-  revision: 2,
+  // 3: no document-control line.
+  revision: 3,
   sections: {
     header: heading('إقـرار إسـتـلام العـمـل', 't12'),
     body: [
@@ -377,7 +383,7 @@ const WORK_RECEIPT: HiringPaper = {
       '<p class="l2">&nbsp;</p>',
       apart('<b>الـمـقـر بـما فـيـه</b>', '<b>الـمديـر الـمبـاشــر</b>', 'l2'),
     ].join('\n'),
-    footer: docControl('EGYCASH-HR-F-10-05'),
+    footer: '',
   },
   signatures: [],
 };
@@ -388,7 +394,8 @@ const RELATIVES: HiringPaper = {
   kind: 'form',
   jobs: 'all',
   printOrder: 30,
-  revision: 2,
+  // 3: no document-control line.
+  revision: 3,
   sections: {
     header: heading('اقـــــرار', 't16'),
     body: [
@@ -400,7 +407,7 @@ const RELATIVES: HiringPaper = {
       '<p class="t16 l2" style="text-align: center">التوقيع :</p>',
       '<p class="t16 l2" style="text-align: center">التاريخ :</p>',
     ].join('\n'),
-    footer: docControl('EGYCASH-HR-F-10-03'),
+    footer: '',
   },
   signatures: [],
 };

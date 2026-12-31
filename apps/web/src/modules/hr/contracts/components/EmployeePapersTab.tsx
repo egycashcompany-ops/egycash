@@ -15,7 +15,13 @@
 //     carries and prints as issued: its values change only by renewing or amending it.
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { type CandidatePaperGroup, type EmployeeDto, type EmployeePapersDto, type Locale } from '@ecms/contracts';
+import {
+  type CandidatePaperGroup,
+  type EmployeeDto,
+  type EmployeePapersDto,
+  type Locale,
+  type PaperCopies,
+} from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { Can } from '../../../../platform/rbac/Can';
 import { useAppSelector } from '../../../../store';
@@ -31,8 +37,9 @@ import {
 import { AmendRenewDialog } from './ContractActionDialogs';
 import { ContractStatusBadge } from './ContractStatusBadge';
 import { toastContractNote } from './contract-note-toast';
-import { PaperTile } from './PaperTile';
+import { PaperTile, copiesOf } from './PaperTile';
 import { PaperValuesForm } from './PaperValuesForm';
+import { arrangeSheets } from '../lib/print-sheets';
 
 /** Shown on the employee's tab, never typed in there: their code, the contract's number and term. */
 export const EMPLOYEE_READ_ONLY = new Set(['employee.employeeCode', 'contract.code', 'contract.startDate', 'contract.endDate']);
@@ -60,6 +67,7 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
   const saveValues = useSaveEmployeePaperValues(employee.id);
   const preview = usePreviewEmployeePaper(employee.id);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [copies, setCopies] = useState<PaperCopies>([]);
   const [renewing, setRenewing] = useState(false);
   const [opened, setOpened] = useState<string | null>(null);
   const [previewHtml, setPreviewHtml] = useState('');
@@ -124,13 +132,13 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
     }
     try {
       await chain.current; // what was just typed prints as typed
-      const set = await print.mutateAsync({ employeeId: employee.id, keys });
+      const set = await print.mutateAsync({ employeeId: employee.id, keys, copies });
       if (set.documents.length === 0) {
         win.close();
         toast.warning(t('hiringPack.empty'));
         return;
       }
-      writePrintWindow(win, set.html);
+      writePrintWindow(win, set.html, { prepare: arrangeSheets });
       if (set.contract?.created === true) toast.success(t('hiringPack.contractCreated', { code: set.contract.code }));
       toastContractNote(t, set.contractNote);
     } catch {
@@ -223,11 +231,13 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
                   onToggle={(on) => toggle(p.key, on)}
                   onEdit={() => setOpened(p.key)}
                   onPrint={() => void run([p.key])}
+                  {...copiesOf(p, copies, setCopies)}
                 />
               ))}
             </div>
           )}
-          <div className="mt-4 flex justify-end">
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
+            <p className="me-auto text-xs text-slate-500 dark:text-slate-400">{t('hiringPack.bothSides')}</p>
             <Button
               disabled={selected.length === 0}
               loading={print.isPending}
@@ -261,6 +271,7 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
                   readOnly={EMPLOYEE_READ_ONLY}
                   readOnlyHint={t('employeePapers.fixedValue')}
                   overriddenHint={t('employeePapers.overridden')}
+                  issued={active.locked}
                 />
               </div>
               {!active.locked && (

@@ -14,13 +14,13 @@ const STYLE_RE = /^text-align:\s*(left|right|center|justify);?$/;
 
 /**
  * The few layout classes a printed paper may name (A27 — the owner's papers as he prints them):
- * a borderless table of label/dotted-line rows, the shaded heading box, the document-control line
- * at the foot of the page, a ruled paragraph, his contract's basmala and starred clauses, and the
- * type sizes and line spacing of his Word files.
- * Each is plain CSS in the form stylesheet; any other class is dropped (A11).
+ * a borderless table of label/dotted-line rows, the shaded heading box, a ruled paragraph, his
+ * contract's starred clauses and what opens its second page (`page2`), and the type sizes and line spacing of his Word files.
+ * Each is plain CSS in the form stylesheet; any other class is dropped (A11). `foot` — the
+ * document-control line his papers once ended with — stays only to be known, and not printed.
  */
 export const PAPER_CLASSES: readonly string[] = [
-  'plain', 'cols', 'dots', 'band', 'foot', 'rule', 'basmala', 'star',
+  'plain', 'cols', 'dots', 'band', 'foot', 'rule', 'page2', 'star',
   't10', 't12', 't14', 't16', 't20',
   'l1', 'l15', 'l2', 'l3',
   // «نموذج رقم (1)»: digit boxes and their widths, small boxed tables, the section heading on a

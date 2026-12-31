@@ -35,7 +35,7 @@ describe('the salary on «تسجيل موظف»', () => {
   it('has every label in both languages', () => {
     const keys = [
       'title', 'gross', 'fixed', 'fixedRule', 'attendanceBonus', 'attendanceBonusRule',
-      'insurance', 'insuranceRule', 'inWords', 'computedNote',
+      'insurance', 'insuranceRule', 'subscription', 'subscriptionRule', 'inWords', 'computedNote',
     ];
     for (const locale of ['en', 'ar'] as Locale[]) {
       for (const key of keys) {

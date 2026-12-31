@@ -18,6 +18,8 @@
 import {
   ErrorCodes,
   HIRING_PAPER_SETTING_PLACEHOLDERS,
+  copiesFor,
+  isGrossPart,
   type CandidateValueDto,
   type ContractOverride,
   type EmployeeBulkPersonDto,
@@ -26,6 +28,7 @@ import {
   type HiringPackContractNote,
   type HiringPackDto,
   type JobPaperDto,
+  type PaperCopies,
   type PreviewEmployeePaperDto,
   type RenderEmployeeBulk,
   type RenderEmployeeBulkDto,
@@ -49,7 +52,7 @@ import { contractService } from './contract.service';
 import { type ContractDoc } from './contract.model';
 import { papersOfPerson } from '../job-papers/person-papers';
 import { type JobPaper } from '../job-papers/job-papers.rules';
-import { CONTRACT_VARIABLE_CATALOG, isCompanyFact } from '../shared/variable-catalog';
+import { CONTRACT_VARIABLE_CATALOG, isCompanyFact, shownValueKeys } from '../shared/variable-catalog';
 // The repositories alone — the candidates' service reads this one.
 import { candidateDraftRepository } from '../candidates/candidate-draft.repository';
 import { employeePaperValuesRepository } from '../employee-papers/employee-paper-values.repository';
@@ -69,8 +72,12 @@ export interface ContractTerms {
  */
 export const NOT_TYPED_FOR_EMPLOYEE = new Set(['employee.employeeCode', 'contract.code', 'contract.startDate', 'contract.endDate']);
 
-/** Typed in on the employee's tab? Neither those, nor one of the company's facts (A29). */
-const typedForEmployee = (key: string): boolean => !NOT_TYPED_FOR_EMPLOYEE.has(key) && !isCompanyFact(key);
+/**
+ * Typed in on the employee's tab? Neither those, nor one of the company's facts (A29), nor a part of
+ * the salary: only the gross is typed, the rest is counted from it.
+ */
+const typedForEmployee = (key: string): boolean =>
+  !NOT_TYPED_FOR_EMPLOYEE.has(key) && !isCompanyFact(key) && !isGrossPart(key);
 
 /** One value as the tab's form shows it: its label from the catalog, whether it was typed in. */
 const valueDto = (v: ContractVariableValue): CandidateValueDto => {
@@ -352,7 +359,7 @@ class HiringPackService {
     const { held } = list;
     const heldValues = held === null ? [] : ((await this.heldContractPart(ctx, employee, held))?.values ?? []);
     const term = await this.newContractTerm(employee, list.contractTemplate);
-    const keys = [...new Set(list.papers.filter((paper) => !paper.locked).flatMap((paper) => paper.placeholders))];
+    const keys = shownValueKeys(list.papers.filter((paper) => !paper.locked).flatMap((paper) => paper.placeholders));
     const { values } = await resolveContractVariables(keys, {
       employee,
       code: held?.code ?? '',
@@ -489,9 +496,10 @@ class HiringPackService {
     scope: ScopeSelector,
     /** A28 — only these papers (template keys); absent, the whole set. */
     keys?: readonly string[],
+    copies: PaperCopies = [],
   ): Promise<HiringPackDto> {
     const employee = await employeeService.getById(employeeId, scope);
-    const { parts, documents, contract } = await this.assemble(ctx, employee, scope, keys);
+    const { parts, documents, contract } = await this.assemble(ctx, employee, scope, keys, copies);
     const language = parts[0]?.template.language ?? 'ar';
     const html = renderHiringPackHtml(parts, language, await letterheadFor(language));
     await this.recordPrint(ctx, employeeId, documents);
@@ -545,10 +553,12 @@ class HiringPackService {
   async bulkRender(ctx: AuthContext, input: RenderEmployeeBulk, scope: ScopeSelector): Promise<RenderEmployeeBulkDto> {
     // Each employee's own choice; one listed twice prints what both lines chose, once.
     const chosen = new Map<string, Set<string>>();
+    const copies = new Map<string, PaperCopies>();
     for (const person of input.people) {
       const keys = chosen.get(person.employeeId) ?? new Set<string>();
       for (const key of person.keys) keys.add(key);
       chosen.set(person.employeeId, keys);
+      copies.set(person.employeeId, [...(copies.get(person.employeeId) ?? []), ...(person.copies ?? [])]);
     }
     const parts: HiringPackPart[] = [];
     const results: RenderEmployeeBulkDto['results'] = [];
@@ -561,7 +571,7 @@ class HiringPackService {
           results.push({ employeeId, printed: 0, error: 'none of the chosen papers is one of this employee\'s papers' });
           continue;
         }
-        const assembled = await this.assemble(ctx, employee, scope, keys);
+        const assembled = await this.assemble(ctx, employee, scope, keys, copies.get(employeeId));
         if (assembled.parts.length === 0) {
           results.push({ employeeId, printed: 0, error: assembled.contract.note ?? 'nothing could be printed' });
           continue;
@@ -578,12 +588,16 @@ class HiringPackService {
     return { html, results };
   }
 
-  /** The employee's papers to print, in order — their contract (made if need be), then the forms. */
+  /**
+   * The employee's papers to print, in order — their contract (made if need be), then the forms —
+   * each as many times as `copies` says, else as many as the paper is printed (`paperCopies`).
+   */
   private async assemble(
     ctx: AuthContext,
     employee: EmployeeDoc,
     scope: ScopeSelector,
     keys?: readonly string[],
+    copies: PaperCopies = [],
   ): Promise<{
     parts: HiringPackPart[];
     documents: HiringPackDto['documents'];
@@ -614,6 +628,7 @@ class HiringPackService {
       );
       parts.push({
         kind: 'contract',
+        copies: copiesFor({ key: pinned.key, kind: 'contract' }, copies),
         template: pinned,
         values: contract.doc.variables,
         options: { branding: await contractBrandingService.resolveRenderBranding(ctx, pinned.language) },
@@ -632,7 +647,12 @@ class HiringPackService {
         overrides: Object.fromEntries(typed.map((o) => [o.key, o.value])),
         overriddenBy: null,
       });
-      parts.push({ kind: 'form', template: form, values });
+      parts.push({
+        kind: 'form',
+        copies: copiesFor({ key: form.key, kind: 'form' }, copies),
+        template: form,
+        values,
+      });
       documents.push({ key: form.key, name: form.name, kind: 'form' });
     }
 

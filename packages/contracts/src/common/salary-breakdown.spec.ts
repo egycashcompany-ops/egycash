@@ -1,6 +1,6 @@
 // The salary split from the gross: 70% fixed, 30% attendance bonus, insurance = gross ÷ 1.3.
 import { describe, expect, it } from 'vitest';
-import { salaryBreakdown } from './salary-breakdown.js';
+import { amountOfText, isGrossPart, salaryBreakdown } from './salary-breakdown.js';
 
 describe('the salary, split from the gross', () => {
   it('splits 10,000 the way the sample showed', () => {
@@ -33,4 +33,22 @@ describe('the salary, split from the gross', () => {
     expect(salaryBreakdown(-1)).toBeNull();
     expect(salaryBreakdown(Number.NaN)).toBeNull();
   });
+});
+
+describe('an amount as it is typed or printed', () => {
+  it('is read in either figures, with or without its thousands marked', () => {
+    for (const text of ['8350.5', '8,350.50', ' 8,350.5 ', '٨٣٥٠٫٥', '٨٬٣٥٠٫٥٠']) expect(amountOfText(text), text).toBe(8350.5);
+  });
+
+  it('is the figures of a text with its currency, and none of a text without figures', () => {
+    expect(amountOfText('8350 جنيه')).toBe(8350);
+    for (const text of ['', '  ', 'ثمانية آلاف']) expect(amountOfText(text), text).toBeNull();
+  });
+});
+
+it('knows the parts counted from the gross, and not the gross itself', () => {
+  expect(isGrossPart('salary.fixed')).toBe(true);
+  expect(isGrossPart('salary.insurancePounds')).toBe(true);
+  expect(isGrossPart('salary.gross')).toBe(false);
+  expect(isGrossPart('job.fixedSalaryPounds')).toBe(false);
 });

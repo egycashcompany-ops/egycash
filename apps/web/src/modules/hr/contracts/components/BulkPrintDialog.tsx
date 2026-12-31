@@ -14,6 +14,7 @@ import {
   type EmployeeBulkPersonDto,
   type JobPaperDto,
   type Locale,
+  type PaperCopies,
   type RenderCandidateBulk,
   type RenderEmployeeBulk,
 } from '@ecms/contracts';
@@ -30,7 +31,8 @@ import {
   useBulkRenderCandidates,
   useBulkRenderEmployees,
 } from '../api/contract-queries';
-import { PaperTile } from './PaperTile';
+import { PaperTile, copiesOf } from './PaperTile';
+import { arrangeSheets } from '../lib/print-sheets';
 
 /**
  * One line of the popup, whoever it is for: a candidate on «جاهزون للتعيين» (by offer), or an
@@ -67,6 +69,9 @@ export const employeePerson = (person: EmployeeBulkPersonDto): BulkPerson => ({
 /** What is ticked on each person's line, by person. */
 export type BulkChoice = ReadonlyMap<string, ReadonlySet<string>>;
 
+/** The numbers of copies changed on each person's line, by person. */
+export type BulkCopies = ReadonlyMap<string, PaperCopies>;
+
 /** Each person's line as the popup opens: their papers ticked, but one only offered unticked. */
 export const startingChoice = (people: readonly BulkPerson[]): BulkChoice =>
   new Map(people.map((person) => [person.id, new Set(person.papers.filter((p) => !p.optional).map((p) => p.key))]));
@@ -82,13 +87,21 @@ export const printLines = (people: readonly BulkPerson[], chosen: BulkChoice): {
     .filter((line) => line.keys.length > 0);
 
 /** The candidates' print request («جاهزون للتعيين»). */
-export const printRequest = (people: readonly BulkPerson[], chosen: BulkChoice): RenderCandidateBulk => ({
-  people: printLines(people, chosen).map((line) => ({ offerId: line.id, keys: line.keys })),
+export const printRequest = (
+  people: readonly BulkPerson[],
+  chosen: BulkChoice,
+  copies: BulkCopies = new Map(),
+): RenderCandidateBulk => ({
+  people: printLines(people, chosen).map((line) => ({ offerId: line.id, keys: line.keys, copies: copies.get(line.id) })),
 });
 
 /** The employees' print request («المعينون»). */
-export const employeePrintRequest = (people: readonly BulkPerson[], chosen: BulkChoice): RenderEmployeeBulk => ({
-  people: printLines(people, chosen).map((line) => ({ employeeId: line.id, keys: line.keys })),
+export const employeePrintRequest = (
+  people: readonly BulkPerson[],
+  chosen: BulkChoice,
+  copies: BulkCopies = new Map(),
+): RenderEmployeeBulk => ({
+  people: printLines(people, chosen).map((line) => ({ employeeId: line.id, keys: line.keys, copies: copies.get(line.id) })),
 });
 
 export const BulkPrintDialog = ({
@@ -117,6 +130,7 @@ export const BulkPrintDialog = ({
   const rendering = employees ? renderEmployees.isPending : renderCandidates.isPending;
   const [people, setPeople] = useState<BulkPerson[]>([]);
   const [chosen, setChosen] = useState<BulkChoice>(new Map());
+  const [copies, setCopies] = useState<BulkCopies>(new Map());
 
   // The people and their papers, each time the dialog opens, each line as `startingChoice` sets it.
   useEffect(() => {
@@ -129,6 +143,7 @@ export const BulkPrintDialog = ({
       .then((loaded) => {
         setPeople(loaded);
         setChosen(startingChoice(loaded));
+        setCopies(new Map());
       })
       .catch(() => undefined);
   }, [open, source, ids.join(',')]);
@@ -158,11 +173,11 @@ export const BulkPrintDialog = ({
     }
     try {
       const out = employees
-        ? await renderEmployees.mutateAsync(employeePrintRequest(people, chosen))
-        : await renderCandidates.mutateAsync(printRequest(people, chosen));
+        ? await renderEmployees.mutateAsync(employeePrintRequest(people, chosen, copies))
+        : await renderCandidates.mutateAsync(printRequest(people, chosen, copies));
       const done = out.results.filter((r) => r.error === null);
       if (out.html === '') win.close();
-      else writePrintWindow(win, out.html);
+      else writePrintWindow(win, out.html, { prepare: arrangeSheets });
       toast.success(t('contracts.bulk.printed', { count: done.length }));
       const skipped = out.results.length - done.length;
       if (skipped > 0) toast.warning(t('contracts.bulk.skipped', { count: skipped }));
@@ -182,6 +197,7 @@ export const BulkPrintDialog = ({
       description={t('contracts.bulk.hint')}
       footer={
         <>
+          <p className="me-auto text-start text-xs text-slate-500 dark:text-slate-400">{t('hiringPack.bothSides')}</p>
           <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
           <Button disabled={!ready} loading={rendering} onClick={() => void confirm()} data-bulk-confirm>
             {t('contracts.bulk.confirm')}
@@ -254,6 +270,9 @@ export const BulkPrintDialog = ({
                           kind={paper.kind}
                           checked={mine.has(paper.key)}
                           onToggle={(on) => toggle(person.id, paper.key, on)}
+                          {...copiesOf(paper, copies.get(person.id) ?? [], (changed) =>
+                            setCopies((current) => new Map(current).set(person.id, changed)),
+                          )}
                         />
                       ))}
                     </div>

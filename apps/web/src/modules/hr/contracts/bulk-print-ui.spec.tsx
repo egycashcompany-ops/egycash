@@ -97,7 +97,7 @@ describe('the popup', () => {
     expect(DIALOG).toContain("t('contracts.candidate.selectAll')");
     expect(DIALOG).toContain("t('contracts.bulk.everyoneAll')");
     expect(DIALOG).toContain('setChosen(startingChoice(loaded))');
-    expect(DIALOG).toContain('renderCandidates.mutateAsync(printRequest(people, chosen))');
+    expect(DIALOG).toContain('renderCandidates.mutateAsync(printRequest(people, chosen, copies))');
   });
 
   it('prints on «تأكيد الطباعة», the tab opened on the click itself', () => {
@@ -138,9 +138,20 @@ describe('«المعينون»', () => {
     expect(employeePrintRequest([employee], chosen)).toEqual({ people: [{ employeeId: 'e1', keys: ['sheet'] }] });
   });
 
+  it('sends the number of copies changed on a person\'s line, and nothing for the rest', () => {
+    const chosen = new Map([['e1', new Set(['contract', 'sheet'])]]);
+    const copies = new Map([['e1', [{ key: 'contract', copies: 2 }]], ['e2', [{ key: 'contract', copies: 9 }]]]);
+    expect(employeePrintRequest([employee], chosen, copies)).toEqual({
+      people: [{ employeeId: 'e1', keys: ['contract', 'sheet'], copies: [{ key: 'contract', copies: 2 }] }],
+    });
+    expect(printRequest([employee], chosen, copies)).toEqual({
+      people: [{ offerId: 'e1', keys: ['contract', 'sheet'], copies: [{ key: 'contract', copies: 2 }] }],
+    });
+  });
+
   it('opens and prints through the employees\' own calls when the source is employees', () => {
     expect(DIALOG).toContain("source: 'candidates' | 'employees'");
     expect(DIALOG).toContain('openEmployees.mutateAsync(ids).then((rows) => rows.map(employeePerson))');
-    expect(DIALOG).toContain('renderEmployees.mutateAsync(employeePrintRequest(people, chosen))');
+    expect(DIALOG).toContain('renderEmployees.mutateAsync(employeePrintRequest(people, chosen, copies))');
   });
 });

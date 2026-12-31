@@ -89,6 +89,25 @@ describe('the dialog opens by itself, once the page is ready', () => {
     expect(win.print).toHaveBeenCalledTimes(1);
   });
 
+  it("makes the page's last changes once, before the dialog — and none in a tab already closed", async () => {
+    const { win, timers } = fakeTab();
+    const order: string[] = [];
+    win.print.mockImplementation(() => order.push('print'));
+    const prepare = (): void => {
+      order.push('prepare');
+    };
+    printWhenReady(win as unknown as Window, undefined, prepare);
+    await flush();
+    timers[0]?.();
+    expect(order).toEqual(['prepare', 'print']);
+
+    const closed = fakeTab();
+    closed.win.closed = true;
+    printWhenReady(closed.win as unknown as Window, undefined, prepare);
+    await flush();
+    expect(order).toEqual(['prepare', 'print']);
+  });
+
   it('never prints into a tab the reader already closed', async () => {
     const { win, timers } = fakeTab();
     printWhenReady(win as unknown as Window);

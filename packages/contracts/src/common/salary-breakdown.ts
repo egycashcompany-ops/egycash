@@ -10,8 +10,29 @@
 // 30%, so the two always add back up to the gross exactly: two separately rounded halves can be a
 // piastre apart from the whole, and a salary paper whose parts do not sum is a salary paper somebody
 // has to explain.
+import { asciiDigits } from './value-objects.js';
+
 export const FIXED_SHARE = 0.7;
 export const INSURANCE_DIVISOR = 1.3;
+
+/**
+ * The gross as a printed paper's value (`{{salary.gross}}`) — the one figure of the salary typed in
+ * for a person — and the values that follow from it: never typed, so that no paper can carry a part
+ * that disagrees with its whole. «أجر/دخل الاشتراك» on «نموذج رقم (1)» is the insurance salary.
+ */
+export const GROSS_SALARY_KEY = 'salary.gross';
+export const GROSS_PART_KEYS = [
+  'salary.fixed',
+  'salary.attendanceBonus',
+  'salary.grossInWords',
+  'salary.grossPounds',
+  'salary.grossPiasters',
+  'salary.insurancePounds',
+  'salary.insurancePiasters',
+] as const;
+export type GrossPartKey = (typeof GROSS_PART_KEYS)[number];
+export const isGrossPart = (key: string): key is GrossPartKey =>
+  (GROSS_PART_KEYS as readonly string[]).includes(key);
 
 const toPiastre = (value: number): number => Math.round(value * 100) / 100;
 
@@ -32,4 +53,13 @@ export const salaryBreakdown = (gross: number | null): SalaryBreakdown | null =>
     attendanceBonus: toPiastre(gross - fixed),
     insurance: toPiastre(gross / INSURANCE_DIVISOR),
   };
+};
+
+/** The amount a text holds — `8,350`, `٨٬٣٥٠٫٥`, «8350 جنيه» — or null when it holds none. */
+export const amountOfText = (text: string): number | null => {
+  const plain = asciiDigits(text)
+    .replace(/[,٬\s]/g, '')
+    .replace(/٫/g, '.');
+  const found = /\d+(?:\.\d+)?/.exec(plain);
+  return found === null ? null : Number(found[0]);
 };

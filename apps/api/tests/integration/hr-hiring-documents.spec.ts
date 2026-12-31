@@ -610,7 +610,7 @@ describe('«عقد جديد» for a candidate — print, then hire (A28)', () =>
     const previewed = preview.body.data as RenderCandidatePapersDto;
     expect(previewed.html).toContain('السيد/ أحمد محمد المقيم في العجوزة');
     expect(previewed.html).toContain('بوظيفة ( أخصائى صراف آلى )');
-    expect(previewed.html).toContain('تبدأ من 1/4/2027 وتنتهي في 31/3/2028');
+    expect(previewed.html).toContain('تبدأ من ١\u200F/٤\u200F/٢٠٢٧ وتنتهي في ٣١\u200F/٣\u200F/٢٠٢٨');
     // The first party from the company's settings, never the value typed for this candidate.
     expect(previewed.html).toContain(`السيد ${INVENTED_PAPER_FACTS.signatoryName} بصفته المدير العام للشركة`);
     expect(previewed.html).not.toContain('اسم مكتوب لمرشح');
@@ -890,6 +890,27 @@ describe('«طباعة لكل المحدد» on «جاهزون للتعيين» 
     // Only the first was printed the bank letter, which carries the code.
     expect(out.html).toContain(`ربط الحساب بكود الموظف ${codes[0] ?? ''}`);
     expect(out.html).not.toContain(`ربط الحساب بكود الموظف ${codes[1] ?? ''}`);
+    // «العقد بيطبع 4 نسخ … نموذج رقم 1 بيطبع نسختين … وأنا ممكن أغير فيه»: each person's own numbers.
+    const several = await call('bulk/render', {
+      people: [
+        { offerId: first.id, keys: [PAPER('insurance-form-1'), PAPER('relatives')] },
+        { offerId: second.id, keys: [PAPER('insurance-form-1')], copies: [{ key: PAPER('insurance-form-1'), copies: 3 }] },
+      ],
+    });
+    expect(several.status, JSON.stringify(several.body)).toBe(200);
+    const copies = (several.body.data as RenderCandidateBulkDto).html;
+    expect(copies.match(/<section class="doc doc-form doc-scan"/g)).toHaveLength(2 + 3);
+    expect(copies.match(/<section /g)).toHaveLength(2 + 1 + 3);
+    // On the person's own page: a preview shows the paper once, a print gives its copies.
+    const sections = async (body: object): Promise<number> => {
+      const res = await call(`${first.id}/render`, { keys: [PAPER('insurance-form-1')], ...body });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return ((res.body.data as { html: string }).html.match(/<section /g) ?? []).length;
+    };
+    expect(await sections({ print: false, copies: [{ key: PAPER('insurance-form-1'), copies: 5 }] })).toBe(1);
+    expect(await sections({ print: true })).toBe(2);
+    expect(await sections({ print: true, copies: [{ key: PAPER('insurance-form-1'), copies: 5 }] })).toBe(5);
+
     // More than the cap is refused at the door; so is the old one-choice-for-all shape.
     const many = Array.from({ length: 51 }, () => first.id);
     expect((await call('bulk/open', { offerIds: many })).status).toBe(400);

@@ -7,12 +7,28 @@
 // The same form serves the EMPLOYEE's tab («نخلي في امكانيه للتعديل زي معملنا قبل كدا»). The start
 // date «نموذج رقم (1)» writes in three rows of boxes is one date here, «تاريخ بدء الاشتراك» — «نسبها by
 // default التاريخ مع امكانيه التعديل»: the record's date unless another is chosen.
+//
+// THE SALARY is one figure to type here too, the gross, with what follows from it beside it, as
+// «تسجيل موظف» shows it (`SalaryFields`): the paper's basic pay, allowance and words are no boxes of
+// their own, and «نموذج رقم (1)» takes its two wages from the same figure.
 import { useEffect, useState } from 'react';
-import { type CandidatePaperDto, type CandidateValueDto, type Locale } from '@ecms/contracts';
+import {
+  GROSS_SALARY_KEY,
+  amountOfText,
+  isGrossPart,
+  type CandidatePaperDto,
+  type CandidateValueDto,
+  type Locale,
+} from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
 import { Field, Input } from '../../../../shared/ui/form';
 import { localized } from '../../../../shared/lib/format';
+import { sanitizeAmount } from '../../../../shared/lib/money-input';
+import {
+  SalaryFields,
+  type IssuedSalary,
+} from '../../employee-management/employees/components/SalaryCard';
 
 /**
  * Values the papers print but nobody types: the employee code is the one kept for the candidate at
@@ -40,6 +56,26 @@ export const partsOfIso = (iso: string): { key: string; value: string }[] => {
   ];
 };
 
+/** The salary figures a contract already issued carries, from the values it was issued with. */
+export const issuedSalary = (values: readonly CandidateValueDto[]): IssuedSalary => {
+  const held = (key: string): string => values.find((v) => v.key === key)?.value ?? '';
+  return {
+    fixed: amountOfText(held('salary.fixed')),
+    attendanceBonus: amountOfText(held('salary.attendanceBonus')),
+    inWords: held('salary.grossInWords'),
+  };
+};
+
+/**
+ * What leaving the gross's box saves: the amount typed, '' for the record's own when a typed one was
+ * taken out, or null when nothing changed. A box without an amount in it — «.», «0» — is an empty one.
+ */
+export const grossChange = (typed: string, held: string, overridden: boolean): string | null => {
+  const amount = Number(typed) || 0;
+  if (amount > 0) return amount === Number(held) ? null : typed;
+  return overridden ? '' : null;
+};
+
 export const PaperValuesForm = ({
   paper,
   values,
@@ -48,6 +84,7 @@ export const PaperValuesForm = ({
   readOnly = READ_ONLY_VALUES,
   readOnlyHint,
   overriddenHint,
+  issued = false,
 }: {
   paper: Pick<CandidatePaperDto, 'key' | 'placeholders'>;
   values: CandidateValueDto[];
@@ -59,19 +96,30 @@ export const PaperValuesForm = ({
   readOnlyHint?: string;
   /** Under a value typed in — «مُدخلة لهذا المرشح», or for the employee. */
   overriddenHint?: string;
+  /** The contract the employee holds: its salary is shown as it was issued. */
+  issued?: boolean;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const fields = values.filter((v) => paper.placeholders.includes(v.key));
+  const inSalary = (key: string): boolean => key === GROSS_SALARY_KEY || isGrossPart(key);
+  const gross = paper.placeholders.some(inSalary) ? values.find((v) => v.key === GROSS_SALARY_KEY) : undefined;
+  const fields = values.filter(
+    (v) => paper.placeholders.includes(v.key) && (gross === undefined || !inSalary(v.key)),
+  );
   const serverKey = fields.map((v) => `${v.key}=${v.value}`).join('|');
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const serverGross = sanitizeAmount(gross?.value ?? '');
+  const [grossDraft, setGrossDraft] = useState(serverGross);
 
   // What the server holds, each time another paper is opened or a save comes back.
   useEffect(() => {
     setDraft(Object.fromEntries(fields.map((v) => [v.key, v.value])));
   }, [paper.key, serverKey]);
+  useEffect(() => {
+    setGrossDraft(serverGross);
+  }, [paper.key, serverGross]);
 
-  if (fields.length === 0) {
+  if (fields.length === 0 && gross === undefined) {
     return <p className="text-sm text-slate-500">{t('contracts.candidate.editNothing')}</p>;
   }
   const valueOf = (key: string): CandidateValueDto | undefined => fields.find((v) => v.key === key);
@@ -136,6 +184,25 @@ export const PaperValuesForm = ({
           </Field>
         );
       })}
+      {gross !== undefined && (
+        <section className="mt-2 border-t border-slate-200 pt-4 sm:col-span-2 dark:border-slate-700" data-paper-salary>
+          <h3 className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-100">{t('employees.salary.title')}</h3>
+          <SalaryFields
+            value={grossDraft}
+            onChange={setGrossDraft}
+            onBlur={() => {
+              const change = grossChange(grossDraft, serverGross, gross.overridden);
+              if (change !== null) onSave([{ key: GROSS_SALARY_KEY, value: change }]);
+              // An emptied box is the record's own amount again, which may be the one it had.
+              if (change === null || change === '') setGrossDraft(serverGross);
+            }}
+            disabled={disabled}
+            hint={gross.overridden ? overriddenHint ?? t('contracts.candidate.overridden') : undefined}
+            issued={issued ? issuedSalary(values) : undefined}
+            subscription
+          />
+        </section>
+      )}
     </div>
   );
 };

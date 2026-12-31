@@ -30,6 +30,11 @@ export interface PrintWindowOptions {
    * fallback font beats a page that does not print at all.
    */
   readyTimeoutMs?: number;
+  /**
+   * Changes the page needs once its fonts and images are in and before anything is printed — a set
+   * of papers laid out on sheets, which needs the page's own layout to count them. Runs once.
+   */
+  prepare?: (doc: Document) => void;
   /** Passed to `window.open` — a sized popup rather than a tab, where a caller wants one. */
   features?: string;
 }
@@ -42,11 +47,16 @@ const DEFAULT_READY_TIMEOUT_MS = 2500;
  * without its letterhead is not the document, which is what the wait is for; the timer is what
  * makes sure the dialog opens even when something it waits on never reports.
  */
-export const printWhenReady = (win: Window, timeoutMs = DEFAULT_READY_TIMEOUT_MS): void => {
+export const printWhenReady = (
+  win: Window,
+  timeoutMs = DEFAULT_READY_TIMEOUT_MS,
+  prepare?: (doc: Document) => void,
+): void => {
   let printed = false;
   const go = (): void => {
     if (printed || win.closed) return;
     printed = true;
+    prepare?.(win.document);
     win.focus();
     win.print();
   };
@@ -86,7 +96,7 @@ export const wirePrintWindow = (win: Window, options: PrintWindowOptions = {}): 
   doc.querySelectorAll(`[${CLOSE_BUTTON_ATTRIBUTE}]`).forEach((button) => {
     button.addEventListener('click', () => win.close());
   });
-  if (options.autoPrint !== false) printWhenReady(win, options.readyTimeoutMs);
+  if (options.autoPrint !== false) printWhenReady(win, options.readyTimeoutMs, options.prepare);
 };
 
 /**

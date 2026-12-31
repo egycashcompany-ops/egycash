@@ -565,20 +565,16 @@ which forms depends on the job.
 - **As the original.** «رجعهم كلهم زي الاصل»: his type sizes and line spacing, his shaded heading
   boxes, label-and-dotted-line rows without borders, his signature lines as words only, each card in
   his own shape (four columns, or label and value in one cell, with that card's spelling), his
-  document-control line at the foot of the page (`EGYCASH-HR-F-10-03/04/05 · Issue / Rev. no.: 1/0
-  · Issue date: 1/5/2022`) where his paper has one — and his spelling, the slips the first copy
-  corrected put back.
+  document-control line at the foot of the page where his paper has one (gone since stage 2d) — and
+  his spelling, the slips the first copy corrected put back.
 - **How.** The sanitizer allows a fixed set of layout classes (`PAPER_CLASSES`: `plain`, `cols`,
   `dots`, `band`, `foot`, `rule`, `t10`–`t16`, `l15`/`l2`/`l3`), styled in the form stylesheet; any
   other class is dropped (A11). The template editor keeps them on save. A form's footer section sits
   at the foot of its page.
-- **His contract too.** Bold 14pt at near-single spacing (his Normal style), his basmala
-  calligraphy (a picture in his file, shown by the `basmala` class — the words stay, unseen), the
-  title at 20pt, clauses under starred bullets, his salary lines (no table), his spelling. His
-  document-control line prints at the foot of EVERY page and the page number at the top from the
-  second page («- 2 -»), as the page's own margin boxes (`@page @bottom-center/@top-center`). A
-  printed set numbers only when it holds one contract (page numbers run through the document);
-  forms' pages carry neither. On screen the line shows under the text.
+- **His contract too.** Bold 14pt at near-single spacing (his Normal style), the title at 20pt,
+  clauses under starred bullets, his salary lines (no table), his spelling, and the page number at
+  the top from the second page («- ٢ -»), as the page's own margin box (`@page @top-center`). His
+  basmala and his document-control line were on it until stage 2d. Forms' pages carry no number.
 - **Reaching a database written before.** Each paper has a `revision`; the row carries the
   `paperRevision` it was written at. The boot rewrites a row it wrote, and nobody has touched since,
   to a newer revision (its sections, placeholders and signatures). A row somebody edited keeps their
@@ -612,6 +608,38 @@ which forms depends on the job.
   the section names in rounded boxes on a line, the authority's emblem (`nosi`, cropped from his
   copy). The form brings its own head (`ownhead`): no company letterhead, and it prints on the bare
   page without the forms' frame.
+
+### A27, stage 2d — the salary, the figures and the copies of the contract (2026-12-31)
+
+- **The salary is one figure.** «عايز أشيل 4 خانات … وأجيب مكانه ( الراتب ) … وزود معاهم كمان أجر/دخل
+  الاشتراك … مقسوماً على 1.3». On «تعديل», for the contract and for form 1, the gross is typed and the
+  rest shows beside it, computed (`SalaryFields`, the register screen's own section). The resolver
+  counts `salary.fixed`, `.attendanceBonus` and `.grossInWords`, and form 1's `salary.insurancePounds`
+  / `insurancePiasters` (gross ÷ 1.3) and `grossPounds` / `grossPiasters`, from the gross typed for the
+  person, else from their record (`GROSS_PART_KEYS`). A part typed on its own is dropped, one saved
+  before is no longer read; the contract screen's own overrides (A16) still stand. The gross typed
+  here is the papers', never the employee's file. A contract already held shows the figures it was
+  issued with. The authority's yearly maximum for the subscription wage is not applied.
+- **Form 1's two wages** were the job's «الراتب الثابت» from the organization chart
+  (`job.fixedSalaryPounds` / `Piasters`, still in the catalog); they are the person's own now.
+- **The contract's text.** No basmala; the second party's name is blank at the signatures; «البند
+  الثالث» opens the second page: its heading carries the class `page2`, and the renderer gives the
+  text before it a page's height (`withFirstPage`), so a first page that runs over in another font
+  leaves no page half empty. A clause's title never stands alone at the foot of a page.
+- **Arabic figures** in everything a contract in Arabic prints: the text, the values, numbered lists
+  and page numbers (`arabicFigures`, form 1's own). A word with a Latin letter in it (an e-mail
+  address, the contract's code) keeps its figures. The stored values are unchanged.
+- **No document-control line** (`EGYCASH-HR-F-… · Issue / Rev. no. · Issue date`) on any paper. The
+  renderer drops one from a template somebody edited too (`table.foot`).
+- **Copies.** Four of the contract, two of form 1, one of every other paper (`paperCopies`), in one
+  document. The number stands under the tile of the first two and is changed there for that print, 1
+  to 10 (`copies: [{key, copies}]`, a list because the API drops a request's keys that hold a dot).
+  A preview shows each paper once.
+- **Both sides of the sheet.** A web page cannot choose «على الوجهين»; the screens say to, and the
+  browser remembers it. One job is all on both sides or all on one, so the set is laid out for both:
+  `print-sheets.ts` counts each paper's pages in the print tab, puts a blank page after a paper that
+  ends on the front of a sheet, and numbers each contract from its own first page. The two-page job
+  cards come out on one sheet.
 
 ### A27, stage 3 — the papers COLLECTED are the employee's job's too
 
@@ -780,11 +808,11 @@ buttoms للنمازج … و بعد ميختار هيبقا فيه 2 زرار �
   audited on the employee. A paper not theirs is never printed for them; a contract is made for one
   who holds none only when it is ticked, as their tab does.
 - **Endpoints.** `POST /hr/contracts/candidates/:offerId/open`, `PATCH …/:offerId`,
-  `POST …/:offerId/render {keys, print}`, `POST …/:offerId/hire {version}`;
-  `POST …/candidates/bulk/open {offerIds}`, `POST …/candidates/bulk/render {people: [{offerId, keys}]}`;
+  `POST …/:offerId/render {keys, print, copies?}`, `POST …/:offerId/hire {version}`;
+  `POST …/candidates/bulk/open {offerIds}`, `POST …/candidates/bulk/render {people: [{offerId, keys, copies?}]}`;
   `GET /hr/contracts/employee-papers/:employeeId`, `PATCH …/:employeeId/values {overrides, version}`,
-  `POST …/:employeeId/preview {key}`, `POST /hr/contracts/hiring-pack {employeeId, keys?}`;
-  `POST …/employees/bulk/open {employeeIds}`, `POST …/employees/bulk/render {people: [{employeeId, keys}]}`;
+  `POST …/:employeeId/preview {key}`, `POST /hr/contracts/hiring-pack {employeeId, keys?, copies?}`;
+  `POST …/employees/bulk/open {employeeIds}`, `POST …/employees/bulk/render {people: [{employeeId, keys, copies?}]}`;
   `GET /hr/contracts/job-papers`, `PATCH /hr/contracts/job-papers {lines: [{departmentId, jobTitleId, keys}]}`.
 
 ## 13. Revision 6 — the company's facts on the hiring papers are settings (A29)

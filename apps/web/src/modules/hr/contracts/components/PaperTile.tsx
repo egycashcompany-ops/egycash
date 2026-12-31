@@ -3,7 +3,13 @@
 // round check appears in its corner. The input is visually hidden but stays the control, so the
 // keyboard and screen readers work it as a checkbox. «تعديل» and «طباعة» sit under the card, outside
 // the label, so pressing them never ticks it. Compact: every paper fits one row beside the title.
+//
+// A paper printed more than once — four of the contract, two of «نموذج رقم (1)» — has its number under
+// it, to change: «حط الرقم دا تلقائي بجانب العقد وأنا ممكن أغير فيه». Every other paper prints once.
+import { useEffect, useState } from 'react';
+import { PAPER_COPIES_MAX, copiesFor, paperCopies, type JobPaperDto, type PaperCopies } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
+import { Input } from '../../../../shared/ui/form';
 
 const ContractIcon = (): JSX.Element => (
   <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -22,6 +28,60 @@ const FormIcon = (): JSX.Element => (
   </svg>
 );
 
+/** What a tile's number shows and changes — nothing for a paper always printed once. */
+export const copiesOf = (
+  paper: Pick<JobPaperDto, 'key' | 'kind'>,
+  changed: PaperCopies,
+  onChange: (changed: PaperCopies) => void,
+): { copies?: number; onCopies?: (copies: number) => void } =>
+  paperCopies(paper) === 1
+    ? {}
+    : {
+        copies: copiesFor(paper, changed),
+        onCopies: (copies) => onChange([...changed.filter((line) => line.key !== paper.key), { key: paper.key, copies }]),
+      };
+
+/** The number of copies: kept once it is one a print takes; a box left empty goes back to the last. */
+const CopiesField = ({
+  copies,
+  onCopies,
+  disabled,
+}: {
+  copies: number;
+  onCopies: (copies: number) => void;
+  disabled: boolean;
+}): JSX.Element => {
+  const t = useT();
+  const [text, setText] = useState(String(copies));
+  useEffect(() => {
+    setText(String(copies));
+  }, [copies]);
+  return (
+    <label className="flex items-center justify-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+      {t('contracts.candidate.copies')}
+      <span className="w-14">
+        <Input
+          type="number"
+          min={1}
+          max={PAPER_COPIES_MAX}
+          step={1}
+          dir="ltr"
+          density="tight"
+          value={text}
+          disabled={disabled}
+          onChange={(e) => {
+            setText(e.target.value);
+            const next = Number(e.target.value);
+            if (Number.isInteger(next) && next >= 1) onCopies(Math.min(next, PAPER_COPIES_MAX));
+          }}
+          onBlur={() => setText(String(copies))}
+          data-copies
+        />
+      </span>
+    </label>
+  );
+};
+
 export const PaperTile = ({
   paperKey,
   name,
@@ -33,6 +93,8 @@ export const PaperTile = ({
   onEdit,
   onPrint,
   caption,
+  copies,
+  onCopies,
 }: {
   paperKey: string;
   name: string;
@@ -47,6 +109,9 @@ export const PaperTile = ({
   onPrint?: () => void;
   /** A line under the card instead — «لـ ٣ أشخاص» in the printing for many. */
   caption?: string;
+  /** How many copies a print gives, to change — left out for a paper always printed once. */
+  copies?: number;
+  onCopies?: (copies: number) => void;
 }): JSX.Element => {
   const t = useT();
   return (
@@ -102,6 +167,9 @@ export const PaperTile = ({
             </button>
           )}
         </div>
+      )}
+      {copies !== undefined && onCopies !== undefined && (
+        <CopiesField copies={copies} onCopies={onCopies} disabled={disabled} />
       )}
     </div>
   );

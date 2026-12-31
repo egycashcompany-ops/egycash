@@ -476,6 +476,23 @@ describe('what the look adds', () => {
     for (const id of used) expect(xfs(styles)[id], String(id)).not.toContain('numFmtId="165"');
   });
 
+  it('a sheet to fill in has text columns, its serial aside, and changes no other book', async () => {
+    const plain = await parts(buildXlsx({ ...VEHICLES, look: {} }));
+    const book = await parts(buildXlsx({ ...VEHICLES, rows: [], look: { textColumns: true } }));
+    const cols = [
+      ...(book.get('xl/worksheets/sheet1.xml') ?? '').matchAll(/<col min="(\d+)"[^>]*>/gu),
+    ].map(([tag, at]) => [Number(at), /style="(\d+)"/u.exec(tag)?.[1]] as const);
+    expect(cols).toHaveLength(VEHICLES.header.length + 1);
+    const formats = xfs(book.get('xl/styles.xml') ?? '');
+    for (const [at, style] of cols) {
+      if (at === 1) expect(style).toBeUndefined();
+      else expect(formats[Number(style)]).toContain('numFmtId="49"');
+    }
+    // Declared after every other format, and only here.
+    expect(formats.slice(0, -1)).toEqual(xfs(plain.get('xl/styles.xml') ?? ''));
+    expect(plain.get('xl/worksheets/sheet1.xml')).not.toContain('style=');
+  });
+
   it('beside a grid sheet: the grid keeps its sheet and its ids, the look follows them', async () => {
     const book = await parts(buildXlsxBook([GRID, { ...VEHICLES, look: {} }]));
     const gridAlone = await parts(buildXlsxBook([GRID]));

@@ -4,6 +4,7 @@
 import JSZip from 'jszip';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  decodeXml,
   EMPTY_SHARED_STRINGS,
   ZIP_MAX_ENTRIES,
   attributes,
@@ -204,6 +205,23 @@ describe('which sheet is kept', () => {
       (await refusedBy(reduceToOneSheet(await workbook([]), 'first', LIMITS, later(), ERRORS)))
         .kind,
     ).toBe('missingSheet');
+  });
+});
+
+describe('the text of an XML part', () => {
+  it('reads a letter written by its number, in tens or in hex, beside the five names', () => {
+    expect(decodeXml('&#1605;&#x633;&#X644; &lt;b&gt; &quot;&apos;&amp;')).toBe('مسل <b> "\'&');
+    expect(decodeXml('&#128193;')).toBe('📁');
+  });
+
+  it('decodes once: an ampersand that was escaped stays the text it is', () => {
+    expect(decodeXml('&amp;#1605; &amp;lt;')).toBe('&#1605; &lt;');
+  });
+
+  it('leaves a number that is no character, and a name it does not know, as written', () => {
+    for (const written of ['&#0;', '&#xD800;', '&#1114112;', '&nbsp;', '&#;', '&']) {
+      expect(decodeXml(written)).toBe(written);
+    }
   });
 });
 

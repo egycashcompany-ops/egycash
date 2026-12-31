@@ -563,7 +563,7 @@ describe('atm i18n catalog', () => {
   // The crew board's words on the shared crew pieces (docs/12-planning/atm-crew-board.md §10.4 P4):
   // a key `ATM_WORDS` points to that the catalog lacks would reach the reader as `atm.crew.…`.
   it.each(LOCALES)('every ATM_WORD_KEYS target resolves in %s', (locale) => {
-    expect(ATM_WORD_KEYS).toHaveLength(4);
+    expect(ATM_WORD_KEYS).toHaveLength(5);
     const missing = ATM_WORD_KEYS.filter((key) => translate(locale, key) === key);
     expect(missing).toEqual([]);
   });

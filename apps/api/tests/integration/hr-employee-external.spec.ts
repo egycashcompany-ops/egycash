@@ -252,6 +252,15 @@ describe('POST /hr/employees/external', () => {
     expect(employee).not.toHaveProperty('provisionedLogin');
   });
 
+  it('keeps the insurance number when one is given, and asks for none', async () => {
+    const given = await registerExternal(adminToken, { ...wellFormed('خارجي برقم تأميني'), insuranceNumber: '012345678' });
+    expect(given.status, JSON.stringify(given.body)).toBe(201);
+    expect(data<EmployeeDto>(given).insurance?.insuranceNumber).toBe('012345678');
+    const without = await registerExternal(adminToken, wellFormed('خارجي بدون رقم تأميني'));
+    expect(without.status).toBe(201);
+    expect(data<EmployeeDto>(without).insurance).toBeNull();
+  });
+
   /**
    * «آخر كود مسجَّل … 2942 وسجلت بعده موظف بكود C2 لما بضيف موظف جديد بكود 99200042 … هذا الرقم
    * مسجَّل بالفعل للموظف C2 … المفروض لا يحجز هذه الأكواد». Registering external people takes

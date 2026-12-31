@@ -1,4 +1,4 @@
-// TanStack Query hooks for the files page (ADR-013). Every write re-reads the `folders` subtree —
+// TanStack Query hooks for the module (ADR-013). Every write re-reads the `folders` subtree —
 // the shelf, the folder and its files alike, since a file counts on its folder — and a refusal for a
 // moved `version` (409 `STALE_DOCUMENT`) re-reads it too, so the screen behind a dialog shows the
 // folder as it now is.
@@ -15,12 +15,17 @@ import {
 } from '@tanstack/react-query';
 import {
   ErrorCodes,
+  type ComplianceList,
+  type CreateComplianceEntry,
   type CreateComplianceFolder,
+  type UpdateComplianceEntry,
   type UpdateComplianceFolder,
 } from '@ecms/contracts';
 import { ApiError, unansweredAs, type UploadProgressOptions } from '../../../shared/lib/api-client';
 import {
   complianceKeys,
+  entryListKey,
+  entryOptionsKey,
   folderDocumentsKey,
   folderKey,
   folderListKey,
@@ -30,15 +35,16 @@ import {
 import * as api from './compliance-api';
 
 /**
- * A success re-reads the shelf; so does a refusal for a moved version; any other refusal changed
+ * A success re-reads what the write changed (`keys`: the shelf, unless told otherwise); so does a refusal for a moved version; any other refusal changed
  * nothing. A write that left and met no answer, or was cancelled on its way, may have been done
  * (ADR-044): the shelf is read again for whoever checks before repeating it.
  */
 export const complianceWriteCallbacks = (
   qc: QueryClient,
+  keys: readonly (readonly unknown[])[] = [complianceKeys.folders],
 ): { onSuccess: () => void; onError: (error: unknown) => void } => {
   const readAgain = (): void => {
-    void qc.invalidateQueries({ queryKey: complianceKeys.folders });
+    for (const queryKey of keys) void qc.invalidateQueries({ queryKey });
   };
   return {
     onSuccess: readAgain,
@@ -175,3 +181,62 @@ export const useDeleteDocument = () =>
   useComplianceWrite(({ id, version }: { id: string; version: number }) =>
     api.deleteDocument(id, version),
   );
+
+// ── The negative lists ──────────────────────────────────────────────────────
+
+/** A list's page. The people it is shared with have no realtime signal here either: see above. */
+export const useEntries = (folderId: string, params: api.EntryListParams) =>
+  useQuery({
+    queryKey: entryListKey(folderId, params),
+    queryFn: () => api.listEntries(folderId, params),
+    // Another page or filter of the same list keeps the rows until its own come; another LIST has
+    // other columns, and the rows left on the screen would stand empty under them.
+    placeholderData: (prev, prevQuery) => {
+      const asked = prevQuery?.queryKey.at(-1) as { list?: string; folderId?: string } | undefined;
+      return asked?.list === params.list && asked.folderId === folderId ? prev : undefined;
+    },
+    refetchOnWindowFocus: true,
+  });
+
+/** What a list's filters offer — read again with its rows, or a choice corrected since would find none. */
+export const useEntryOptions = (folderId: string, list: ComplianceList) =>
+  useQuery({
+    queryKey: entryOptionsKey(folderId, list),
+    queryFn: () => api.entryOptions(folderId, list),
+    refetchOnWindowFocus: true,
+  });
+
+/** What a write to the rows changes: the lists and their filters, and the folder's row count. */
+const ENTRY_READS = [complianceKeys.entries, complianceKeys.folders];
+
+const useEntryWrite = <TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn,
+    ...complianceWriteCallbacks(qc, ENTRY_READS),
+  });
+};
+
+export const useCreateEntry = (folderId: string) =>
+  useEntryWrite((body: CreateComplianceEntry) => api.createEntry(folderId, body));
+
+export const useUpdateEntry = (folderId: string) =>
+  useEntryWrite(({ id, body }: { id: string; body: UpdateComplianceEntry }) =>
+    api.updateEntry(folderId, id, body),
+  );
+
+export const useDeleteEntry = (folderId: string) =>
+  useEntryWrite(({ id, version }: { id: string; version: number }) =>
+    api.deleteEntry(folderId, id, version),
+  );
+
+/** An upload that fails may have written whole parts of itself first: refused or not, read again. */
+export const useImportEntries = (folderId: string) => {
+  const { onSuccess: readAgain } = complianceWriteCallbacks(useQueryClient(), ENTRY_READS);
+  return useMutation({
+    mutationFn: ({ file, ...how }: { file: File; apply: boolean; removeMissing: boolean }) =>
+      api.importEntries(folderId, file, how),
+    onSuccess: readAgain,
+    onError: readAgain,
+  });
+};

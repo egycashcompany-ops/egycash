@@ -9,6 +9,7 @@ import { type Locale, type OrgUnitOptionDto } from '@ecms/contracts';
 import { translate } from '../../../../platform/localization/i18n';
 import { SEARCH_FITS_TEXT, departmentChoices, departmentIdsOf } from './components/OfferFilters';
 import { offerPlacement, placementName } from './components/OfferPlacement';
+import { missingOf, placementOf, suitsDepartment } from './components/bulk-placement';
 import { writeOfferPath } from './pages/JobOffersListPage';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -43,12 +44,63 @@ describe('«عروض العمل» — one table', () => {
     expect(existsSync(resolve(HERE, 'components/AwaitingOfferQueue.tsx'))).toBe(false);
   });
 
-  it('reads a `waiting` offer as «جاهز لعرض العمل», with «اكتب العرض» on its row', () => {
+  it('reads a `waiting` offer as «جاهز لعرض العمل», with «عرض» on its row', () => {
+    expect(translate('ar', 'offers.awaiting.write')).toBe('عرض');
     expect(translate('ar', 'offers.status.waiting')).toBe('جاهز لعرض العمل');
     expect(PAGE).toContain("o.status === 'waiting' && canCreate");
     expect(PAGE).toContain("t('offers.awaiting.write')");
     expect(PAGE).toContain('e.stopPropagation()');
     expect(writeOfferPath('a1')).toBe('/job-offers/new?applicantId=a1&from=queue');
+  });
+
+  it('puts «قبول» and «رفض» after «عرض», on every offer still under way', () => {
+    expect(translate('ar', 'offers.actions.accept')).toBe('قبول');
+    expect(translate('ar', 'offers.actions.reject')).toBe('رفض');
+    expect(PAGE).toContain("o.status === 'waiting' || o.status === 'draft' || o.status === 'sent'");
+    expect(PAGE.indexOf("t('offers.awaiting.write')")).toBeLessThan(PAGE.indexOf("answer('accept')"));
+    expect(PAGE.indexOf("answer('accept')")).toBeLessThan(PAGE.indexOf("answer('reject')"));
+    expect(PAGE).toContain("canRespond && (o.status !== 'waiting' || canCreate)");
+  });
+
+  it('asks, on accepting an offer nobody wrote, only for what the candidate\'s data does not name', () => {
+    const DIALOGS = strip(readFileSync(resolve(HERE, 'components/OfferDialogs.tsx'), 'utf8'));
+    expect(PAGE).toContain('answering.offer.terms === null');
+    expect(DIALOGS).toContain('job: known?.jobTitleId === null');
+    expect(DIALOGS).toContain('branch: known?.branchId === null && known.departmentId === null');
+    expect(DIALOGS).toContain('department: known?.departmentId === null');
+    for (const locale of ['ar', 'en'] as Locale[]) {
+      for (const key of ['offers.accept.unwritten', 'offers.accept.missing']) {
+        expect(translate(locale, key), `${locale} ${key}`).not.toBe(key);
+      }
+    }
+  });
+
+  it('answers for everybody ticked, accepting only once each has a branch, a department and a job', () => {
+    const BULK = strip(readFileSync(resolve(HERE, 'components/BulkOfferDialogs.tsx'), 'utf8'));
+    for (const key of ['selectAll', 'acceptSelected', 'rejectSelected']) {
+      expect(PAGE).toContain(`t('offers.actions.${key}')`);
+      for (const locale of ['ar', 'en'] as Locale[]) {
+        expect(translate(locale, `offers.actions.${key}`)).not.toBe(`offers.actions.${key}`);
+      }
+    }
+    expect(BULK).toContain('disabled={!ready}');
+    expect(BULK).toContain("disabled={reason.trim() === ''}");
+
+    const nowhere = { branchId: null, departmentId: null, jobTitleId: 'j1' };
+    expect(missingOf(nowhere)).toEqual({ job: false, branch: true, department: true });
+    expect(placementOf(nowhere, { branchId: 'b1', departmentId: '' }, DEPARTMENTS)).toEqual({
+      branchId: 'b1',
+      departmentId: null,
+      jobTitleId: 'j1',
+    });
+    // The record wins over what was picked, and a known department names its branch.
+    const known = { branchId: null, departmentId: 'd2', jobTitleId: 'j1' };
+    expect(missingOf(known)).toEqual({ job: false, branch: false, department: false });
+    expect(placementOf(known, { branchId: 'b1' }, DEPARTMENTS).branchId).toBe('b2');
+    // One picked for everyone goes only to those it fits: a department of their own branch.
+    expect(suitsDepartment(missingOf(nowhere), 'b1', 'd1', DEPARTMENTS)).toBe(true);
+    expect(suitsDepartment(missingOf(nowhere), 'b2', 'd1', DEPARTMENTS)).toBe(false);
+    expect(suitsDepartment(missingOf(known), 'b2', 'd2', DEPARTMENTS)).toBe(false);
   });
 
   it('shows «—» for the number of an offer nobody has written yet', () => {

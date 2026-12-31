@@ -111,6 +111,7 @@ export * from './modules/administration-catalog.js';
 export * from './modules/administration-warehouses.js';
 export * from './modules/administration-procurement.js';
 export * from './modules/compliance.js';
+export * from './modules/compliance-lists.js';
 export * from './modules/marketing.js';
 export * from './modules/marketing-prices.js';
 export * from './modules/marketing-price-rule.js';

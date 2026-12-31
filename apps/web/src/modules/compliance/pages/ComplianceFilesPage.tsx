@@ -1,27 +1,19 @@
-// «الملفات» — Compliance and Risks' one page so far: a shelf of folders like HR's «مستندات
+// «الملفات» — Compliance and Risks' shelf of folders like HR's «مستندات
 // المتقدمين» («شبه /applicant-documents من جهة الفولدرات»).
 //
 // The responsible person (`complianceFile.manage`) makes folders, names and renames them, puts a
 // picture on each, says who in the company sees each, and files PDF, Word and Excel files of up to
 // 20 MB inside — and sees who has opened each file, how many times, and when. Anyone else sees only
 // the folders shared with them, and may open and download what is inside, nothing more.
-import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { type ComplianceFolderDto, type Locale } from '@ecms/contracts';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useT } from '../../../platform/localization/useT';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { Can, useCan } from '../../../platform/rbac/Can';
-import { useAppSelector } from '../../../store';
-import { errorMessage } from '../../../shared/lib/errors';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { Button } from '../../../shared/ui/Button';
 import { PlusIcon } from '../../../shared/ui/icons';
-import { toast } from '../../../shared/ui/toast/toast-store';
-import { useDeleteFolder } from '../api/compliance-queries';
 import { ComplianceFolders } from '../components/ComplianceFolders';
-import { ConfirmDeleteDialog } from '../components/ConfirmDeleteDialog';
-import { FolderDialog } from '../components/FolderDialog';
-import { FolderFormDialog } from '../components/FolderFormDialog';
+import { FolderDialogs, useFolderDialogs } from '../components/FolderDialogs';
 
 /** Remembered across visits: the shelf's search. `page` is derived and never kept. */
 const REMEMBERED_FILTERS = ['q'] as const;
@@ -43,27 +35,10 @@ export const ComplianceFilesPage = (): JSX.Element => {
   };
   const search = sp.get('q') ?? '';
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
+  const navigate = useNavigate();
   const can = useCan();
-  const locale = useAppSelector((state): Locale => state.locale.locale);
   const manager = can('complianceFile.manage');
-  const [open, setOpen] = useState<ComplianceFolderDto | null>(null);
-  /** `null` closed; `{ folder: null }` a new folder; `{ folder }` an edit. */
-  const [form, setForm] = useState<{ folder: ComplianceFolderDto | null } | null>(null);
-  const [removing, setRemoving] = useState<ComplianceFolderDto | null>(null);
-  const remove = useDeleteFolder();
-
-  const confirmRemove = async (): Promise<void> => {
-    if (removing === null) return;
-    try {
-      await remove.mutateAsync({ id: removing.id, version: removing.version });
-      // Closed as the folder goes, before anything reads it again.
-      if (open?.id === removing.id) setOpen(null);
-      toast.success(t('compliance.folder.deleted'));
-    } catch (error) {
-      toast.error(errorMessage(error, locale));
-    }
-    setRemoving(null);
-  };
+  const dialogs = useFolderDialogs();
 
   return (
     <PageContainer>
@@ -75,11 +50,7 @@ export const ComplianceFilesPage = (): JSX.Element => {
         ]}
         actions={
           <Can permission="complianceFile.manage">
-            <Button
-              size="sm"
-              leftIcon={<PlusIcon className="h-4 w-4" />}
-              onClick={() => setForm({ folder: null })}
-            >
+            <Button size="sm" leftIcon={<PlusIcon className="h-4 w-4" />} onClick={dialogs.create}>
               {t('compliance.files.newFolder')}
             </Button>
           </Can>
@@ -92,35 +63,16 @@ export const ComplianceFilesPage = (): JSX.Element => {
         onSearch={(value) => patch({ q: value })}
         page={page}
         onPage={(next) => patch({ page: next <= 1 ? null : String(next) })}
-        onOpen={setOpen}
-        onEdit={(folder) => setForm({ folder })}
-        onDelete={setRemoving}
+        // A folder with a table opens on it; its files are behind the button above its drawing.
+        onOpen={(folder) =>
+          folder.table === null ? dialogs.show(folder) : navigate(`/compliance/files/${folder.id}`)
+        }
+        onFiles={dialogs.show}
+        onEdit={dialogs.edit}
+        onDelete={dialogs.remove}
       />
 
-      <FolderDialog
-        folder={open}
-        onClose={() => setOpen(null)}
-        onEdit={manager ? (folder) => setForm({ folder }) : undefined}
-        onDelete={manager ? setRemoving : undefined}
-      />
-      {manager && (
-        <FolderFormDialog
-          open={form !== null}
-          folder={form?.folder ?? null}
-          onClose={() => setForm(null)}
-          onSaved={(saved) => {
-            if (open?.id === saved.id) setOpen(saved);
-          }}
-        />
-      )}
-      <ConfirmDeleteDialog
-        open={removing !== null}
-        title={t('compliance.folder.deleteTitle', { name: removing?.name ?? '' })}
-        body={t('compliance.folder.deleteBody', { n: removing?.documentCount ?? 0 })}
-        busy={remove.isPending}
-        onClose={() => setRemoving(null)}
-        onConfirm={() => void confirmRemove()}
-      />
+      <FolderDialogs dialogs={dialogs} manager={manager} />
     </PageContainer>
   );
 };

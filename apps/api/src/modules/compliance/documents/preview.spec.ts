@@ -137,6 +137,8 @@ describe('an Excel workbook', () => {
     expect(readSheetRows(sheet, ['الاسم'], [null, 'date'], false)).toEqual({
       truncated: false,
       rows: [['الاسم', '', 'TRUE'], [], ['0.3', '2026-11-25', '', 'نص']],
+      // The one cell that is a real date, by its place: its text alone could be anybody's typing.
+      dates: new Map([[2, new Set([1])]]),
     });
   });
 

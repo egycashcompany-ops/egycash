@@ -575,14 +575,18 @@ export const useDoneAtmMaintenances = (range: { from: string; to: string }) =>
 export const atmLeaderOptionsKey = (): readonly unknown[] =>
   listKey(MODULE, 'leaders', { kind: 'options' });
 
-/** The names the leader pickers offer — fetched while a dialog that offers them is open. */
-export const useAtmLeaderOptions = (enabled = true) =>
+/**
+ * The names the leader pickers offer — fetched while a dialog that offers them is open. `every`: asked
+ * again that often while the page is in front of somebody, for a page that stays open all day.
+ */
+export const useAtmLeaderOptions = (enabled = true, every?: number) =>
   useQuery({
     queryKey: atmLeaderOptionsKey(),
     queryFn: () => api.leaderOptions(),
     enabled,
     // Who works in ATM changes on HR's screens, not between two dialogs a minute apart.
     staleTime: 5 * 60_000,
+    ...(every === undefined ? {} : { refetchInterval: every, refetchIntervalInBackground: false }),
   });
 
 const invalidateMaintenances = (client: ReturnType<typeof useQueryClient>) =>

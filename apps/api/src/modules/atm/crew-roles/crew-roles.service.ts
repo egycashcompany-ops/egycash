@@ -12,11 +12,17 @@
 // «أخصائي» here (D7), a specialist only on a seat he already holds — the save refuses him newly
 // placed (`NO_ROLE`). A role change never edits a saved crew row: a leader (or a reserve) already in a
 // specialist slot, or somebody no longer of the crew, keeps his seat, and the board marks it.
+//
+// «اسم الشهرة» (§27, the owner, 2026-12-30: «عاوز اضيف بعد الاسم nice name اقدر اعمل سيرش به … فى الatm
+// كله») is written here beside the role and by the same rules — one person at a time, last write wins,
+// audited, every desk told — and is no part of it: whoever is not set yet, or not of the crew, may have
+// one, and setting it sets no role.
 import {
   ErrorCodes,
   type AtmCrewRolePersonDto,
   type AtmCrewRolesDto,
   type AtmCrewRolesQuery,
+  type SetAtmCrewNickname,
   type SetAtmCrewRole,
 } from '@ecms/contracts';
 import { AppError } from '../../../shared/errors';
@@ -25,7 +31,8 @@ import { type AuthContext } from '../../../shared/types';
 import { auditService } from '../../../platform/audit';
 import { atmCrewPlans, requireAtmCrewPlannable, requireAtmCrewReadable } from '../crew/crew-branch';
 import { atmCrewRolePeople } from '../crew/crew-people';
-import { signalCrewBoard } from '../crew/crew-signals';
+import { signalCrewBoard, signalCrewNickname } from '../crew/crew-signals';
+import { atmCrewNicknameRepository } from './crew-nickname.repository';
 import { atmCrewRoleRepository } from './crew-role.repository';
 
 const entityRef = (id: string) => ({
@@ -33,6 +40,27 @@ const entityRef = (id: string) => ({
   entityType: 'crewRole',
   entityId: id,
 });
+const nicknameRef = (id: string) => ({
+  moduleId: 'atm',
+  entityType: 'crewNickname',
+  entityId: id,
+});
+
+/** The person as this page lists them in the branch, or 422 `ATM_CREW_PERSON_REFUSED` `NOT_CREW`. */
+const personOf = async (branchId: string, employeeId: string): Promise<AtmCrewRolePersonDto> => {
+  const id = employeeId.toLowerCase();
+  const { people } = await atmCrewRolePeople(branchId);
+  const person = people.find((candidate) => candidate.employeeId === id);
+  if (person === undefined) {
+    throw new AppError(
+      ErrorCodes.ATM_CREW_PERSON_REFUSED,
+      422,
+      'the person is not of the ATM crew of this branch',
+      { details: [{ field: 'params.employeeId', code: 'NOT_CREW', message: id }] },
+    );
+  }
+  return person;
+};
 
 class AtmCrewRolesService {
   /** `GET /atm/crew-roles?branchId=` — every ATM person of the branch, with his role. */
@@ -59,17 +87,8 @@ class AtmCrewRolesService {
     ctx: AuthContext,
   ): Promise<AtmCrewRolePersonDto> {
     const branch = await requireAtmCrewPlannable(ctx, input.branchId);
-    const id = employeeId.toLowerCase();
-    const { people } = await atmCrewRolePeople(branch.branchId);
-    const person = people.find((candidate) => candidate.employeeId === id);
-    if (person === undefined) {
-      throw new AppError(
-        ErrorCodes.ATM_CREW_PERSON_REFUSED,
-        422,
-        'the person is not of the ATM crew of this branch',
-        { details: [{ field: 'params.employeeId', code: 'NOT_CREW', message: id }] },
-      );
-    }
+    const person = await personOf(branch.branchId, employeeId);
+    const id = person.employeeId;
     if (person.roleRecorded && person.role === input.role) return person;
 
     const { before, after } = await atmCrewRoleRepository.upsert(
@@ -91,6 +110,45 @@ class AtmCrewRolesService {
     }
     await signalCrewBoard(branch.branchId, null);
     return { ...person, role: after.role, roleRecorded: true };
+  }
+
+  /**
+   * `PUT /atm/crew-roles/:employeeId/nickname` — «اسم الشهرة» (§27), null to take it back, by the
+   * role's own rules: the branch the caller may plan, and a person this page lists there. One already
+   * recorded as sent writes nothing.
+   */
+  async setNickname(
+    employeeId: string,
+    input: SetAtmCrewNickname,
+    ctx: AuthContext,
+  ): Promise<AtmCrewRolePersonDto> {
+    const branch = await requireAtmCrewPlannable(ctx, input.branchId);
+    const person = await personOf(branch.branchId, employeeId);
+    const id = person.employeeId;
+    if (person.nickname === input.nickname) return person;
+
+    // What THIS call wrote is audited and answered, whatever another desk writes a moment later.
+    const { nickname } = input;
+    const { before, id: rowId } = await atmCrewNicknameRepository.upsert(
+      id,
+      nickname,
+      branch.branchId,
+      ctx.userId,
+    );
+    const changes =
+      before === null
+        ? diffChanges({}, { employeeId: id, nickname })
+        : diffChanges({ nickname: before.nickname }, { nickname });
+    if (changes.length > 0) {
+      await auditService.record({
+        entityRef: nicknameRef(rowId),
+        action: before === null ? 'create' : 'update',
+        changes,
+      });
+    }
+    signalCrewNickname(branch.branchId, rowId);
+    await signalCrewBoard(branch.branchId, null);
+    return { ...person, nickname };
   }
 }
 

@@ -8,6 +8,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { translate } from '../../../../platform/localization/i18n';
 import { formatDate } from '../../../../shared/lib/format';
+import { ChevronEndIcon, ChevronStartIcon } from '../../../../shared/ui/icons';
 import { localeSlice } from '../../../../store/localeSlice';
 import { HolidaysPage } from './HolidaysPage';
 
@@ -67,6 +68,24 @@ describe('«العطلات الرسمية»', () => {
     expect(off).toContain('>معطّلة<');
     expect(off).toContain('>تفعيل<');
   });
+
+  // «←» for the year before, on the right of an Arabic page, pointed at the year itself.
+  it.each(['ar', 'en'] as const)(
+    'steps a year with chevrons that turn with the page (%s)',
+    (locale) => {
+      const html = render([], locale);
+      const button = (key: string): string => {
+        const from = html.slice(html.indexOf(`aria-label="${translate(locale, key)}"`));
+        return from.slice(0, from.indexOf('</button>'));
+      };
+      // The shared chevrons: each is drawn its own way, and mirrored on an Arabic page.
+      expect(button('leave.holidays.previousYear')).toContain(
+        renderToStaticMarkup(<ChevronStartIcon />),
+      );
+      expect(button('leave.holidays.nextYear')).toContain(renderToStaticMarkup(<ChevronEndIcon />));
+      expect(html).not.toMatch(/[←→]/);
+    },
+  );
 
   it('offers to edit and to delete each row', () => {
     const html = render([holiday()], 'en');

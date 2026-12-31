@@ -33,6 +33,7 @@ import { useDepartmentReferenceOptions } from '../../../../organization/shared/r
 import { useRememberedFilters } from '../../../../../shared/lib/useRememberedFilters';
 import { useTableSelection } from '../../../../../shared/ui/useTableSelection';
 import { BulkActionBar } from '../../../../../shared/ui/BulkActionBar';
+import { CandidateCodeDialog } from '../../../contracts/components/CandidateCodeDialog';
 import { BulkPrintDialog } from '../../../contracts/components/BulkPrintDialog';
 import { ReadyHeaderActions } from '../components/ReadyHeaderActions';
 
@@ -45,9 +46,14 @@ const REMEMBERED_FILTERS = [
   'job',
   'q',
   'size',
+  'sort',
 ] as const;
 
 const DEFAULT_PAGE_SIZE = 25;
+
+/** Pure: the next order by code — smallest first, then largest first, then the list's own order. */
+export const nextCodeSort = (current: 'asc' | 'desc' | null): 'asc' | 'desc' | null =>
+  current === null ? 'asc' : current === 'asc' ? 'desc' : null;
 
 export const EmployeesReadyPage = (): JSX.Element => {
   const t = useT();
@@ -68,6 +74,9 @@ export const EmployeesReadyPage = (): JSX.Element => {
   };
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
+
+  const sortParam = sp.get('sort');
+  const codeSort = sortParam === 'employeeCode:asc' ? 'asc' : sortParam === 'employeeCode:desc' ? 'desc' : null;
 
   const patch = (updates: Record<string, string | null>, resetPage = false): void => {
     const next = new URLSearchParams(sp);
@@ -127,8 +136,9 @@ export const EmployeesReadyPage = (): JSX.Element => {
       jobTitleId: filters.job,
       respondedFrom: filters.acceptedFrom,
       respondedTo: filters.acceptedTo,
-      sortBy: 'respondedAt',
-      sortDir: 'desc' as const,
+      // By the server, over everybody and not this page alone; no code comes last either way.
+      sortBy: codeSort === null ? 'respondedAt' : 'employeeCode',
+      sortDir: codeSort ?? ('desc' as const),
     }),
     [paramsKey, page, pageSize, departmentIds.join(',')],
   );
@@ -139,6 +149,7 @@ export const EmployeesReadyPage = (): JSX.Element => {
   const can = useCan();
   const selection = useTableSelection(rows.map((o) => o.id));
   const [printing, setPrinting] = useState(false);
+  const [coding, setCoding] = useState<{ offerId: string; applicantName: string } | null>(null);
 
   const columns: Column<JobOfferDto>[] = [
     {
@@ -147,6 +158,39 @@ export const EmployeesReadyPage = (): JSX.Element => {
       render: (o) => (
         <span>{o.applicantName}</span>
       ),
+    },
+    // The code of «عقد جديد», typed here in a popup or there in its box: one record, one code.
+    {
+      key: 'employeeCode',
+      header: t('contracts.candidate.employeeCode'),
+      sortable: true,
+      // «if someone already has code display the code and behind it make edit button».
+      render: (o) => {
+        const none = o.employeeCode == null;
+        const mayType = can('contract.print');
+        return (
+          <span className="inline-flex items-center gap-2">
+            {(!none || !mayType) && (
+              <span className="font-mono text-xs" dir="ltr">
+                {o.employeeCode ?? '—'}
+              </span>
+            )}
+            {mayType && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setCoding({ offerId: o.id, applicantName: o.applicantName });
+                }}
+                data-employee-code={o.id}
+              >
+                {t(none ? 'employees.ready.addCode' : 'common.edit')}
+              </Button>
+            )}
+          </span>
+        );
+      },
     },
     {
       key: 'offer',
@@ -236,6 +280,12 @@ export const EmployeesReadyPage = (): JSX.Element => {
           loading={isLoading}
           error={isError ? error : undefined}
           onRetry={() => void refetch()}
+          {...(codeSort === null ? {} : { sort: { by: 'employeeCode', dir: codeSort } })}
+          onSortChange={() => {
+            const next = nextCodeSort(codeSort);
+            const order = next === null ? null : `employeeCode:${next}`;
+            patch({ sort: order }, true);
+          }}
           empty={t('employees.ready.empty')}
           onRowClick={(o) => navigate(`/job-offers/${o.id}`)}
         />
@@ -247,6 +297,8 @@ export const EmployeesReadyPage = (): JSX.Element => {
           />
         )}
       </div>
+
+      <CandidateCodeDialog person={coding} onClose={() => setCoding(null)} />
 
       <BulkPrintDialog
         ids={selection.ids}

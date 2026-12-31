@@ -110,6 +110,10 @@ export const WORKFLOW_TRANSITIONS: Record<WorkflowObject, readonly TransitionDef
 
   offer: [
     { from: 'waiting', to: 'draft', action: 'draft' },
+    // «قبول» / «رفض» on the offers table, without opening the form or sending the offer first: the
+    // candidate answered in person, and HR records the answer.
+    { from: 'waiting', to: 'accepted', action: 'accept' },
+    { from: 'waiting', to: 'rejected', action: 'reject', requiresReason: true },
     { from: 'waiting', to: 'superseded', action: 'supersede', requiresReason: true },
     // The candidate left the pipeline (I14). Not the withdrawal of an offer — none was ever
     // written; this is the queue row itself closing, which is why the action is `close` like the
@@ -119,6 +123,8 @@ export const WORKFLOW_TRANSITIONS: Record<WorkflowObject, readonly TransitionDef
     // the Job Offer stage failed with ILLEGAL_TRANSITION.
     { from: 'waiting', to: 'withdrawn', action: 'close', requiresReason: true },
     { from: 'draft', to: 'sent', action: 'send' },
+    { from: 'draft', to: 'accepted', action: 'accept' },
+    { from: 'draft', to: 'rejected', action: 'reject', requiresReason: true },
     { from: 'draft', to: 'withdrawn', action: 'withdraw', requiresReason: true },
     { from: 'draft', to: 'superseded', action: 'supersede', requiresReason: true },
     { from: 'sent', to: 'accepted', action: 'accept' },

@@ -758,9 +758,11 @@ describe('direct registration with a typed code', () => {
   const asAdmin = (path: string) => request(app).get(path).set('Authorization', `Bearer ${adminToken}`);
 
   it('issues the code as typed, and the next composed code lands above it', async () => {
-    const typed = await register({ code: '0018801' });
+    const typed = await register({ code: '0018801', insurance: { insuranceNumber: '012345678' } });
     expect(typed.status, JSON.stringify(typed.body)).toBe(201);
     const emp = typed.body.data as EmployeeDto;
+    // «الرقم التأميني», as «تسجيل موظف» sends it when typed.
+    expect(emp.insurance?.insuranceNumber).toBe('012345678');
     expect(emp.code).toBe('0018801');
     expect(emp.employeeNumber).toBe('8801');
 

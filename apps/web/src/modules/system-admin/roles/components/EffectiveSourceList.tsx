@@ -72,9 +72,10 @@ export const EffectiveSourceList = ({
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {source.validFrom === null && source.validTo === null
               ? t('systemAdmin.assignments.always')
-              : `${source.validFrom === null ? '—' : formatDate(source.validFrom, locale)} → ${
-                  source.validTo === null ? '—' : formatDate(source.validTo, locale)
-                }`}
+              : t('common.fromTo', {
+                  from: formatDate(source.validFrom, locale),
+                  to: formatDate(source.validTo, locale),
+                })}
           </p>
         </li>
       ))}

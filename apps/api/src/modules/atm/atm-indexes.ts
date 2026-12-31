@@ -64,7 +64,9 @@
 // §8.2, §11.4): `ux_date_vehicle_slot` is D6's van half (one main and one evening row per van and
 // day, company-wide), `ux_branch_date` the day head's compare-and-set for version 0, `ux_employee`
 // one role per person. Their keys are ids and days; building them here also brings each collection
-// into being before its first insert, which otherwise happens inside the save's transaction.
+// into being before its first insert, which otherwise happens inside the save's transaction. The
+// crews' nicknames (§27) joined them with their own `ux_employee`, one per person: its key is an id,
+// and a duplicate's report prints the key, never the name.
 //
 // The standing crew's two collections joined the first group (docs/12-planning/atm-crew-board.md
 // §22.10.5, SC-24): `ux_vehicle_ordinal_slot` keeps one standing main and one standing evening row per
@@ -105,6 +107,7 @@ import { AtmBranchMoveRunModel } from './branch-links/branch-move-run.model';
 import { AtmLegacyImportRunModel } from './migration/legacy-history-run.model';
 import { AtmCrewAssignmentModel } from './crew/crew-assignment.model';
 import { AtmCrewDayModel } from './crew/crew-day.model';
+import { AtmCrewNicknameModel } from './crew-roles/crew-nickname.model';
 import { AtmCrewRoleModel } from './crew-roles/crew-role.model';
 import { AtmCrewLineModel } from './crew-lists/crew-line.model';
 import { AtmCrewSectorModel } from './crew-lists/crew-sector.model';
@@ -180,6 +183,7 @@ export const atmIndexedModels = (): AtmIndexedModel[] => [
       AtmCrewAssignmentModel,
       AtmCrewDayModel,
       AtmCrewRoleModel,
+      AtmCrewNicknameModel,
       AtmStandingCrewModel,
       AtmStandingCrewHeadModel,
       AtmCrewSectorModel,

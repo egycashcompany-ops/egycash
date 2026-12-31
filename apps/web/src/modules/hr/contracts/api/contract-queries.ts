@@ -3,6 +3,7 @@
 // the contract detail polls while an async generation is in flight (A13 UI progress).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  EMPLOYEE_CODE_PATTERN,
   type AddContractAttachment,
   type AmendOrRenewContract,
   type CloneContractTemplate,
@@ -198,15 +199,48 @@ export const useCandidateDraft = (offerId: string) =>
     queryKey: ['hr', 'contracts', 'candidate', offerId],
     queryFn: () => api.openCandidate(offerId),
     enabled: offerId !== '',
-    // The page's own saves keep it fresh; a refetch on focus would undo a choice in flight.
+    // The page's own saves keep it fresh; a refetch on focus would undo a choice in flight. Opened
+    // again it is read again: the code may have been typed on «جاهزون للتعيين» by somebody else.
     refetchOnWindowFocus: false,
+    refetchOnMount: 'always',
   });
+
+/**
+ * The last employee's code, kept current while the page is open. Under the employees' key, so the
+ * live signal of anybody hired or changed re-reads it; the interval serves a reader who may print
+ * contracts but not view employees, whom that signal does not reach.
+ */
+export const useContractLastEmployeeCode = () =>
+  useQuery({
+    queryKey: ['hr', 'employees', 'last-code', 'contract'],
+    queryFn: api.lastEmployeeCode,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 15_000,
+  });
+
+/** Whether the code typed for the candidate is free — asked only once it has the company's shape. */
+export const useCandidateCodeCheck = (offerId: string, code: string) =>
+  useQuery({
+    queryKey: ['hr', 'contracts', 'candidateCode', offerId, code],
+    queryFn: () => api.checkCandidateCode(offerId, code),
+    enabled: EMPLOYEE_CODE_PATTERN.test(code),
+    staleTime: 10_000,
+  });
+
+/** «جاهزون للتعيين» shows each candidate's code: read again once one was typed, or taken at a print. */
+const CODES_ON_LIST = ['hr', 'jobOffers', 'list'] as const;
 
 export const useUpdateCandidate = (offerId: string) => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: UpdateCandidateDraft) => api.updateCandidate(offerId, body),
-    onSuccess: (draft) => client.setQueryData(['hr', 'contracts', 'candidate', offerId], draft),
+    // A read still on its way holds the record as it was: it must not land over what is saved here.
+    onMutate: () => client.cancelQueries({ queryKey: ['hr', 'contracts', 'candidate', offerId] }),
+    onSuccess: (draft, body) => {
+      client.setQueryData(['hr', 'contracts', 'candidate', offerId], draft);
+      if (body.employeeCode !== undefined) void client.invalidateQueries({ queryKey: CODES_ON_LIST });
+    },
   });
 };
 
@@ -214,7 +248,10 @@ export const useRenderCandidate = (offerId: string) => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: RenderCandidatePapers) => api.renderCandidate(offerId, body),
-    onSuccess: (out) => client.setQueryData(['hr', 'contracts', 'candidate', offerId], out.draft),
+    onSuccess: (out, body) => {
+      client.setQueryData(['hr', 'contracts', 'candidate', offerId], out.draft);
+      if (body.print) void client.invalidateQueries({ queryKey: CODES_ON_LIST });
+    },
     // The preview the page redraws by itself is quiet offline when no answer came; a print is a tap.
     onError: (error, body) => (body.print ? toastFailure(error) : toastUnlessUnanswered(error)),
   });
@@ -228,7 +265,10 @@ export const useBulkRenderCandidates = () => {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: RenderCandidateBulk) => api.bulkRenderCandidates(body),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ['hr', 'contracts', 'candidate'] }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['hr', 'contracts', 'candidate'] });
+      void client.invalidateQueries({ queryKey: CODES_ON_LIST });
+    },
   });
 };
 

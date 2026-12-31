@@ -11,6 +11,54 @@ its entry here in the same PR.
 
 ### Added
 
+- **«القوائم السلبية» is a table** (owner, 2026-12-30: «أنا محتاج الملف يبقي مش مجرد ملف .. ولكن لكون جدول بـ Form input +
+  إمكانية Bulk Upload»). The folder in «الالتزام والمخاطر» opens on its three lists, a tab each: persons, entities and
+  legal persons.
+  - «إضافة صف» is a form for one row. «رفع من Excel» reads a whole workbook, shows what it would add and correct, and
+    writes only when that is agreed to. «تحميل النموذج» gives an empty workbook with the headings it reads.
+  - Filters by name or national number, nationality, country, case, listing decision and date. «طباعة» prints what they
+    find, with the filters written above it. A whole national number also finds the ones published with hidden digits.
+  - «ملفات المجلد», above the folder, opens it on its files as before.
+  - The table opens for the people the folder is shared with and for nobody else. They see the whole of it, filter it and
+    print it, and write nothing; entering, uploading, changing and deleting are for whoever manages the module (the owner,
+    the same day: «مش عايزهم يضيفوا ولا يعدلوا ولا يحذفوا يشوفوا فقط ويفلتروا ويطبعوا»). In its first hours each person
+    entered rows and saw their own alone; a row entered so is now a row of the list like any other.
+  - Another folder opens on the table when «يفتح على جدول القوائم السلبية» is ticked in its form.
+  - Every Excel import and preview now reads a workbook whose program writes letters by their number.
+- **«اسم الشهرة» on «القادة والأخصائيون», found by every ATM search of a person** (the owner, 2026-12-30: «عاوز اضيف بعد
+  الاسم nice name اقدر اعمل سيرش به فى التشغيلة او الصيانات او التغذية يعتبر فى الatm كله»;
+  [atm-crew-board.md §27](docs/12-planning/atm-crew-board.md)).
+  - A column after the name, typed in the row and saved on leaving the box. Enter goes to the next person.
+  - The crew board, the standing crew and their phone cards find a person by it, and so do the leader's
+    picker and column filter on the maintenances and the feedings, open and done.
+  - What a row records, the statements and Excel keep the full name. Two people may share a nickname.
+  - `PUT /atm/crew-roles/:employeeId/nickname` (`atmCrew.plan`), a new collection `atm_crew_nicknames`, and
+    `nickname` on the people of the crew reads and on `GET /atm/leaders/options`. No new permission, and
+    cash transfer has none.
+  - On the same page, «ليس ضمن التشغيلة» no longer stands outside the frame of the four options, which stand two by
+    two on an upright tablet and a phone.
+- **«قبول» and «رفض» on each row of «عروض العمل»** (owner, 2026-12-30). The candidate's answer is recorded from the
+  table, without opening the offer or sending it first. «اكتب العرض» is now «عرض».
+  - An offer already written is accepted as it is written. One nobody wrote is written from the candidate's own data as
+    it is accepted, starting that day; only the job, branch or department their record lacks is asked for.
+  - «رفض» asks for the reason, as before. The candidate stays free for another offer.
+  - Accepting an offer nobody wrote takes «jobOffer.create» as well as «jobOffer.respond».
+  - «تحديد الكل», «قبول المحدد» and «رفض المحدد» answer for everybody ticked. Accepting stays closed until each
+    candidate has a branch and a department, picked once for everyone or person by person. Rejecting takes one reason.
+- **«كود الموظف» is typed on «عقد جديد»** (owner, 2026-12-30), with the last code issued under the box, as on «تسجيل موظف».
+  - The last code is the employee registered last, even when their number is lower than an earlier one, and hiring
+    somebody changes it on a page that is already open.
+  - The first three digits are the hiring branch's code, filled in by themselves; only the number after them is typed.
+  - A code that starts with another branch's code, that an employee holds, or that is kept for another candidate is
+    refused as it is typed.
+  - Left empty, the first print still takes the next code. A code changed after a print asks for a new print before the
+    hire.
+  - «جاهزون للتعيين» shows the code in a column of its own, with «تعديل» beside it, or «إضافة الكود» where there is none.
+    Either opens the same box in a popup; a code typed there
+    is on «عقد جديد», and one typed or taken there is in the column. The column sorts by the employee's number, smallest
+    or largest first, over every page; whoever has no code yet comes last.
+- **«الرقم التأميني» on «تسجيل موظف» and «موظف خارجي»** (owner, 2026-12-30), optional on both. It is the number on the
+  employee's insurance file.
 - **«استيراد الكشوف» on both licence registers** (owner, 2026-12-29: «أعمل زرار Import زى بتاع الـ HR»,
   «خلي بالك ان هيبقا فالصفحه بتاعت رخص اسلاح و الصفحه بتاعت المزاوله»). The department keeps the
   Interior Ministry's own sheets — one Word file per branch, «بيان كشف السلاح» and «بيان كشف
@@ -1455,6 +1503,10 @@ its entry here in the same PR.
 
 ### Changed
 
+- **The job on «كارنيه الموظف» is the title alone** (owner, 2026-12-30). What a job's name carries between brackets is
+  left off the card: «اخصائى صراف الى ( موتوسيكل )» prints as «اخصائى صراف الى». Every kind of crew leader prints as
+  «قائد طاقم», so «قائد طاقم صراف الى» does too.
+  - Only the card changes. The job keeps its full name in the profile, the lists, the contract and «إقرار الاستلام».
 - **«عرض مهمات الموظفين» is no longer in «الخدمة الذاتية للموظفين»** (owner, 2026-12-29: «عايز أشيل دا عرض مهمات
   الموظفين من الخدمة الذاتية للموظفين»). Only IT staff can be given a task, so every other employee had a
   «تقنية المعلومات» section with one empty page. It is gone from their sidebar, and the page no longer opens for them.
@@ -2151,6 +2203,19 @@ its entry here in the same PR.
   The dates themselves were right, and those that already read well are unchanged.
   - In «أجهزة البصمة» the first and the last punch, and the two days of a recalculation, keep their order around the
     arrow in both digits. In «التأمين الطبي» a card's period reads from the right, as the other periods do.
+- **In Arabic, the arrow between «from» and «to» points at the end** (owner, 2026-12-30: «صلّح السهم»). It pointed back at
+  the start on the employment periods and the leave rows of an employee's page, a candidate's previous jobs in the
+  interview brief, the period of a role (on the role, on the user and in the user's effective permissions), a candidate's
+  placement moves, a ticket's change of status, and a cleared value in a user's activity.
+  - Names or amounts written in Latin letters keep their order around it too: «الوظيفة المقترحة», a cassette's change of a
+    foreign-currency denomination, and a fingerprint copy between two machines.
+  - In English, the moves in «الوظيفة المقترحة» pointed left; they point right now.
+- **A leave is named in the employee's timeline** (owner, 2026-12-30: «صلحهم»). Its title was a raw key
+  (`employeeFiles.event.ANNUAL`); it reads «إجازة: سنوية» now, with the names the leave pages use. Pointing at a person
+  on «تقويم الفريق» gives the name of the leave too, not its code.
+- **The year of «العطلات الرسمية» and the month of «تقويم الفريق» step with arrows that point outwards** (owner,
+  2026-12-30: «صلحهم»). In Arabic the two pointed at each other. Each button now says what it does, too: «السنة
+  السابقة», «الشهر التالي».
 - **Leavers check: removing hundreds of people at once no longer fails most of them** (owner,
   2026-12-24: about 500 people on two machines;
   [design](docs/12-planning/it-fingerprint-removals.md)). ECMS sent everybody to the branch server

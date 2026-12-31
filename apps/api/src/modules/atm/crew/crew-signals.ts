@@ -31,3 +31,21 @@ export const signalCrewBoard = async (branchId: string, date: string | null): Pr
     logger.warn({ err: error }, 'atm crew board signal failed — desks refetch instead');
   }
 };
+
+/**
+ * Tell the branch's desks that somebody's «اسم الشهرة» changed (§27). The audit's own signal says so to
+ * organization-wide desks alone, and the board's does not name the leader list, which the maintenances and
+ * the feedings read: a branch's desk with «الصيانات» open would not find the new nickname in it.
+ */
+export const signalCrewNickname = (branchId: string, nicknameId: string): void => {
+  try {
+    publishAuditedChange({
+      entityRef: { moduleId: 'atm', entityType: 'crewNickname', entityId: nicknameId },
+      action: 'update',
+      at: new Date().toISOString(),
+      branchId,
+    });
+  } catch (error) {
+    logger.warn({ err: error }, 'atm crew nickname signal failed — desks refetch instead');
+  }
+};

@@ -1206,6 +1206,19 @@ export const ErrorCodes = {
    * nothing was stored. One detail, `field` 'file', `code` 'contentMismatch'.
    */
   COMPLIANCE_FILE_CONTENT_MISMATCH: 'COMPLIANCE_FILE_CONTENT_MISMATCH',
+  // …and the negative lists (docs/12-planning/compliance-negative-lists-design.md §7)
+  /**
+   * 409 — the list already has this row: a person's name, national number and case, or an entity's or
+   * a legal person's name, compared folded. Nothing was written. One detail, `field` 'name', `code`
+   * 'duplicate'.
+   */
+  COMPLIANCE_ENTRY_DUPLICATE: 'COMPLIANCE_ENTRY_DUPLICATE',
+  /**
+   * 422 — a workbook could not be read as the lists; nothing was written. One detail, `field` 'file',
+   * `code` 'unreadable' (damaged, or protected by a password), 'noList' (no sheet has a list's
+   * columns), or 'tooLarge' (more rows or text than one upload takes).
+   */
+  COMPLIANCE_IMPORT_UNREADABLE: 'COMPLIANCE_IMPORT_UNREADABLE',
 
   // ── Marketing and Contracts (docs/12-planning/marketing-module-design.md §12.1)
   /**

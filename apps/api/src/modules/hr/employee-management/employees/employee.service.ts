@@ -279,7 +279,13 @@ class EmployeeService {
     offerId: string,
     scope: ScopeSelector,
     opts: { employeeNumber: string | null; hiredAt: Date },
-  ): Promise<{ employee: EmployeeDoc; offerCode: string | null; applicantName: string; hiredEmployeeId: string | null }> {
+  ): Promise<{
+    employee: EmployeeDoc;
+    branch: { code: string; name: { ar: string; en: string } };
+    offerCode: string | null;
+    applicantName: string;
+    hiredEmployeeId: string | null;
+  }> {
     const offer = await jobOfferService.acceptedOfferById(offerId);
     if (offer === null || offer.acceptedSnapshot === null) {
       throw new BusinessRuleError('only an accepted job offer can be printed for');
@@ -305,6 +311,7 @@ class EmployeeService {
     } as unknown as EmployeeDoc;
     return {
       employee,
+      branch: { code: branch.code, name: { ar: branch.name.ar, en: branch.name.en } },
       offerCode: offer.code ?? null,
       applicantName: offer.applicantName,
       hiredEmployeeId: offer.hiredEmployeeId === null ? null : String(offer.hiredEmployeeId),
@@ -314,6 +321,11 @@ class EmployeeService {
   /** A28 — take the next employee number now, to keep for a candidate until the hire. */
   async reserveEmployeeNumber(): Promise<string> {
     return nextEmployeeNumber();
+  }
+
+  /** The number in a code typed for a candidate is on paper now: no later code may be given it. */
+  async keepEmployeeNumber(employeeNumber: string): Promise<void> {
+    await raiseEmployeeSequenceTo(Number(employeeNumber));
   }
 
   /** An accepted offer's terms as the employment they make — one builder for the hire and its papers. */
@@ -471,6 +483,11 @@ class EmployeeService {
   /** «أخر كود موجود بأعتماد xxx0000» — the code holding the highest number, whatever its branch. */
   async lastCode(): Promise<LastEmployeeCodeDto> {
     return { code: await employeeRepository.findHighestNumberedCode() };
+  }
+
+  /** The code of the employee registered last, whatever its number — the guide on «عقد جديد». */
+  async lastRegisteredCode(): Promise<LastEmployeeCodeDto> {
+    return { code: await employeeRepository.findLastRegisteredCode() };
   }
 
   /** «أخر كود كام للموظفين الخارجيين دول» — the code of the external person registered last. */
@@ -959,7 +976,20 @@ class EmployeeService {
           status: 'active',
           origin: 'external',
           personal,
-          insurance: null,
+          insurance:
+            input.insuranceNumber == null
+              ? null
+              : {
+                  insuranceNumber: input.insuranceNumber,
+                  occupation: null,
+                  occupationCode: null,
+                  grossWage: null,
+                  contributionWage: null,
+                  basicWage: null,
+                  employerShare: null,
+                  employeeShare: null,
+                  status: null,
+                },
           officer: null,
           probation: null,
           exit: null,

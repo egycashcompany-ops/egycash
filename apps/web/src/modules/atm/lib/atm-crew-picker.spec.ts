@@ -21,6 +21,7 @@ const person = (
     employeeId: id,
     code: id.slice(-4),
     fullNameAr: `موظف تجريبي ${id.slice(-2)}`,
+    nickname: null,
     status: 'active',
     jobTitle: null,
     phone: null,

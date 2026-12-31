@@ -7,8 +7,9 @@
 //   · nobody who has left; a person seated on the day who is no longer of the crew is named
 //     (`inCrew: false`) and never offered;
 //   · the role from «القادة والأخصائيون», no row = specialist (D7); leaders first, then the Arabic
-//     name, then the code.
-// The directory, the job titles, the leader source and the roles are mocked. Every id
+//     name, then the code;
+//   · «اسم الشهرة» (§27) beside the name on both reads, whoever the person is, and deciding nothing.
+// The directory, the job titles, the leader source, the roles and the nicknames are mocked. Every id
 // and name is invented.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -72,6 +73,7 @@ const seams = vi.hoisted(() => ({
   byJobTitles: vi.fn(),
   employees: vi.fn(),
   roles: vi.fn(),
+  nicknames: vi.fn(),
 }));
 vi.mock('../../../platform/directory', () => ({
   listDirectoryEmployeesByDepartment: seams.byDepartment,
@@ -94,8 +96,11 @@ vi.mock('../crew-roles/crew-job-titles.service', () => ({
 vi.mock('../crew-roles/crew-role.repository', () => ({
   atmCrewRoleRepository: { findByEmployees: seams.roles },
 }));
+vi.mock('../crew-roles/crew-nickname.repository', () => ({
+  atmCrewNicknameRepository: { namesOf: seams.nicknames },
+}));
 
-const { atmCrewPeople } = await import('./crew-people');
+const { atmCrewPeople, atmCrewRolePeople } = await import('./crew-people');
 
 const source = (effectiveIds: string[], kind: 'configured' | 'byName' | 'none') => ({
   configuredIds: kind === 'configured' ? effectiveIds : [],
@@ -131,6 +136,8 @@ beforeEach(() => {
     { employeeId: new Types.ObjectId(E(1)), role: 'leader' },
     { employeeId: new Types.ObjectId(E(2)), role: 'specialist' },
   ]);
+  seams.nicknames.mockReset();
+  seams.nicknames.mockResolvedValue(new Map());
 });
 
 const ids = (list: { employeeId: string }[]) => list.map((p) => p.employeeId);
@@ -242,6 +249,39 @@ describe('the seated, the roles and the order', () => {
 
   it('lists leaders first, then by Arabic name, then by code', async () => {
     expect(ids((await atmCrewPeople(A, [])).people)).toEqual([E(1), E(2), E(6)]);
+  });
+
+  // §27 — «عاوز اضيف بعد الاسم nice name اقدر اعمل سيرش به … فى الatm كله».
+  it('gives each person their nickname, the seated outsider too, and orders nobody by it', async () => {
+    seams.nicknames.mockResolvedValue(
+      new Map([
+        [E(2), 'أبو تجربة'],
+        [E(9), 'ندا'],
+      ]),
+    );
+    const a = await atmCrewPeople(A, [E(9)]);
+    const named = new Map(a.people.map((p) => [p.employeeId, p.nickname]));
+    expect(named.get(E(2))).toBe('أبو تجربة');
+    expect(named.get(E(9))).toBe('ندا');
+    expect(named.get(E(1))).toBeNull();
+    expect(ids(a.people.filter((p) => p.inCrew))).toEqual([E(1), E(2), E(6)]);
+    // One read for the whole board.
+    expect(seams.nicknames).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the roles page the nicknames, of whoever is «ليس ضمن التشغيلة» too', async () => {
+    seams.roles.mockResolvedValue([{ employeeId: new Types.ObjectId(E(2)), role: 'notInCrew' }]);
+    seams.nicknames.mockResolvedValue(new Map([[E(2), 'أبو تجربة']]));
+    const { people: listed } = await atmCrewRolePeople(A);
+    expect(listed.find((p) => p.employeeId === E(2))).toMatchObject({
+      role: 'notInCrew',
+      nickname: 'أبو تجربة',
+    });
+    // A nickname is no role: whoever is not set yet stays so.
+    expect(listed.find((p) => p.employeeId === E(6))).toMatchObject({
+      roleRecorded: false,
+      nickname: null,
+    });
   });
 });
 

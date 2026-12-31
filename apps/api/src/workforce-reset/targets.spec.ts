@@ -10,7 +10,12 @@
 import mongoose from 'mongoose';
 import { afterEach, describe, expect, it } from 'vitest';
 import '../modules';
-import { APPLICANT_REGISTRY, SURVIVING_ROLE_KEYS, applicantTargets, employeeTargets } from './targets';
+import {
+  APPLICANT_REGISTRY,
+  SURVIVING_ROLE_KEYS,
+  applicantTargets,
+  employeeTargets,
+} from './targets';
 
 const TEMP_MODEL = 'SpecTempEmployeeScoped';
 
@@ -93,6 +98,7 @@ describe('what the classification decides', () => {
     ['administration_supplier_returns', 'what a store gave back of a goods receipt'],
     ['compliance_folders', 'the department’s shelf'],
     ['compliance_document_access', 'evidence of who opened a compliance file'],
+    ['compliance_list_entries', 'the department’s screening list'],
   ])('leaves %s completely alone (%s)', (collection) => {
     expect(find(collection)?.action).toBe('keep');
   });
@@ -112,6 +118,7 @@ describe('what the classification decides', () => {
       'operations_crew_assignments',
       'atm_crew_assignments',
       'atm_crew_roles',
+      'atm_crew_nicknames',
       'atm_standing_crews',
       'fleet_driver_profiles',
       'it_asset_assignments',

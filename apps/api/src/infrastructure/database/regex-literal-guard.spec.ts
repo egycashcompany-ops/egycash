@@ -39,6 +39,10 @@ const KNOWN: Readonly<Record<string, string>> = {
   'modules/fleet/fleet.migration.ts ARABIC_LETTER_SOURCE': 'the same constant',
   'modules/it/fingerprint-fleet/fleet.service.ts escaped':
     'the search, escaped where it is declared',
+  'modules/compliance/negative-lists/entry-rules.ts word':
+    'one word of the search, letters and digits alone (`complianceSearchWords`)',
+  'modules/compliance/negative-lists/entry-rules.ts masked':
+    'built from eight digits of a number checked to be digits (`maskedIdPattern`)',
 };
 
 const scan = (): { sites: number; bare: { at: string; key: string }[] } => {

@@ -204,6 +204,8 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   // is made of specific people, and a role is an attribute row about one person.
   atm_crew_assignments: { action: 'purge', why: 'an ATM crew made of specific people' },
   atm_crew_roles: { action: 'purge', why: 'somebody’s role on the ATM crews' },
+  // «اسم الشهرة» (§27): a name of one person, as personal as HR's own.
+  atm_crew_nicknames: { action: 'purge', why: 'somebody’s nickname on the ATM crews' },
   // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.10.5, SC-23): a standing row
   // is made of specific people; its head names nobody, so the walk never finds it.
   atm_standing_crews: { action: 'purge', why: 'an ATM standing crew made of specific people' },
@@ -397,6 +399,12 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   compliance_document_access: {
     action: 'keep',
     why: 'evidence of who opened a compliance file, and when',
+  },
+  // A row of the negative lists may name who entered it (the table's first day only). The row is about
+  // the person LISTED, whom the company must still screen against.
+  compliance_list_entries: {
+    action: 'keep',
+    why: 'the department’s screening list; who typed a row says nothing of who is on it',
   },
 
   // ── Owned by the user rule, not this one ──

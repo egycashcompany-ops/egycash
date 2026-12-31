@@ -54,6 +54,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // audit row is a day's going out to its crew (§25).
   'atm.crewAssignment': { permission: 'atmCrew.view' },
   'atm.crewRole': { permission: 'atmCrew.view' },
+  // «اسم الشهرة» (§27) is audited as its own record, and said again WITH the branch, for the branch's
+  // desks: this topic, and not `atm.crewBoard`, is what makes a page read the leader list again.
+  'atm.crewNickname': { permission: 'atmCrew.view' },
   'atm.crewBoard': { permission: 'atmCrew.view' },
   // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.10.4, SC-17): a standing save
   // audits each row on the board's key, then sends the branch signal `atm.crewBoard` (no date).
@@ -340,6 +343,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // id, and a reader is told only of the folders shared with them; their page reads again on focus.
   'compliance.folder': { permission: 'complianceFile.manage' },
   'compliance.document': { permission: 'complianceFile.manage' },
+  // A row of the negative lists, for the same reason: it names its folder.
+  'compliance.listEntry': { permission: 'complianceFile.manage' },
 
   // ── Marketing and Contracts ────────────────────────────────────────────────
   // The whole company's records (docs/12-planning/marketing-module-design.md §8), so their signals

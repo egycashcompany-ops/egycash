@@ -261,6 +261,13 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['atm', 'crewBoard'],
     ['atm', 'standingCrew'],
   ],
+  // «اسم الشهرة» (§27): the same lists, and the leaders the maintenances and feedings are searched by.
+  'atm.crewNickname': [
+    ['atm', 'crewRoles'],
+    ['atm', 'crewBoard'],
+    ['atm', 'standingCrew'],
+    ['atm', 'leaders'],
+  ],
   'atm.crewBoard': [
     ['atm', 'crewBoard'],
     ['atm', 'crewRoles'],
@@ -847,8 +854,13 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   ],
   // Compliance and Risks (compliance-files-design.md §9): a folder's or a file's write re-reads the
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.
-  'compliance.folder': [['compliance', 'folders']],
+  // An upload of the negative lists is a write to its folder, so a folder's signal reads the rows too.
+  'compliance.folder': [
+    ['compliance', 'folders'],
+    ['compliance', 'entries'],
+  ],
   'compliance.document': [['compliance', 'folders']],
+  'compliance.listEntry': [['compliance', 'entries']],
   // Marketing and Contracts (marketing-module-design.md §12.1): the clients subtree holds the rows
   // waiting to be linked too; a paper kind's name is on a client's papers, and an area's on the
   // branches that are in it. A contract and its annexes are read together, prices included (§12.2), and

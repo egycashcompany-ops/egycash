@@ -91,8 +91,13 @@ export interface SortDerivedField {
   key: string;
   /** The collection to join, for a joined key. */
   from?: string;
-  /** The reference field on THIS document — e.g. `vehicleId`. Joined against the other's `_id`. */
+  /** The reference field on THIS document — e.g. `vehicleId`. Joined against `foreignField`. */
   localField?: string;
+  /**
+   * The joined document's side of the reference; `_id` unless the reference points the other way —
+   * a record that names THIS document (`offerId`). Only live (not deleted) ones are joined then.
+   */
+  foreignField?: string;
   /** The joined document's field to order by — e.g. `code`, or a dotted `name.ar`. */
   pick?: string;
   /** An aggregation expression, for a computed key. */
@@ -546,7 +551,8 @@ export class BaseRepository<T extends BaseDocFields> {
         $lookup: {
           from: field.from ?? '',
           localField: field.localField ?? '',
-          foreignField: '_id',
+          foreignField: field.foreignField ?? '_id',
+          ...(field.foreignField === undefined ? {} : { pipeline: [{ $match: { isDeleted: false } }] }),
           as: holder,
         },
       });

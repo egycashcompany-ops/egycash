@@ -5,13 +5,16 @@
 // ONE TABLE. «هنشيل الجزء اللي فوق دا خالص و هنخلي الجزء اللي تحت هو البيدج … اي حد يخلص كشف الطبي
 // يظهر فيه الحاله ك جاهزون لعرض العمل». Whoever has cleared their checks is moved to this stage by
 // the server and listed here as «جاهز لعرض العمل» (`waiting`: no offer written yet), with
-// «كتابة العرض» on their row; the offer written, the row carries on as «مسودة», «مُرسَل», ….
-import { useMemo, useState } from 'react';
+// «عرض» on their row; the offer written, the row carries on as «مسودة», «مُرسَل», ….
+//
+// «قبول» and «رفض» are on every row still under way, so the candidate's answer is recorded from here
+// without opening the offer: what is written on it — or on the candidate — goes to the next stage.
+import { useMemo, useState, type MouseEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { joinNameList, splitNameList, type JobOfferDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
-import { Can, useCan } from '../../../../../platform/rbac/Can';
+import { useCan } from '../../../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../../../platform/layout/PageContainer';
 import { readList, writeList } from '../../../../../shared/lib/list-param';
 import { useHealedGroupKeys } from '../../../../../shared/lib/useHealedGroupKeys';
@@ -24,6 +27,8 @@ import { Field, Input } from '../../../../../shared/ui/form';
 import { Pagination } from '../../../../../shared/ui/Pagination';
 import { Button } from '../../../../../shared/ui/Button';
 import { formatDate, formatMoney } from '../../../../../shared/lib/format';
+import { AcceptOfferDialog, AcceptUnwrittenOfferDialog, RejectOfferDialog } from '../components/OfferDialogs';
+import { BulkAcceptOffersDialog, BulkRejectOffersDialog } from '../components/BulkOfferDialogs';
 import { OfferStatusBadge } from '../components/OfferStatusBadge';
 import { NO_MATCH, OfferFilters, departmentIdsOf, type OfferFiltersState } from '../components/OfferFilters';
 import { useOfferPlacementNames } from '../components/OfferPlacement';
@@ -49,12 +54,19 @@ const DEFAULT_PAGE_SIZE = 25;
 /** The offer form for somebody already at this stage — their choice fixed (`from=queue`). */
 export const writeOfferPath = (applicantId: string): string => `/job-offers/new?applicantId=${applicantId}&from=queue`;
 
+/** Pure: the candidate can still answer — the rows «قبول» and «رفض» are on. */
+const isUnderWay = (o: JobOfferDto): boolean =>
+  o.status === 'waiting' || o.status === 'draft' || o.status === 'sent';
+
 export const JobOffersListPage = (): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const navigate = useNavigate();
   const can = useCan();
   const canCreate = can('jobOffer.create');
+  const canRespond = can('jobOffer.respond');
+  const canEdit = can('jobOffer.edit');
+  const [answering, setAnswering] = useState<{ kind: 'accept' | 'reject'; offer: JobOfferDto } | null>(null);
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
 
@@ -151,6 +163,25 @@ export const JobOffersListPage = (): JSX.Element => {
   const withdrawable = picked
     .filter((o) => o.status === 'draft' || o.status === 'sent')
     .map((o) => o.id);
+  // The candidates' answers, for everybody ticked. Accepting an offer nobody wrote takes the key to write.
+  const [answeringAll, setAnsweringAll] = useState<'accept' | 'reject' | null>(null);
+  const answerable = rows.filter(isUnderWay);
+  const rejectable = picked.filter(isUnderWay);
+  const acceptable = rejectable.filter((o) => o.status !== 'waiting' || canCreate);
+  const answered = (): void => {
+    selection.clear();
+    setAnsweringAll(null);
+  };
+  const selectAll = canRespond && answerable.some((o) => !selection.selectedIds.has(o.id)) && (
+    <Button
+      size="sm"
+      variant="secondary"
+      onClick={() => selection.toggleMany(answerable.map((o) => o.id), true)}
+      data-select-all-offers="true"
+    >
+      {t('offers.actions.selectAll')}
+    </Button>
+  );
 
   const columns: Column<JobOfferDto>[] = [
     {
@@ -190,19 +221,40 @@ export const JobOffersListPage = (): JSX.Element => {
       align: 'end',
       // «جاهز لعرض العمل»: nobody has written the offer yet — the form opens for this person, as
       // the queue above the table used to open it.
-      render: (o) =>
-        o.status === 'waiting' && canCreate ? (
-          <Button
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              navigate(writeOfferPath(o.applicantId));
-            }}
-            data-write-offer={o.applicantId}
-          >
-            {t('offers.awaiting.write')}
-          </Button>
-        ) : null,
+      render: (o) => {
+        if (!isUnderWay(o)) return null;
+        const answer = (kind: 'accept' | 'reject') => (e: MouseEvent): void => {
+          e.stopPropagation();
+          setAnswering({ kind, offer: o });
+        };
+        return (
+          <div className="flex items-center justify-end gap-2">
+            {o.status === 'waiting' && canCreate && (
+              <Button
+                size="sm"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate(writeOfferPath(o.applicantId));
+                }}
+                data-write-offer={o.applicantId}
+              >
+                {t('offers.awaiting.write')}
+              </Button>
+            )}
+            {/* Accepting an offer nobody wrote writes it, which takes the key to write one too. */}
+            {canRespond && (o.status !== 'waiting' || canCreate) && (
+              <Button size="sm" variant="secondary" onClick={answer('accept')} data-accept-offer={o.id}>
+                {t('offers.actions.accept')}
+              </Button>
+            )}
+            {canRespond && (
+              <Button size="sm" variant="danger" onClick={answer('reject')} data-reject-offer={o.id}>
+                {t('offers.actions.reject')}
+              </Button>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
@@ -223,26 +275,48 @@ export const JobOffersListPage = (): JSX.Element => {
 
       <div className="space-y-4">
         <OfferFilters value={filters} onChange={changeFilters} />
-        <Can permission="jobOffer.edit">
+        {selection.count === 0 && selectAll}
+        {(canEdit || canRespond) && (
           <BulkActionBar count={selection.count} onClear={selection.clear}>
-            <Button
-              size="sm"
-              loading={bulk.isPending}
-              disabled={sendable.length === 0}
-              onClick={() => void bulk.mutateAsync({ action: 'send', ids: sendable })}
-            >
-              {t('offers.actions.sendSelected')}
-            </Button>
-            <Button
-              size="sm"
-              variant="danger"
-              disabled={withdrawable.length === 0}
-              onClick={() => setWithdrawOpen(true)}
-            >
-              {t('offers.actions.withdrawSelected')}
-            </Button>
+            {selectAll}
+            {canRespond && (
+              <>
+                <Button size="sm" disabled={acceptable.length === 0} onClick={() => setAnsweringAll('accept')}>
+                  {t('offers.actions.acceptSelected')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  disabled={rejectable.length === 0}
+                  onClick={() => setAnsweringAll('reject')}
+                >
+                  {t('offers.actions.rejectSelected')}
+                </Button>
+              </>
+            )}
+            {canEdit && (
+              <>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={bulk.isPending}
+                  disabled={sendable.length === 0}
+                  onClick={() => void bulk.mutateAsync({ action: 'send', ids: sendable })}
+                >
+                  {t('offers.actions.sendSelected')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={withdrawable.length === 0}
+                  onClick={() => setWithdrawOpen(true)}
+                >
+                  {t('offers.actions.withdrawSelected')}
+                </Button>
+              </>
+            )}
           </BulkActionBar>
-        </Can>
+        )}
         <DataTable
           selection={selection}
           columns={oneLineColumns}
@@ -263,6 +337,31 @@ export const JobOffersListPage = (): JSX.Element => {
           />
         )}
       </div>
+
+      {answering?.kind === 'accept' &&
+        (answering.offer.terms === null ? (
+          <AcceptUnwrittenOfferDialog offer={answering.offer} onClose={() => setAnswering(null)} />
+        ) : (
+          <AcceptOfferDialog
+            offerId={answering.offer.id}
+            version={answering.offer.version}
+            onClose={() => setAnswering(null)}
+          />
+        ))}
+      {answering?.kind === 'reject' && (
+        <RejectOfferDialog
+          offerId={answering.offer.id}
+          version={answering.offer.version}
+          onClose={() => setAnswering(null)}
+        />
+      )}
+
+      {answeringAll === 'accept' && (
+        <BulkAcceptOffersDialog offers={acceptable} onClose={() => setAnsweringAll(null)} onDone={answered} />
+      )}
+      {answeringAll === 'reject' && (
+        <BulkRejectOffersDialog offers={rejectable} onClose={() => setAnsweringAll(null)} onDone={answered} />
+      )}
 
       <Dialog
         open={withdrawOpen}

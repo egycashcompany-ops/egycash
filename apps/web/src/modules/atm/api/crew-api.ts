@@ -16,6 +16,7 @@
 //
 // And of `/atm/crew-roles` — «القادة والأخصائيون» (§9.1, §10.13):
 //   · `getAtmCrewRoles` — every ATM person of ONE branch with his role (`branchId` required);
+//   · `setAtmCrewNickname` — one person's «اسم الشهرة» (§27), by the same rules;
 //   · `setAtmCrewRole` — one person's role, under the branch the screen shows (the server checks the
 //     branch against the caller's plan grant, and the person against that branch's ATM crew).
 //
@@ -52,6 +53,7 @@ import {
   type SaveAtmCrewPlan,
   type SaveAtmStandingCrew,
   type SetAtmCrewRelease,
+  type SetAtmCrewNickname,
   type SetAtmCrewRole,
   type UpdateAtmCrewLine,
   type UpdateAtmCrewSector,
@@ -100,6 +102,13 @@ export const setAtmCrewRole = (
   body: SetAtmCrewRole,
 ): Promise<AtmCrewRolePersonDto> =>
   put<AtmCrewRolePersonDto>(`${ROLES}/${encodeURIComponent(employeeId)}`, body);
+
+/** One person's «اسم الشهرة» (§27), null to take it back — answered with the person as recorded. */
+export const setAtmCrewNickname = (
+  employeeId: string,
+  body: SetAtmCrewNickname,
+): Promise<AtmCrewRolePersonDto> =>
+  put<AtmCrewRolePersonDto>(`${ROLES}/${encodeURIComponent(employeeId)}/nickname`, body);
 
 const STANDING = '/atm/standing-crew';
 

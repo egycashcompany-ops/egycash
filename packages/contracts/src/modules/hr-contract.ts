@@ -14,6 +14,7 @@ import {
 } from '../common/zod-compat.js';
 import { asciiDigits, listQuery, objectId, PaginationQuerySchema } from '../common/index.js';
 import { LocalizedStringSchema } from '../common/localized.js';
+import { EMPLOYEE_CODE_PATTERN } from './hr-employee.js';
 
 // ── Contract types catalog (D4a) ─────────────────────────────────────────────
 
@@ -982,8 +983,13 @@ export interface CandidateDraftDto {
   papers: CandidatePaperDto[];
   /** Every value the papers print, as they would print now. */
   values: CandidateValueDto[];
-  /** The employee code kept for the candidate at the first print — and taken at the hire. */
+  /**
+   * The employee code kept for the candidate — typed by HR, else taken at the first print — and
+   * given at the hire.
+   */
   employeeCode: string | null;
+  /** The hiring branch: its code is the first three digits of the employee code. */
+  branch: { code: string; name: { ar: string; en: string } };
   printedAt: string | null;
   printCount: number;
   /** Set once hired from here. */
@@ -1002,10 +1008,21 @@ export const UpdateCandidateDraftSchema = z
     startDate: isoDate().optional(),
     endDate: isoDate().nullable().optional(),
     hiringDate: isoDate().optional(),
+    /** The employee code HR typed; null clears it, and the first print takes the next one. */
+    employeeCode: z.string().trim().regex(EMPLOYEE_CODE_PATTERN).nullable().optional(),
     version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateCandidateDraft = z.infer<typeof UpdateCandidateDraftSchema>;
+
+/** Whether a code typed for a candidate is free: held by an employee, or kept for another candidate. */
+export interface CandidateCodeCheckDto {
+  code: string;
+  /** The code of the employee already holding this number, or null. */
+  takenBy: string | null;
+  /** Another candidate, not hired yet, has this number kept for them. */
+  keptForAnother: boolean;
+}
 
 export const RenderCandidatePapersSchema = z
   .object({

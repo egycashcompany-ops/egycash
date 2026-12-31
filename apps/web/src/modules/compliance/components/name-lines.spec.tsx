@@ -128,6 +128,8 @@ const FOLDER: ComplianceFolderDto = {
   documentCount: 1,
   lastUploadedAt: LAST_AT,
   viewers: [MONA, HALA, KARIM],
+  table: null,
+  tableRows: null,
   createdAt: LAST_AT,
   updatedAt: LAST_AT,
   version: 0,

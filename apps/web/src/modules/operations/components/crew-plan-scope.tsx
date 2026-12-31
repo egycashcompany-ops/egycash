@@ -12,7 +12,7 @@
 //
 // A THIRD SCREEN, «لوحة تشغيلة الصراف الآلي» (`atm`, docs/12-planning/atm-crew-board.md §10.3–§10.4,
 // P4): the ATM board draws the same pieces over its own rows. It shows a day, so it keeps the day's
-// facts; it says four of the board's words in its own (`ATM_WORDS` — «القائد», not «قائد الطاقم»);
+// facts; it says five of the board's words in its own (`ATM_WORDS` — «القائد», not «قائد الطاقم»);
 // its people have no Operations requirement record, so the cards show none of those flags; and a
 // person's phone is read with ATM's own view key. The two Operations screens read as before.
 import { createContext, useContext } from 'react';
@@ -58,13 +58,14 @@ const STANDING_WORDS: Readonly<Record<string, string>> = {
 
 /**
  * The board's words the ATM board says in its own (App. A.3): its leader is «القائد», its pools are
- * filled from «القادة والأخصائيون» and the branch's crew, and its view-only line names its own
- * permission. Every other key is the board's own, shared as it is.
+ * filled from «القادة والأخصائيون» and the branch's crew, its searches find «اسم الشهرة» too (§27),
+ * and its view-only line names its own permission. Every other key is the board's own, shared as it is.
  */
 const ATM_WORDS: Readonly<Record<string, string>> = {
   'operations.crewPlan.columns.captain': 'atm.crew.columns.leader',
   'operations.crewPlan.pools.empty.captains': 'atm.crew.pools.emptyLeaders',
   'operations.crewPlan.pools.empty.specialists': 'atm.crew.pools.emptySpecialists',
+  'operations.crewPlan.pools.search': 'atm.crew.pools.search',
   'operations.crewPlan.viewOnly': 'atm.crew.viewOnly',
 };
 

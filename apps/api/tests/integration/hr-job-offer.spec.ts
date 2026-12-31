@@ -880,6 +880,105 @@ describe('the offers list filters by branch, department and job, and by «الن
 });
 
 // ── «اكتب العرض» opens filled in (A28) ──────────────────────────────────────────────────────────
+// ── «قبول» / «رفض» on the table, without opening the offer ───────────────────────────────────────
+describe('answering an offer that was never sent', () => {
+  const act = (offer: JobOfferDto, action: 'accept' | 'reject', body: object, token = adminToken) =>
+    request(app)
+      .post(`/api/v1/hr/job-offers/${offer.id}/${action}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ version: offer.version, ...body });
+  const waitingFor = async (applicant: ApplicantDto): Promise<JobOfferDto> => {
+    const res = await request(app)
+      .get('/api/v1/hr/job-offers')
+      .query({ applicantId: applicant.id })
+      .set('Authorization', `Bearer ${adminToken}`);
+    const offer = (res.body as { data: JobOfferDto[] }).data[0];
+    if (offer === undefined) throw new Error('no waiting offer');
+    expect(offer.status).toBe('waiting');
+    return offer;
+  };
+
+  it('accepts a draft as it is written', async () => {
+    const draft = await draftFor(await offerReadyApplicant());
+    const res = await act(draft, 'accept', {});
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const accepted = mutated<JobOfferDto>(res);
+    expect(accepted).toMatchObject({ status: 'accepted', code: draft.code });
+    expect(accepted.acceptedSnapshot?.terms).toEqual(draft.terms);
+  });
+
+  it('writes, numbers and accepts one nobody wrote, once it knows where the hire goes', async () => {
+    const applicant = await offerReadyApplicant();
+    const waiting = await waitingFor(applicant);
+    // The candidate is placed nowhere: refused, and nothing is changed.
+    expect((await act(waiting, 'accept', {})).status).toBe(422);
+    expect(await waitingFor(applicant)).toMatchObject({ code: null, version: waiting.version });
+
+    const placement = { jobTitleId: JOB_TITLE_ID, departmentId: DEPARTMENT_ID, branchId: BRANCH_ID };
+    const res = await act(waiting, 'accept', { placement });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const accepted = mutated<JobOfferDto>(res);
+    expect(accepted.status).toBe('accepted');
+    expect(accepted.code).toMatch(/^JO-\d{4}-\d{6}$/);
+    expect(accepted.acceptedSnapshot?.terms).toMatchObject({ ...placement, employmentType: 'fullTime', probationMonths: 3 });
+    expect(await jobOfferService.acceptedOfferFor(applicant.id)).not.toBeNull();
+    // Answered once.
+    expect((await act(accepted, 'reject', { reason: 'changed their mind' })).status).toBe(422);
+  });
+
+  it('rejects one nobody wrote with a reason, and leaves the candidate free for another', async () => {
+    const applicant = await offerReadyApplicant();
+    const waiting = await waitingFor(applicant);
+    expect((await act(waiting, 'reject', {})).status).toBe(400);
+    const res = await act(waiting, 'reject', { reason: 'salary too low' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(mutated<JobOfferDto>(res)).toMatchObject({ status: 'rejected', rejectionReason: 'salary too low', terms: null });
+    expect((await draftFor(applicant)).status).toBe('draft');
+  });
+
+  it('accepts and rejects a selection, each one as it would be alone', async () => {
+    const bulk = (body: Record<string, unknown>) =>
+      request(app).post('/api/v1/hr/job-offers/bulk-respond').set('Authorization', `Bearer ${adminToken}`).send(body);
+    const placement = { jobTitleId: JOB_TITLE_ID, departmentId: DEPARTMENT_ID, branchId: BRANCH_ID };
+    const placedOne = await offerReadyApplicant();
+    const placed = await waitingFor(placedOne);
+    const unplacedOne = await offerReadyApplicant();
+    const unplaced = await waitingFor(unplacedOne);
+    const draft = await draftFor(await offerReadyApplicant());
+
+    // One whose branch and department nobody gave is refused; the others go on.
+    const res = await bulk({
+      action: 'accept',
+      ids: [placed.id, unplaced.id, draft.id],
+      placements: [{ id: placed.id, ...placement }],
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const result = bulkEnvelope(res);
+    expect(result).toMatchObject({ succeeded: 2, failed: 1 });
+    expect(result.results.find((r) => r.id === unplaced.id)?.ok).toBe(false);
+    expect(await jobOfferService.acceptedOfferFor(placedOne.id)).not.toBeNull();
+
+    expect((await bulk({ action: 'reject', ids: [unplaced.id] })).status).toBe(400);
+    const rejected = bulkEnvelope(await bulk({ action: 'reject', ids: [unplaced.id], reason: 'position closed' }));
+    expect(rejected).toMatchObject({ succeeded: 1, failed: 0 });
+    expect((await draftFor(unplacedOne)).status).toBe('draft');
+  });
+
+  it('takes the key to write an offer as well as the key to respond', async () => {
+    const adminId = String((await userService.findByEmail('admin@ecms.local'))?._id);
+    const role = await rbacService.createRole(
+      { name: { en: 'Responder', ar: 'مسجل الرد' }, permissionKeys: ['jobOffer.view', 'jobOffer.respond'] },
+      adminId,
+    );
+    const responderId = await mkUser('responder@ecms.local');
+    await rbacService.ensureAssignment(responderId, String(role._id), 'organization');
+    const token = await login('responder@ecms.local');
+    const placement = { jobTitleId: JOB_TITLE_ID, departmentId: DEPARTMENT_ID, branchId: BRANCH_ID };
+    expect((await act(await waitingFor(await offerReadyApplicant()), 'accept', { placement }, token)).status).toBe(403);
+    expect((await act(await draftFor(await offerReadyApplicant()), 'accept', {}, token)).status).toBe(200);
+  });
+});
+
 describe('offer defaults — the placement, the manager, full-time, the job\'s fixed salary', () => {
   const defaultsFor = (applicantId: string, token = adminToken) =>
     request(app)

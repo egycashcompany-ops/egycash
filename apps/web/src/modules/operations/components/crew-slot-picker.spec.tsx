@@ -224,6 +224,17 @@ describe('E — the list a slot opens is the drop’s own rule', () => {
     ).toEqual(['e-0990057']);
   });
 
+  // atm-crew-board.md §27 — «اسم الشهرة», on the ATM boards' people alone.
+  it('the search finds a person by the nickname they carry, folded', () => {
+    const called = ROSTER.map((one) =>
+      one.code === '0990057' ? { ...one, nickname: 'أبو علي' } : one,
+    );
+    const found = (members: readonly OperationsCrewMemberDto[]): string[] =>
+      ids(slotPickList(members, ROWS, { key: LOOSE.key, slot: 'specialist1' }, 'ابو على').options);
+    expect(found(called)).toEqual(['e-0990057']);
+    expect(found(ROSTER)).toEqual([]);
+  });
+
   // §20 — «وانا اللى احدد مين قائد ومين اخصائى»: nobody ticked neither «قائد» nor «أخصائي» is on the
   // board until he is ticked — no slot's list offers him, nor counts him free.
   it('offers nobody ticked neither «قائد» nor «أخصائي», in any slot’s list', () => {

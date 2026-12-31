@@ -101,12 +101,19 @@ const ACTION_TONE: Record<string, Tone> = {
   invitationExpired: 'warning',
 };
 
-/** `status: active → suspended` — the field-level diff, in one readable line. */
-const describeChanges = (entry: TimelineEntryDto): string | undefined => {
+/**
+ * `status: active → suspended` — the field-level diff, in one readable line. The line is Latin, so
+ * each change is isolated left to right (LRI … PDI) and each value on its own (FSI … PDI): in an
+ * Arabic page a cleared value («→ —») or an Arabic name otherwise turned it around its arrow.
+ */
+export const describeChanges = (entry: TimelineEntryDto): string | undefined => {
   const changes = entry.changes ?? [];
   if (changes.length === 0) return undefined;
   return changes
-    .map((c) => `${c.field}: ${String(c.old ?? '—')} → ${String(c.new ?? '—')}`)
+    .map(
+      (c) =>
+        `\u2066${c.field}: \u2068${String(c.old ?? '—')}\u2069 → \u2068${String(c.new ?? '—')}\u2069\u2069`,
+    )
     .join(' · ');
 };
 

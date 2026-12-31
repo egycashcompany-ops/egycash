@@ -17,6 +17,7 @@ import {
   type CreateJobOffer,
   type BulkActionResultDto,
   type BulkJobOffers,
+  type BulkRespondJobOffers,
   type ListJobOffersQuery,
   type OfferTerms as OfferTermsInput,
   type Paginated,
@@ -25,8 +26,8 @@ import {
   type SendJobOffer,
   type WithdrawJobOffer,
 } from '@ecms/contracts';
-import { BusinessRuleError, ConflictError } from '../../../../shared/errors';
-import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
+import { BusinessRuleError, ConflictError, ForbiddenError } from '../../../../shared/errors';
+import { hasPermission, type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
 import { notificationsService } from '../../../../platform/notifications';
@@ -35,6 +36,8 @@ import { recruitmentWorkflowEngine, registerStageBinding, runBulk, type StageBin
 import { JobOfferModel } from './job-offer.model';
 import { jobOfferRepository, type JobOfferListFilter } from './job-offer.repository';
 import { nextOfferNumber } from './offer-sequence';
+import { offerDefaultsService } from './offer-defaults.service';
+import { addDays, cairoToday } from '../../shared/business-date';
 import { type JobOfferDoc, type OfferTerms } from './job-offer.model';
 
 const entityRef = (id: string) => ({ moduleId: 'hr', entityType: 'jobOffer', entityId: id });
@@ -51,6 +54,10 @@ const BINDING = {
 registerStageBinding(BINDING);
 
 type OfferTransition = { record: JobOfferDoc };
+
+/** The offer form's own starting probation, and a validity for an offer accepted as it is written. */
+const DEFAULT_PROBATION_MONTHS = 3;
+const DEFAULT_VALIDITY_DAYS = 30;
 
 const buildTerms = (t: OfferTermsInput): OfferTerms => ({
   jobTitleId: new Types.ObjectId(t.jobTitleId),
@@ -327,15 +334,64 @@ class JobOfferService {
     return updated;
   }
 
-  /** Record the applicant's acceptance. */
+  /**
+   * What an offer nobody wrote is accepted with: the values «عرض» would open filled in, the job,
+   * department and branch the placement does not name taken from the request. It starts today — the
+   * contract's start and the hiring date are set on «عقد جديد».
+   */
+  private async termsForUnwritten(
+    ctx: AuthContext,
+    offer: JobOfferDoc,
+    input: AcceptJobOffer,
+    scope: ScopeSelector,
+  ): Promise<OfferTerms> {
+    // Accepting it writes it, so it takes the key to write one as well as the key to respond.
+    if (!hasPermission(ctx, 'jobOffer.create')) throw new ForbiddenError();
+    const defaults = await offerDefaultsService.forApplicant(String(offer.applicantId), scope);
+    const jobTitleId = defaults.jobTitleId ?? input.placement?.jobTitleId;
+    const departmentId = defaults.departmentId ?? input.placement?.departmentId;
+    const branchId = defaults.branchId ?? input.placement?.branchId;
+    if (jobTitleId === undefined || departmentId === undefined || branchId === undefined) {
+      throw new BusinessRuleError('the job, department and branch are needed to accept this offer');
+    }
+    const fixed = defaults.jobSalaries.find((row) => row.jobTitleId === jobTitleId);
+    const startDate = cairoToday();
+    return buildTerms({
+      jobTitleId,
+      departmentId,
+      branchId,
+      sectionId: defaults.departmentId === null ? null : defaults.sectionId,
+      managerId: defaults.manager?.id ?? null,
+      employmentType: defaults.employmentType,
+      salary: fixed === undefined ? null : { amount: fixed.amount, currency: fixed.currency },
+      allowances: [],
+      benefits: [],
+      probationMonths: DEFAULT_PROBATION_MONTHS,
+      startDate,
+      validUntil: addDays(startDate, DEFAULT_VALIDITY_DAYS),
+    });
+  }
+
+  /**
+   * Record the applicant's acceptance — of an offer sent, one still a draft, or one nobody wrote,
+   * which is written and numbered in the same transition.
+   */
   async accept(ctx: AuthContext, id: string, input: AcceptJobOffer, scope: ScopeSelector): Promise<JobOfferDoc> {
     const before = await jobOfferRepository.getById(id, scope);
     this.assertRespondable(before);
+    const written =
+      before.terms === null
+        ? {
+            terms: await this.termsForUnwritten(ctx, before, input, scope),
+            code: before.code ?? (await nextOfferNumber(new Date().getUTCFullYear())),
+            revisionNumber: 1,
+          }
+        : null;
     // Freeze the exact accepted terms — immutable, and what Employee Creation (Stage 5)
     // consumes, independent of any later change to the live offer.
     const acceptedSnapshot = {
-      revisionNumber: before.revisionNumber,
-      terms: before.terms,
+      revisionNumber: written?.revisionNumber ?? before.revisionNumber,
+      terms: written?.terms ?? before.terms,
       acceptedAt: new Date(),
     };
     const { record: updated } = (await recruitmentWorkflowEngine.transition({
@@ -345,6 +401,7 @@ class JobOfferService {
       actorUserId: ctx.userId,
       version: input.version,
       set: {
+        ...(written === null ? {} : { ...written, branchId: written.terms.branchId }),
         respondedAt: acceptedSnapshot.acceptedAt,
         responseNote: input.note ?? null,
         acceptedSnapshot,
@@ -355,7 +412,7 @@ class JobOfferService {
     return updated;
   }
 
-  /** Record the applicant's rejection. */
+  /** Record the applicant's rejection — also of an offer nobody had written or sent. */
   async reject(ctx: AuthContext, id: string, input: RejectJobOffer, scope: ScopeSelector): Promise<JobOfferDoc> {
     const before = await jobOfferRepository.getById(id, scope);
     this.assertRespondable(before);
@@ -441,8 +498,8 @@ class JobOfferService {
   }
 
   private assertRespondable(offer: JobOfferDoc): void {
-    if (offer.status !== 'sent') {
-      throw new BusinessRuleError('only a sent offer can be accepted or rejected');
+    if (offer.status !== 'waiting' && offer.status !== 'draft' && offer.status !== 'sent') {
+      throw new BusinessRuleError('only an offer still under way can be accepted or rejected');
     }
     if (offer.terms !== null && offer.terms.validUntil.getTime() <= Date.now()) {
       throw new BusinessRuleError('offer has expired');
@@ -481,6 +538,32 @@ class JobOfferService {
           return;
         }
         await this.withdraw(ctx, id, { reason: input.reason ?? '', version: current.__v }, scope);
+      },
+      {
+        entityType: 'jobOffer',
+        action: input.action,
+        actorUserId: ctx.userId,
+        reason: input.reason ?? null,
+      },
+    );
+  }
+
+  /** Bulk accept/reject — each offer as `accept`/`reject` would take it alone, partial success. */
+  async bulkRespond(
+    ctx: AuthContext,
+    input: BulkRespondJobOffers,
+    scope: ScopeSelector,
+  ): Promise<BulkActionResultDto> {
+    const placements = new Map((input.placements ?? []).map(({ id, ...placement }) => [id, placement]));
+    return runBulk(
+      input.ids,
+      async (id) => {
+        const { __v: version } = await jobOfferRepository.getById(id, scope);
+        if (input.action === 'accept') {
+          await this.accept(ctx, id, { version, placement: placements.get(id) }, scope);
+          return;
+        }
+        await this.reject(ctx, id, { reason: input.reason ?? '', version }, scope);
       },
       {
         entityType: 'jobOffer',

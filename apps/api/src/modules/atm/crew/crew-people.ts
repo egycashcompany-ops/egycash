@@ -26,6 +26,9 @@
 // the pools, the save (`NOT_CREW`), the standing crew on a day, «تشغيلتي». Only the roles page, where
 // it is set and taken back, still lists them (`atmCrewRolePeople`). A seat they hold is theirs until a
 // desk frees it: on a day that goes out they are told of it and read it as anybody on it does.
+//
+// «اسم الشهرة» (§27, the owner, 2026-12-30) is read here for both screens too, whoever the person is:
+// the searches find it beside the name and the code, and it decides nothing.
 import {
   atmCrewRoleOf,
   atmCrewStaff,
@@ -43,6 +46,7 @@ import {
 } from '../../../platform/directory';
 import { jobTitleRepository } from '../../../platform/organization';
 import { crewJobTitlesService } from '../crew-roles/crew-job-titles.service';
+import { atmCrewNicknameRepository } from '../crew-roles/crew-nickname.repository';
 import { atmCrewRoleRepository } from '../crew-roles/crew-role.repository';
 import { atmLeadersService } from '../leaders/leaders.service';
 
@@ -95,6 +99,7 @@ interface AtmStaffRead {
   /** Everybody else of the ids asked. */
   outsiders: DirectoryEmployee[];
   choiceOf: ReadonlyMap<string, AtmCrewRoleChoice>;
+  nicknameOf: ReadonlyMap<string, string>;
   titleOf: (employee: DirectoryEmployee) => AtmCrewPersonDto['jobTitle'];
   source: AtmCrewPeopleSource;
 }
@@ -121,8 +126,9 @@ const readAtmStaff = async (
 
   const everyone = [...crew.values(), ...outsiders];
   const ids = everyone.map((employee) => employee.employeeId);
-  const [roles, titles] = await Promise.all([
+  const [roles, nicknames, titles] = await Promise.all([
     atmCrewRoleRepository.findByEmployees(ids),
+    atmCrewNicknameRepository.namesOf(ids),
     jobTitleRepository.findByIdsSystem([
       ...new Set(
         everyone
@@ -138,6 +144,7 @@ const readAtmStaff = async (
     staff: [...crew.values()],
     outsiders,
     choiceOf: new Map(roles.map((row) => [String(row.employeeId), row.role])),
+    nicknameOf: nicknames,
     titleOf: (employee) => {
       const id = employee.jobTitleId ?? null;
       const name = id === null ? undefined : names.get(id);
@@ -156,7 +163,10 @@ export const atmCrewPeople = async (
   branchId: string,
   seatedIds: readonly string[],
 ): Promise<AtmCrewPeople> => {
-  const { staff, outsiders, choiceOf, titleOf, source } = await readAtmStaff(branchId, seatedIds);
+  const { staff, outsiders, choiceOf, nicknameOf, titleOf, source } = await readAtmStaff(
+    branchId,
+    seatedIds,
+  );
   const seated = new Set(seatedIds);
   const leftOut = ({ employeeId }: DirectoryEmployee): boolean =>
     choiceOf.get(employeeId) === 'notInCrew';
@@ -166,6 +176,7 @@ export const atmCrewPeople = async (
       employeeId: employee.employeeId,
       code: employee.code,
       fullNameAr: employee.fullNameAr,
+      nickname: nicknameOf.get(employee.employeeId) ?? null,
       status: employee.status,
       jobTitle: titleOf(employee),
       phone: employee.phone,
@@ -195,7 +206,7 @@ export const atmCrewPeople = async (
 export const atmCrewRolePeople = async (
   branchId: string,
 ): Promise<{ people: AtmCrewRolePersonDto[]; source: AtmCrewPeopleSource }> => {
-  const { staff, choiceOf, titleOf, source } = await readAtmStaff(branchId, []);
+  const { staff, choiceOf, nicknameOf, titleOf, source } = await readAtmStaff(branchId, []);
   return {
     people: staff
       .map((employee): AtmCrewRolePersonDto => {
@@ -204,6 +215,7 @@ export const atmCrewRolePeople = async (
           employeeId: employee.employeeId,
           code: employee.code,
           fullNameAr: employee.fullNameAr,
+          nickname: nicknameOf.get(employee.employeeId) ?? null,
           jobTitle: titleOf(employee),
           role: recorded ?? atmCrewRoleOf(null),
           roleRecorded: recorded !== undefined,

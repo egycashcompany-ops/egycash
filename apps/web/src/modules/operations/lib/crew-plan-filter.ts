@@ -16,10 +16,9 @@
 // «حفظ» saves every change, and «تراجع» takes back the last operation wherever it was. The chips of
 // the strip count the WHOLE DAY, as before; what the filters leave is said beside them («المعروض ٥ من
 // ٤٨»), so the two numbers never pretend to be one.
-import { foldOperationsAreaName, type OperationsCrewMemberDto } from '@ecms/contracts';
-import { foldIncludes } from '../../../shared/lib/fold';
+import { foldOperationsAreaName } from '@ecms/contracts';
 import { byVehicleCode, vanName } from './crew-vehicles';
-import { rowPeople, type PlanRow } from './crew-plan';
+import { crewSearchFinds, rowPeople, type CrewSearchable, type PlanRow } from './crew-plan';
 
 /** The van filter's «بدون سيارة», and the direction filter's «بدون اتجاه». */
 export const NO_VAN = 'none';
@@ -109,21 +108,19 @@ export const directionFilterOptions = (
     .sort((a, b) => a.label.localeCompare(b.label, 'ar'));
 };
 
-/** Does somebody on the row answer the person box — a captain or a specialist, by name or code? */
+/**
+ * Does somebody on the row answer the person box — a captain or a specialist, by name or code (or, on
+ * the ATM board, by «اسم الشهرة»)?
+ */
 export const matchesPerson = (
   row: PlanRow,
   search: string,
-  memberOf: (
-    employeeId: string,
-  ) => Pick<OperationsCrewMemberDto, 'fullNameAr' | 'code'> | undefined,
+  memberOf: (employeeId: string) => CrewSearchable | undefined,
 ): boolean => {
   if (search.trim() === '') return true;
   return rowPeople(row).some((employeeId) => {
     const member = memberOf(employeeId);
-    return (
-      member !== undefined &&
-      (foldIncludes(member.fullNameAr, search) || foldIncludes(member.code, search))
-    );
+    return member !== undefined && crewSearchFinds(member, search);
   });
 };
 
@@ -132,9 +129,7 @@ export const matchesRowFilter = (
   row: PlanRow,
   filter: PlanRowFilter,
   context: {
-    memberOf: (
-      employeeId: string,
-    ) => Pick<OperationsCrewMemberDto, 'fullNameAr' | 'code'> | undefined;
+    memberOf: (employeeId: string) => CrewSearchable | undefined;
     areaNames?: readonly string[];
   },
 ): boolean => {

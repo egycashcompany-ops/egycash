@@ -2,6 +2,7 @@
 // people it is shown to. The files inside are their own records (`compliance_documents`), each
 // naming its folder; a folder holds no copy of them.
 import { Schema, model, type Types } from 'mongoose';
+import { COMPLIANCE_FOLDER_TABLES, type ComplianceFolderTable } from '@ecms/contracts';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shared/base/base.model';
 
 export interface ComplianceFolderCoverSub {
@@ -20,6 +21,12 @@ export interface ComplianceFolderDoc extends BaseDocFields {
    * held their user accounts, `viewerUserIds`; the seed moves an old row over, `viewer-migration.ts`.)
    */
   viewerEmployeeIds: Types.ObjectId[];
+  /**
+   * The table the folder opens on, or null for one that opens on its files. Read through `tableOf`:
+   * a folder saved before there were tables has no such field until the seed settles it
+   * (`table-migration.ts`), which is why nothing is defaulted here — a default would hide that.
+   */
+  table?: ComplianceFolderTable | null;
 }
 
 const coverSchema = new Schema<ComplianceFolderCoverSub>(
@@ -36,6 +43,7 @@ const folderSchema = new Schema<ComplianceFolderDoc>(
     nameKey: { type: String, required: true },
     cover: { type: coverSchema, default: null },
     viewerEmployeeIds: { type: [Schema.Types.ObjectId], required: true, default: [] },
+    table: { type: String, enum: [...COMPLIANCE_FOLDER_TABLES, null] },
     ...baseFields,
   },
   baseSchemaOptions,

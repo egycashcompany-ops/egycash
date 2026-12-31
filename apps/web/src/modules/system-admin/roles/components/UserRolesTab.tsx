@@ -113,9 +113,10 @@ export const UserRolesTab = ({ user }: { user: UserDto }): JSX.Element => {
         <span className="text-xs text-slate-500 dark:text-slate-400">
           {a.validFrom === null && a.validTo === null
             ? t('systemAdmin.assignments.always')
-            : `${a.validFrom === null ? '—' : formatDate(a.validFrom, locale)} → ${
-                a.validTo === null ? '—' : formatDate(a.validTo, locale)
-              }`}
+            : t('common.fromTo', {
+                from: formatDate(a.validFrom, locale),
+                to: formatDate(a.validTo, locale),
+              })}
         </span>
       ),
     },

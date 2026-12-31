@@ -1,5 +1,5 @@
 // The folder's pure rules (design §3.1, §4.3), apart from any database so they can be tested alone.
-import { ErrorCodes } from '@ecms/contracts';
+import { ErrorCodes, type ComplianceFolderTable } from '@ecms/contracts';
 import { AppError } from '../../../shared/errors';
 
 /** Ids compared as the database spells them: lower-case hex. */
@@ -26,6 +26,11 @@ export const viewerChanges = (
 export const viewersOf = (folder: {
   viewerEmployeeIds?: readonly unknown[] | undefined;
 }): string[] => (folder.viewerEmployeeIds ?? []).map(String);
+
+/** The table a folder opens on; null for one that opens on its files. */
+export const tableOf = (folder: {
+  table?: ComplianceFolderTable | null | undefined;
+}): ComplianceFolderTable | null => folder.table ?? null;
 
 /**
  * May the caller see this folder? The responsible person sees every folder; anyone else only a

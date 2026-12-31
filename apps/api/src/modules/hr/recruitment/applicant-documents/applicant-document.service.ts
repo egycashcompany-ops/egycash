@@ -797,8 +797,9 @@ class ApplicantDocumentService {
       },
       { description: note },
     );
-    await this.recordCardChange(ctx, applicant, side, file, 'nationalIdCardRestored', note);
-    return this.cardHistory(ctx, applicantId, side);
+    const filedOn = cardSideOf(file, applicantId) ?? side;
+    await this.recordCardChange(ctx, applicant, filedOn, file, 'nationalIdCardRestored', note);
+    return this.cardHistory(ctx, applicantId, filedOn);
   }
 
   /**

@@ -857,6 +857,24 @@ describe('a front and a back filed the wrong way round trade places', () => {
     expect(now.back[0]?.fileVersion).toBe(3);
   });
 
+  it('is not for somebody who may only look at the card', async () => {
+    const who = await both('29001011200028', '01000007028');
+    const front = newest(await history(who.id, 'front')).fileId;
+    const back = newest(await history(who.id, 'back')).fileId;
+    const looks = await rbacService.createRole(
+      {
+        name: { en: 'Card viewer', ar: 'مطلع على البطاقات' },
+        permissionKeys: ['applicantDocument.view', 'applicant.view'],
+      },
+      reviewerId,
+    );
+    await account('cards-viewer@ecms.local', String(looks._id));
+    expect((await swap(who.id, front, back, await login('cards-viewer@ecms.local'))).status).toBe(
+      403,
+    );
+    expect((await onFile(who.id)).front.map((f) => f.id)).toEqual([front]);
+  });
+
   it('refuses anything but the front and the back of this applicant’s card', async () => {
     const who = await both('29001011200024', '01000007024');
     const other = await both('29001011200025', '01000007025');

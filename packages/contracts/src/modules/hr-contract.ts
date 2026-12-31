@@ -886,6 +886,11 @@ export const HiringPackRequestSchema = z
       .max(60)
       .optional(),
     copies: PaperCopiesSchema.optional(),
+    /**
+     * «اعتماد وطباعة» — approve the contract on the way, when it awaits approval and the caller may
+     * approve contracts. Absent: such a contract is left out and the forms print.
+     */
+    approve: z.boolean().optional(),
   })
   .strict();
 export type HiringPackRequest = z.infer<typeof HiringPackRequestSchema>;
@@ -904,7 +909,11 @@ export interface EmployeePapersDto {
     startDate: string;
     endDate: string | null;
     version: number;
+    /** Set on a draft whose approval was last refused, with what was said — else null. */
+    rejection: { note: string | null } | null;
   } | null;
+  /** The contract — the one on its way, or the one a print would make — is not issued before it is approved. */
+  contractNeedsApproval: boolean;
   /**
    * «تعديل» on the employee's tab — «زي معملنا قبل كدا»: every value the papers print for this
    * employee, as they would print now, the values typed in for them applied. The contract they hold

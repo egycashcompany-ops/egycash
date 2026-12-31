@@ -12,6 +12,7 @@ import {
   type CreateContractTemplate,
   type CreateContractType,
   type DecideContractApproval,
+  type HiringPackDto,
   type PaperCopies,
   type PreviewContract,
   type RenderCandidateBulk,
@@ -147,13 +148,17 @@ export const useGenerateContract = () => {
   });
 };
 
+/** A print that made a contract, or may have left one behind as a draft: the lists of contracts changed. */
+const touchedContract = (set: HiringPackDto): boolean =>
+  set.contract?.created === true || set.contractNote !== null;
+
 /** The printed hiring set — invalidates contracts, since it may have made and generated one. */
 export const useHiringPack = () => {
   const invalidate = useContractsInvalidation();
   return useMutation({
     mutationFn: (employeeId: string) => api.hiringPack(employeeId),
     onSuccess: (set) => {
-      if (set.contract?.created === true) invalidate();
+      if (touchedContract(set)) invalidate();
     },
   });
 };
@@ -186,10 +191,10 @@ export const usePrintEmployeePapers = () => {
   const invalidate = useContractsInvalidation();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { employeeId: string; keys: string[]; copies: PaperCopies }) =>
-      api.hiringPack(vars.employeeId, vars.keys, vars.copies),
+    mutationFn: (vars: { employeeId: string; keys: string[]; copies: PaperCopies; approve?: boolean }) =>
+      api.hiringPack(vars.employeeId, vars.keys, vars.copies, vars.approve),
     onSuccess: (set, vars) => {
-      if (set.contract?.created === true) invalidate();
+      if (vars.approve === true || touchedContract(set)) invalidate();
       void client.invalidateQueries({ queryKey: ['hr', 'contracts', 'employeePapers', vars.employeeId] });
     },
   });

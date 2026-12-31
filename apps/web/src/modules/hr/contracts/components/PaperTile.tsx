@@ -162,7 +162,8 @@ export const PaperTile = ({
             <button
               type="button"
               onClick={onPrint}
-              className="rounded px-2 py-0.5 text-xs text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-slate-800"
+              disabled={disabled}
+              className="rounded px-2 py-0.5 text-xs text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-60 dark:text-blue-400 dark:hover:bg-slate-800"
             >
               {t('contracts.candidate.printOne')}
             </button>

@@ -38,7 +38,9 @@ export const PrintHiringPackButton = ({
       const set = await pack.mutateAsync(employeeId);
       if (set.documents.length === 0) {
         win.close();
-        toast.warning(t('hiringPack.empty'));
+        // Nothing printed: because of the contract, when there is something to say of it.
+        if (set.contractNote === null) toast.warning(t('hiringPack.empty'));
+        toastContractNote(t, set.contractNote);
         return;
       }
       writePrintWindow(win, set.html, { prepare: arrangeSheets });

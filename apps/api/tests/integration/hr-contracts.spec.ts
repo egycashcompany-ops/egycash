@@ -1180,12 +1180,17 @@ describe('«مستندات التعيين» — the printed hiring set (A27)', (
     };
 
     beforeAll(async () => {
-      const clerk = await rbacService.ensureSystemRole(
-        'contracts-clerk',
-        { en: 'Contracts clerk', ar: 'موظف العقود' },
-        hrPermissions.map((p) => p.key).filter((k) => k !== 'contract.approve'),
-      );
-      await rbacService.ensureAssignment(await mkUser('clerk@ecms.local'), String(clerk._id), 'organization');
+      // Everything of HR's but the approval.
+      const role = await request(app)
+        .post('/api/v1/platform/roles')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: { ar: 'موظف العقود', en: 'Contracts clerk' },
+          permissionKeys: hrPermissions.map((p) => p.key).filter((k) => k !== 'contract.approve'),
+        });
+      expect(role.status, JSON.stringify(role.body)).toBe(201);
+      const roleId = (role.body as { data: { id: string } }).data.id;
+      await rbacService.ensureAssignment(await mkUser('clerk@ecms.local'), roleId, 'organization');
       clerkToken = await login('clerk@ecms.local');
     });
     beforeEach(() => setContractsSetting(HrContractSettingKeys.RequireApproval, true));
@@ -1213,7 +1218,7 @@ describe('«مستندات التعيين» — the printed hiring set (A27)', (
       expect(await papersOf(employee.id)).toMatchObject({ contract: { status: 'active' }, contractNeedsApproval: false });
     });
 
-    it('makes, approves and prints one in a single press, and approves one already submitted', async () => {
+    it('makes, approves and prints one in a single press, and says of one refused before that it was', async () => {
       const fresh = await employeeIn(jobId);
       const set = (await print(fresh.id, { approve: true })).body.data as HiringPackDto;
       expect(set).toMatchObject({ contract: { created: true }, contractNote: null });
@@ -1228,8 +1233,31 @@ describe('«مستندات التعيين» — the printed hiring set (A27)', (
         .send({ version: draft?.version });
       expect((submitted.body.data as ContractDto).status).toBe('pendingApproval');
       expect((await papersOf(waiting.id)).contractNeedsApproval).toBe(true);
+
+      // Refused: a draft again, which says so and why before it is approved all the same.
+      const decided = await request(app)
+        .post(`/api/v1/hr/contracts/${draft?.id}/approval`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ decision: 'rejected', note: 'الراتب غير صحيح', version: (submitted.body.data as ContractDto).version });
+      expect(decided.status, JSON.stringify(decided.body)).toBe(200);
+      expect(draft?.rejection).toBeNull();
+      expect((await papersOf(waiting.id)).contract).toMatchObject({ status: 'draft', rejection: { note: 'الراتب غير صحيح' } });
       const after = (await print(waiting.id, { approve: true })).body.data as HiringPackDto;
       expect(after).toMatchObject({ contract: { id: draft?.id }, contractNote: null });
+      expect((await papersOf(waiting.id)).contract?.rejection).toBeNull();
+    });
+
+    it('approves one already submitted', async () => {
+      const waiting = await employeeIn(jobId);
+      await print(waiting.id);
+      const draft = (await papersOf(waiting.id)).contract;
+      await request(app)
+        .post(`/api/v1/hr/contracts/${draft?.id}/submit`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ version: draft?.version });
+      const set = (await print(waiting.id, { approve: true })).body.data as HiringPackDto;
+      expect(set).toMatchObject({ contract: { id: draft?.id }, contractNote: null });
+      expect((await getContract(draft?.id ?? '')).approval?.steps).toHaveLength(1);
     });
 
     it('approves nothing for somebody who may not approve contracts', async () => {

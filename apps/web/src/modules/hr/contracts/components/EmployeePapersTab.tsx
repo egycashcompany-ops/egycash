@@ -75,6 +75,8 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
   const [opened, setOpened] = useState<string | null>(null);
   const [previewHtml, setPreviewHtml] = useState('');
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'error'>('idle');
+  // The print on its way, from the press to the end: it first waits for what was just typed to save.
+  const [printing, setPrinting] = useState<'print' | 'approve' | null>(null);
   const chain = useRef<Promise<void>>(Promise.resolve());
 
   const papers = data === undefined ? [] : GROUPS.flatMap((g) => data.papers.filter((p) => p.group === g));
@@ -134,6 +136,7 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
       toast.error(t('hiringPack.popupBlocked'));
       return;
     }
+    setPrinting(approve ? 'approve' : 'print');
     try {
       await chain.current; // what was just typed prints as typed
       const set = await print.mutateAsync({ employeeId: employee.id, keys, copies, approve });
@@ -145,11 +148,14 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
         return;
       }
       writePrintWindow(win, set.html, { prepare: arrangeSheets });
-      if (approve && set.contract !== null) toast.success(t('employeePapers.approved', { code: set.contract.code }));
-      else if (set.contract?.created === true) toast.success(t('hiringPack.contractCreated', { code: set.contract.code }));
+      if (approve && set.contract !== null) {
+        toast.success(t('employeePapers.approved'), set.contract.code);
+      } else if (set.contract?.created === true) toast.success(t('hiringPack.contractCreated', { code: set.contract.code }));
       toastContractNote(t, set.contractNote);
     } catch {
       win.close(); // the error itself is surfaced globally
+    } finally {
+      setPrinting(null);
     }
   };
 
@@ -160,6 +166,7 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
   const selected = papers.filter((p) => chosen.has(p.key));
   // The contract ticked is not issued before it is approved — here, by whoever may do all three.
   const awaitsApproval = data.contractNeedsApproval && selected.some((p) => p.kind === 'contract');
+  const rejection = data.contract?.rejection ?? null;
   const mayApprove = can('contract.approve') && can('contract.create') && can('contract.generate');
   const toggle = (key: string, on: boolean): void =>
     setChosen((current) => {
@@ -238,6 +245,7 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
                   kind={p.kind}
                   checked={chosen.has(p.key)}
                   active={active?.key === p.key}
+                  disabled={printing !== null}
                   onToggle={(on) => toggle(p.key, on)}
                   onEdit={() => setOpened(p.key)}
                   onPrint={() => void run([p.key])}
@@ -251,6 +259,13 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
               className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300"
               data-awaits-approval
             >
+              {rejection !== null && (
+                <strong className="block font-semibold" data-rejected>
+                  {rejection.note === null
+                    ? t('employeePapers.rejected')
+                    : t('employeePapers.rejectedFor', { note: rejection.note })}
+                </strong>
+              )}
               {t(mayApprove ? 'employeePapers.approveHint' : 'employeePapers.awaitsApproval')}
             </p>
           )}
@@ -258,8 +273,8 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
             <p className="me-auto text-xs text-slate-500 dark:text-slate-400">{t('hiringPack.bothSides')}</p>
             <Button
               variant={awaitsApproval && mayApprove ? 'secondary' : 'primary'}
-              disabled={selected.length === 0 || print.isPending}
-              loading={print.isPending && print.variables.approve !== true}
+              disabled={selected.length === 0 || printing !== null}
+              loading={printing === 'print'}
               onClick={() => void run(selected.map((p) => p.key))}
               data-print-selected
             >
@@ -267,8 +282,8 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
             </Button>
             {awaitsApproval && mayApprove && (
               <Button
-                disabled={print.isPending}
-                loading={print.isPending && print.variables.approve === true}
+                disabled={printing !== null}
+                loading={printing === 'approve'}
                 onClick={() => void run(selected.map((p) => p.key), true)}
                 data-approve-and-print
               >
@@ -288,7 +303,9 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
                 active.locked && held !== null
                   ? held.status === 'draft'
                     ? t('employeePapers.draftHint', { code: held.code })
-                    : t('employeePapers.lockedHint', { code: held.code })
+                    : RENEWABLE.has(held.status)
+                      ? t('employeePapers.lockedHint', { code: held.code })
+                      : t('employeePapers.notIssuedHint', { code: held.code })
                   : t('employeePapers.formHint')
               }
             />

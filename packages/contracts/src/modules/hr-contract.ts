@@ -909,6 +909,8 @@ export interface EmployeePapersDto {
     startDate: string;
     endDate: string | null;
     version: number;
+    /** Set on a draft whose approval was last refused, with what was said — else null. */
+    rejection: { note: string | null } | null;
   } | null;
   /** The contract — the one on its way, or the one a print would make — is not issued before it is approved. */
   contractNeedsApproval: boolean;

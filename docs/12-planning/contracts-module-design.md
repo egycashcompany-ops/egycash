@@ -648,7 +648,8 @@ which forms depends on the job.
   contract's own page. «أضف زرار الاعتماد»: the employee's «طباعة العقد والمستندات» says before the
   print that the ticked contract awaits approval (`contractNeedsApproval`), and offers «اعتماد وطباعة
   المحدد» to whoever holds `contract.approve`, `contract.create` and `contract.generate`. Anybody else
-  is told whom it waits for. The plain print beside it approves nothing.
+  is told they may not approve it. The plain print beside it approves nothing. A draft whose approval
+  was last refused says so there, with what was said (`contract.rejection`).
 - **How.** `POST /hr/contracts/hiring-pack` takes `approve: true`. The contract, made first if there is
   none, goes through the gate's own steps (A7), submitted and approved, each audited and recorded as
   on its page, then is generated and printed. Without the permission the flag changes nothing: the

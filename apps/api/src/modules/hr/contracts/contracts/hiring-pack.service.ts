@@ -107,6 +107,12 @@ const PRINTABLE = new Set(['active', 'signed']);
 /** A contract on its way: the set finishes it when it may, or says why it cannot. */
 const IN_PROGRESS = new Set(['draft', 'pendingApproval', 'approved']);
 
+/** What was said when a draft's approval was last refused: it is approved again knowingly. */
+const rejectionOf = (doc: ContractDoc): { note: string | null } | null => {
+  const last = doc.status === 'draft' ? doc.approval?.steps.at(-1) : undefined;
+  return last?.decision === 'rejected' ? { note: last.note } : null;
+};
+
 // What a job's templates give it, and a person's papers by department and job, live in
 // `job-papers.rules.ts`; these two are read here by name as well.
 export { appliesToJob, templatesForJob } from '../job-papers/job-papers.rules';
@@ -395,6 +401,7 @@ class HiringPackService {
               startDate: dateOnlyIso(held.startDate),
               endDate: held.endDate === null ? null : dateOnlyIso(held.endDate),
               version: held.__v,
+              rejection: rejectionOf(held),
             },
       contractNeedsApproval: await this.needsApproval(list),
       // The company's facts print, but are not offered for typing (A29).

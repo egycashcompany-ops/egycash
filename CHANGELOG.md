@@ -14,8 +14,8 @@ its entry here in the same PR.
 - **«اعتماد وطباعة المحدد» on the employee's «طباعة العقد والمستندات»** (the owner, 2026-12-31: «أضف زرار الاعتماد»;
   [contracts design, A27 stage 2e](docs/12-planning/contracts-module-design.md)).
   - A contract that awaits approval is said to before the print, and whoever may approve contracts approves it, issues it
-    and prints it with the rest in one press. The plain print beside it approves nothing, and anybody else is told whom
-    the contract waits for.
+    and prints it with the rest in one press. The plain print beside it approves nothing, and anybody else is told
+    they may not approve it. A contract refused before says so, with the reason given.
   - A contract that lacks a required value is not approved: it stays a draft, to be completed.
   - Why a print gave no contract is said in full: the message was cut short after its first words. A print of the contract
     alone no longer answers that the job has no papers.

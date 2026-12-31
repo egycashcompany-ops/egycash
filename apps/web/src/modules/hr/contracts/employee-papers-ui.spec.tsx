@@ -71,8 +71,25 @@ describe('printing', () => {
     expect(translate('ar', 'employeePapers.approveAndPrint', { count: 7 })).toBe('اعتماد وطباعة المحدد (7)');
   });
 
-  it('says where a draft is changed, and that an issued contract is not', () => {
+  it('takes one print at a time, from the press on — the save it waits for included', () => {
+    expect(TAB.indexOf("setPrinting(approve ? 'approve' : 'print')")).toBeLessThan(TAB.indexOf('await chain.current;'));
+    expect(TAB).toMatch(/finally \{\s*setPrinting\(null\);/);
+    expect(TAB.match(/printing !== null\}/g)).toHaveLength(3);
+    expect(TAB).not.toContain('print.isPending');
+  });
+
+  it('says the approval was refused before, and why, over the button that would approve it', () => {
+    expect(TAB).toContain("t('employeePapers.rejectedFor', { note: rejection.note })");
+    expect(TAB.indexOf('data-rejected')).toBeLessThan(TAB.indexOf('data-approve-and-print'));
+    expect(translate('ar', 'employeePapers.rejectedFor', { note: 'الراتب غير صحيح' })).toBe(
+      'سبق رفض اعتماد هذا العقد: «الراتب غير صحيح».',
+    );
+  });
+
+  it('says where a draft is changed, and «as issued» only of a contract that is issued', () => {
     expect(TAB).toContain("held.status === 'draft'");
+    expect(TAB).toMatch(/RENEWABLE\.has\(held\.status\)\s*\? t\('employeePapers\.lockedHint'/);
+    expect(TAB).toContain("t('employeePapers.notIssuedHint', { code: held.code })");
     for (const locale of ['ar', 'en'] as Locale[]) {
       expect(translate(locale, 'employeePapers.draftHint')).toContain(`«${translate(locale, 'employees.tabs.contracts')}»`);
       expect(translate(locale, 'employeePapers.approveHint')).toContain(

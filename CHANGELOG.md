@@ -2850,6 +2850,9 @@ its entry here in the same PR.
 
 ### Security
 
+- **`ws` 8.23.1 → 8.23.4** (2026-12-31): four published ways to stop a server through its live connection
+  (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525). Nothing else in the lock file
+  moved.
 - **The fuel cards' PINs are sealed at rest (DB-6).** Every card's PIN was stored in the clear in
   `fleet_fuel_cards.password`. It is now sealed by the platform secret store under
   `fleet_fuel_cards:<id>:password` (a copy moved to another card does not open), in a new

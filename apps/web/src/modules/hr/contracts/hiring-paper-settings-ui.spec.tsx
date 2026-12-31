@@ -399,7 +399,7 @@ describe('«بيانات الشركة في أوراق التعيين» on «قو
       'contracts.create.missingCompanyFacts',
       'contracts.paperSettings.invalid.text',
       'hiringPack.note.missingCompanyFacts',
-      'hiringPack.note.missingCompanyFactsTitle',
+      'hiringPack.note.title',
     ];
     for (const key of [...keys, ...dynamic, ...groups, ...extra]) {
       for (const locale of ['ar', 'en'] as const)

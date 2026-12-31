@@ -116,9 +116,20 @@ export const removeContractAttachment = (id: string, attachmentId: string, versi
 
 // Exports (audited server-side under contract.print).
 export const contractDocumentHtml = (id: string): Promise<string> => getText(`/hr/contracts/${id}/document`);
-/** «مستندات التعيين» (A27): the employee's contract (made if missing) and every form for the job. */
-export const hiringPack = (employeeId: string, keys?: string[], copies: PaperCopies = []): Promise<HiringPackDto> =>
-  post<HiringPackDto>('/hr/contracts/hiring-pack', keys === undefined ? { employeeId } : { employeeId, keys, copies });
+/**
+ * «مستندات التعيين» (A27): the employee's contract (made if missing) and every form for the job.
+ * `approve` — «اعتماد وطباعة»: the contract is approved on the way.
+ */
+export const hiringPack = (
+  employeeId: string,
+  keys?: string[],
+  copies: PaperCopies = [],
+  approve = false,
+): Promise<HiringPackDto> =>
+  post<HiringPackDto>(
+    '/hr/contracts/hiring-pack',
+    keys === undefined ? { employeeId } : { employeeId, keys, copies, ...(approve ? { approve } : {}) },
+  );
 /** A28 — the employee's «طباعة العقد والمستندات» tab: their job's papers and their contract. */
 export const employeePapers = (employeeId: string): Promise<EmployeePapersDto> =>
   get<EmployeePapersDto>(`/hr/contracts/employee-papers/${employeeId}`);

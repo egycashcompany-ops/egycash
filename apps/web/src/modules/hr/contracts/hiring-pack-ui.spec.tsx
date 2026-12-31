@@ -39,16 +39,13 @@ describe('the print button', () => {
       for (const note of HIRING_PACK_CONTRACT_NOTES) {
         expect(translate(locale, `hiringPack.note.${note}`), `${locale} ${note}`).not.toBe(`hiringPack.note.${note}`);
       }
-      expect(translate(locale, 'hiringPack.note.missingCompanyFactsTitle'), locale).not.toBe(
-        'hiringPack.note.missingCompanyFactsTitle',
-      );
     }
   });
 });
 
 // Why the set — or a hire — carries no contract, said by ONE helper on the three screens that print
-// or hire. A toast's title is one line, cut short with … past its width: the company facts' note
-// (A29) is a short title with where to complete them under it; every other note keeps its title.
+// or hire. A toast's title is one line, cut short with … past its width: the owner read «… لذلك طُبعت
+// النماذج ف…». So every note is the same short title, with why and what to do under it.
 describe('the note, as a toast', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -56,31 +53,35 @@ describe('the note, as a toast', () => {
   const t = (key: string, params?: Record<string, string | number>): string =>
     translate('ar', key, params);
 
-  it('says the company facts note as a short title, with where to complete them under it', () => {
+  it('says every note as a short title with why under it, and nothing when there is none', () => {
     const warning = vi.spyOn(toast, 'warning');
-    toastContractNote(t, 'missingCompanyFacts');
-    expect(warning.mock.calls).toEqual([
-      [
-        'طُبعت النماذج فقط.',
-        '«بيانات الشركة في أوراق التعيين» ناقصة في صفحة «قوالب العقود». أكملها ثم أعد الطباعة.',
-      ],
-    ]);
-    expect(translate('en', 'hiringPack.note.missingCompanyFactsTitle')).toBe(
-      'Only the forms were printed.',
+    for (const note of HIRING_PACK_CONTRACT_NOTES) toastContractNote(t, note);
+    toastContractNote(t, null);
+    expect(warning.mock.calls).toEqual(
+      HIRING_PACK_CONTRACT_NOTES.map((note) => ['لم يصدر العقد.', translate('ar', `hiringPack.note.${note}`)]),
+    );
+    expect(translate('en', 'hiringPack.note.title')).toBe('The contract was not issued.');
+  });
+
+  it('says where to complete the company facts, and which button approves the contract', () => {
+    expect(translate('ar', 'hiringPack.note.missingCompanyFacts')).toBe(
+      '«بيانات الشركة في أوراق التعيين» ناقصة في صفحة «قوالب العقود». أكملها ثم أعد الطباعة.',
     );
     expect(translate('en', 'hiringPack.note.missingCompanyFacts')).toBe(
       'The company facts on the hiring papers are incomplete on the «Contract templates» page. Complete them, then print again.',
     );
+    // Named as they are on the page, in both languages.
+    for (const locale of ['ar', 'en'] as Locale[]) {
+      const note = translate(locale, 'hiringPack.note.approvalRequired');
+      expect(note).toContain(`«${translate(locale, 'employees.tabs.papers')}»`);
+      expect(note).toContain(`«${translate(locale, 'employeePapers.approveAndPrint').replace(' ({{count}})', '')}»`);
+    }
   });
 
-  it('keeps every other note its one-line title, and says nothing when there is none', () => {
-    const warning = vi.spyOn(toast, 'warning');
-    const others = HIRING_PACK_CONTRACT_NOTES.filter((note) => note !== 'missingCompanyFacts');
-    for (const note of others) toastContractNote(t, note);
-    toastContractNote(t, null);
-    expect(warning.mock.calls).toEqual(
-      others.map((note) => [translate('ar', `hiringPack.note.${note}`)]),
-    );
+  it('is said in place of «no papers for this job» when nothing printed because of the contract', () => {
+    for (const screen of [BUTTON, code('components/EmployeePapersTab.tsx')]) {
+      expect(screen).toContain("if (set.contractNote === null) toast.warning(t('hiringPack.empty'));");
+    }
   });
 
   it('is the one helper the three screens raise it with', () => {

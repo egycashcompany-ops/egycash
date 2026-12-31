@@ -59,6 +59,46 @@ describe('printing', () => {
     expect(TAB.indexOf('await chain.current;')).toBeLessThan(TAB.indexOf('print.mutateAsync('));
   });
 
+  // «العقد ينتظر الاعتماد قبل توليده» — the owner asked for the approval where the printing is.
+  it('offers «اعتماد وطباعة المحدد» for a ticked contract that awaits approval, to whoever may approve it', () => {
+    expect(TAB).toContain("data.contractNeedsApproval && selected.some((p) => p.kind === 'contract')");
+    expect(TAB).toContain("can('contract.approve') && can('contract.create') && can('contract.generate')");
+    expect(TAB).toMatch(/\{awaitsApproval && mayApprove && \(\s*<Button[\s\S]*?data-approve-and-print/);
+    expect(TAB).toContain('void run(selected.map((p) => p.key), true)');
+    // Anybody else is told whom it waits for; the plain print beside it approves nothing.
+    expect(TAB).toContain("t(mayApprove ? 'employeePapers.approveHint' : 'employeePapers.awaitsApproval')");
+    expect(TAB).toContain('onClick={() => void run(selected.map((p) => p.key))}');
+    expect(translate('ar', 'employeePapers.approveAndPrint', { count: 7 })).toBe('اعتماد وطباعة المحدد (7)');
+  });
+
+  it('takes one print at a time, from the press on — the save it waits for included', () => {
+    expect(TAB.indexOf("setPrinting(approve ? 'approve' : 'print')")).toBeLessThan(TAB.indexOf('await chain.current;'));
+    expect(TAB).toMatch(/finally \{\s*setPrinting\(null\);/);
+    expect(TAB.match(/printing !== null\}/g)).toHaveLength(3);
+    expect(TAB).not.toContain('print.isPending');
+  });
+
+  it('says the approval was refused before, and why, over the button that would approve it', () => {
+    expect(TAB).toContain("t('employeePapers.rejectedFor', { note: rejection.note })");
+    expect(TAB.indexOf('data-rejected')).toBeLessThan(TAB.indexOf('data-approve-and-print'));
+    expect(translate('ar', 'employeePapers.rejectedFor', { note: 'الراتب غير صحيح' })).toBe(
+      'سبق رفض اعتماد هذا العقد: «الراتب غير صحيح».',
+    );
+  });
+
+  it('says where a draft is changed, and «as issued» only of a contract that is issued', () => {
+    expect(TAB).toContain("held.status === 'draft'");
+    expect(TAB).toMatch(/RENEWABLE\.has\(held\.status\)\s*\? t\('employeePapers\.lockedHint'/);
+    expect(TAB).toContain("t('employeePapers.notIssuedHint', { code: held.code })");
+    for (const locale of ['ar', 'en'] as Locale[]) {
+      expect(translate(locale, 'employeePapers.draftHint')).toContain(`«${translate(locale, 'employees.tabs.contracts')}»`);
+      expect(translate(locale, 'employeePapers.approveHint')).toContain(
+        `«${translate(locale, 'employeePapers.approveAndPrint').replace(' ({{count}})', '')}»`,
+      );
+      expect(translate(locale, 'employeePapers.awaitsApproval')).not.toBe('employeePapers.awaitsApproval');
+    }
+  });
+
   it('names everything in both languages', () => {
     const used = [...TAB.matchAll(/t\('([a-zA-Z.]+)'/g)].map((m) => m[1] ?? '');
     for (const locale of ['ar', 'en'] as Locale[]) {

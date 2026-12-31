@@ -24,13 +24,17 @@
 //     each print recorded as a single person's is.
 import { Types } from 'mongoose';
 import {
+  copiesFor,
   employeeCodeBranchPrefix,
   employeeCodeSerial,
+  isGrossPart,
   type CandidateBulkPersonDto,
   type CandidateCodeCheckDto,
   type CandidateDraftDto,
+  type ContractOverride,
   type HireCandidate,
   type HireCandidateDto,
+  type PaperCopies,
   type RenderCandidateBulk,
   type RenderCandidateBulkDto,
   type RenderCandidatePapers,
@@ -54,17 +58,21 @@ import { hiringPackService, oneYearFrom } from '../contracts/hiring-pack.service
 import { letterheadFor } from '../contracts/letterhead';
 import { choiceFor, isTickedForPerson, type JobPaper } from '../job-papers/job-papers.rules';
 import { papersOfPerson } from '../job-papers/person-papers';
-import { CONTRACT_VARIABLE_CATALOG, isCompanyFact } from '../shared/variable-catalog';
+import { CONTRACT_VARIABLE_CATALOG, isCompanyFact, shownValueKeys } from '../shared/variable-catalog';
 import { candidateDraftRepository } from './candidate-draft.repository';
 import { type CandidateDraftDoc } from './candidate-draft.model';
 
 /** Values the papers print that are never typed in for a candidate. */
 const NOT_TYPED = new Set(['employee.employeeCode']);
 /**
- * Typed in for a candidate? Not the employee code, and never one of the company's facts (A29): they
- * are «بيانات الشركة في أوراق التعيين», the same on every paper.
+ * Typed in for a candidate? Not the employee code, never one of the company's facts (A29) — they are
+ * «بيانات الشركة في أوراق التعيين», the same on every paper — and no part of the salary: only the
+ * gross is typed, the rest is counted from it.
  */
-const typedForCandidate = (key: string): boolean => !NOT_TYPED.has(key) && !isCompanyFact(key);
+const typedForCandidate = (key: string): boolean => !NOT_TYPED.has(key) && !isCompanyFact(key) && !isGrossPart(key);
+
+/** What was typed in for the candidate, as the papers and the contract take it. */
+const typedOf = (draft: CandidateDraftDoc): ContractOverride[] => draft.overrides.filter((o) => typedForCandidate(o.key));
 
 const offerRef = (offerId: string) => ({ moduleId: 'hr', entityType: 'jobOffer', entityId: offerId });
 
@@ -165,14 +173,14 @@ class CandidateDraftService {
       startDate: c.draft.startDate,
       endDate: c.draft.endDate,
       language: 'ar',
-      overrides: Object.fromEntries(c.draft.overrides.map((o) => [o.key, o.value])),
+      overrides: Object.fromEntries(typedOf(c.draft).map((o) => [o.key, o.value])),
       overriddenBy: null,
     });
   }
 
   private async toDto(c: Context): Promise<CandidateDraftDto> {
     const { draft } = c;
-    const keys = [...new Set(c.papers.flatMap((paper) => paper.template.placeholders))];
+    const keys = shownValueKeys(c.papers.flatMap((paper) => paper.template.placeholders));
     const { values } = await this.valuesFor(c, keys);
     // The papers the job ticks, but for what HR ticked or unticked for this candidate.
     const choice = { added: draft.added, removed: draft.removed };
@@ -336,24 +344,36 @@ class CandidateDraftService {
       ]);
     }
     if (input.print) c = await this.markPrinted(ctx, c, papers, scope);
-    const html = renderHiringPackHtml(await this.partsFor(ctx, c, papers), 'ar', await letterheadFor('ar'));
+    const parts = await this.partsFor(ctx, c, papers, input.print ? (input.copies ?? []) : null);
+    const html = renderHiringPackHtml(parts, 'ar', await letterheadFor('ar'));
     return { html, draft: await this.toDto(c) };
   }
 
-  /** The rendered parts of `papers`, filled for the candidate. */
-  private async partsFor(ctx: AuthContext, c: Context, papers: readonly Paper[]): Promise<HiringPackPart[]> {
+  /**
+   * The rendered parts of `papers`, filled for the candidate, each as many times as `copies` says,
+   * else as many as the paper is printed (`paperCopies`). A preview (null) shows each once.
+   */
+  private async partsFor(
+    ctx: AuthContext,
+    c: Context,
+    papers: readonly Paper[],
+    copies: PaperCopies | null,
+  ): Promise<HiringPackPart[]> {
     const rendered: HiringPackPart[] = [];
     for (const { template } of papers) {
       const { values } = await this.valuesFor(c, template.placeholders);
-      if (printSettings(template).kind === 'contract') {
+      const { kind } = printSettings(template);
+      const times = copies === null ? 1 : copiesFor({ key: template.key, kind }, copies);
+      if (kind === 'contract') {
         rendered.push({
-          kind: 'contract',
+          kind,
+          copies: times,
           template,
           values,
           options: { branding: await contractBrandingService.resolveRenderBranding(ctx, template.language) },
         });
       } else {
-        rendered.push({ kind: 'form', template, values });
+        rendered.push({ kind, copies: times, template, values });
       }
     }
     return rendered;
@@ -432,10 +452,12 @@ class CandidateDraftService {
   async bulkRender(ctx: AuthContext, input: RenderCandidateBulk, scope: ScopeSelector): Promise<RenderCandidateBulkDto> {
     // Each person's own choice; a person listed twice prints what both lines chose, once.
     const chosen = new Map<string, Set<string>>();
+    const copies = new Map<string, PaperCopies>();
     for (const person of input.people) {
       const keys = chosen.get(person.offerId) ?? new Set<string>();
       for (const key of person.keys) keys.add(key);
       chosen.set(person.offerId, keys);
+      copies.set(person.offerId, [...(copies.get(person.offerId) ?? []), ...(person.copies ?? [])]);
     }
     const parts: HiringPackPart[] = [];
     const results: RenderCandidateBulkDto['results'] = [];
@@ -448,7 +470,7 @@ class CandidateDraftService {
           continue;
         }
         c = await this.markPrinted(ctx, c, papers, scope);
-        parts.push(...(await this.partsFor(ctx, c, papers)));
+        parts.push(...(await this.partsFor(ctx, c, papers, copies.get(offerId) ?? [])));
         results.push({ offerId, printed: papers.length, error: null });
       } catch (error) {
         if (!(error instanceof AppError) || error.httpStatus >= 500) throw error;
@@ -491,7 +513,7 @@ class CandidateDraftService {
     const contract = await hiringPackService.contractForHire(ctx, String(doc._id), scopes.contract, {
       startDate: draft.startDate,
       endDate: draft.endDate,
-      overrides: draft.overrides,
+      overrides: typedOf(draft),
     });
     return {
       employeeId: String(doc._id),

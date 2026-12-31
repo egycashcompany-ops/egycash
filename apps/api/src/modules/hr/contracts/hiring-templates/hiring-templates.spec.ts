@@ -137,14 +137,14 @@ describe('the fourteen papers', () => {
 describe('what they print', () => {
   it('fills the contract from the employee — the salary split and in words, one year', () => {
     const html = renderContractHtml({ ...CONTRACT, language: 'ar' }, SAMPLES);
-    expect(html).toContain('بسم الله الرحمن الرحيم');
     expect(html).toContain('عقد عمل محدد المدة');
-    expect(html).toContain('السيد/ أحمد محمد علي المقيم في القاهرة ويحمل رقم قومي 29001011234567');
-    expect(html).toContain('تبدأ من 2026-08-01 وتنتهي في 2027-07-31');
-    expect(html).toContain('<td>7,000 جنيها</td>');
-    expect(html).toContain('<td>3,000 جنيها</td>');
+    // «عايز كل الأرقام عربي في العقد.. تواريخ وأرقام ورقم قومي وهكذا».
+    expect(html).toContain('السيد/ أحمد محمد علي المقيم في القاهرة ويحمل رقم قومي ٢٩٠٠١٠١١٢٣٤٥٦٧');
+    expect(html).toContain('تبدأ من ٢٠٢٦-٠٨-٠١ وتنتهي في ٢٠٢٧-٠٧-٣١');
+    expect(html).toContain('<td>٧٬٠٠٠ جنيها</td>');
+    expect(html).toContain('<td>٣٬٠٠٠ جنيها</td>');
     expect(html).toContain('( فقط عشرة آلاف جنيه لا غير )');
-    expect(html).toContain('EGYCASH-HR-F-10-04');
+    expect(html.slice(html.indexOf('<body>'))).not.toMatch(/>[^<]*[0-9][^<]*</);
     expect(html).not.toContain('{{');
   });
 
@@ -165,29 +165,37 @@ describe('what they print', () => {
     expect(empty).toContain('<span class="blank">&nbsp;</span>');
   });
 
-  it('prints his document-control line at the foot of the page, where his paper has one', () => {
-    const codes: Record<string, string> = {
-      'egycash.hiring.data-sheet': 'EGYCASH-HR-F-10-04',
-      'egycash.hiring.work-receipt': 'EGYCASH-HR-F-10-05',
-      'egycash.hiring.relatives': 'EGYCASH-HR-F-10-03',
-    };
-    for (const [key, code] of Object.entries(codes)) {
-      const html = renderFormHtml({ ...paper(key), language: 'ar' }, [], { logoDataUri: 'data:,', lines: ['شركة'] });
-      expect(html, key).toMatch(new RegExp(`<div class="form-foot"><table class="foot">.*${code}.*Issue / Rev\\. no\\.: 1/0.*Issue date: 1/5/2022`, 's'));
+  // «وعايز فى كله تشيل الكود اللى بيبقى مكتوب تحت اللى هو egycash-hr-f issue وهكذا».
+  it('prints no document-control line on any paper', () => {
+    for (const p of HIRING_PAPERS) {
+      expect(p.sections.footer, p.key).toBe('');
+      expect(JSON.stringify(p), p.key).not.toMatch(/EGYCASH-HR-F|Issue/);
     }
-    for (const p of [WEAPON, paper('egycash.hiring.bank-letter'), ...CARDS]) expect(p.sections.footer, p.key).toBe('');
+    // A newer revision: the boot rewrites the rows it wrote before.
+    for (const key of ['data-sheet', 'work-receipt', 'relatives']) expect(paper(`egycash.hiring.${key}`).revision, key).toBe(3);
   });
 
-  it('prints his contract in his type: the basmala, starred clauses, the page foot', () => {
+  it('prints his contract in his type: starred clauses, the third opening the second page', () => {
     const body = CONTRACT.sections.body;
-    expect(body.startsWith('<p class="basmala">بسم الله الرحمن الرحيم</p>')).toBe(true);
+    // «عايز أحذف بسم الله الرحمن الرحيم اللى فوق عنوان (عقد عمل محدد المدة)».
+    expect(body).not.toContain('بسم الله');
+    expect(body.replace(/<[^>]+>/g, '').startsWith('عقد عمل محدد المدة')).toBe(true);
+    expect(body).toMatch(/<p class="[^"]*\bpage2\b[^>]*>(<[^>]+>)*البند الثالث</);
+    expect(body.match(/\bpage2\b/g)).toHaveLength(1);
     expect(body).toContain('<ul class="t14 l1 star">');
     expect(body).toContain('لدمة لا تقل عن خمس سنوات والا فيلتزن');
     expect(body).toContain('ونسة للتأمينات الإجتماعية');
     expect(CONTRACT.sections.header).toBe('');
-    expect(CONTRACT.sections.footer).toContain('<table class="foot">');
-    // 3: the company's head office and the people who sign for it come from its settings (A29).
-    expect(CONTRACT.revision).toBe(3);
+    // 4: no basmala and no document-control line, the third clause on the second page.
+    expect(CONTRACT.revision).toBe(4);
+  });
+
+  // «ومش عايز فى النهاية أسم الطرف التاني يظهر فى التوقيع».
+  it('leaves the second party\'s name at the signatures to the hand — it is in the opening only', () => {
+    const body = CONTRACT.sections.body;
+    expect(body.match(/\{\{employee\.fullName\}\}/g)).toHaveLength(1);
+    expect(body.indexOf('{{employee.fullName}}')).toBeLessThan(body.indexOf('البند الأول'));
+    expect(body.slice(body.lastIndexOf('<table'))).toContain('الاسم/');
   });
 
   it('keeps his words as he spells them', () => {
@@ -317,8 +325,8 @@ describe('«نموذج رقم (1)» — the social-insurance registration', () =
       '<span class="at f1-occ1"><span class="cells c3">{{job.occupationCode1}}</span></span>' +
         '<span class="at f1-occ2"><span class="cells c3">{{job.occupationCode2}}</span></span>',
     );
-    // A newer revision: the boot rewrites the row it wrote before. 6: the company's facts (A29).
-    expect(FORM.revision).toBe(6);
+    // A newer revision: the boot rewrites the row it wrote before. 7: the wages from his gross salary.
+    expect(FORM.revision).toBe(7);
   });
 
   it('writes each digit in its own box, left to right, in Arabic figures, and leaves the rest of a row empty', () => {
@@ -349,7 +357,7 @@ describe('«نموذج رقم (1)» — the social-insurance registration', () =
    */
   it('prints on his own two pages as he sent them, and writes nothing of the form again', () => {
     expect(html).not.toContain('data:image/png;base64,LOGO');
-    expect(html).toContain('<section class="doc doc-form doc-scan">');
+    expect(html).toContain('<section class="doc doc-form doc-scan" data-pages="2">');
     expect(html).toContain('<div class="scan f1p1">');
     expect(html).toContain('<div class="scan f1p2">');
     expect(html).toContain('@page scan { margin: 0;');
@@ -403,16 +411,25 @@ describe('«نموذج رقم (1)» — the social-insurance registration', () =
     expect(FORM.sections.body).not.toMatch(/f1-t(day|month|year)/);
   });
 
-  // «عاوزين نحط الاجر داخل اشتراك و الاجر الشامل علي حسب الوظيفهه … من الاجر اللي بيتكتب جوه المسميات الوظيفيه».
-  it('writes the job\'s fixed salary as the subscription wage and the comprehensive wage, the pounds at the end of their boxes', () => {
-    const job = renderFormHtml({ ...FORM, language: 'ar' }, [
-      value('job.fixedSalaryPounds', '9500'),
-      value('job.fixedSalaryPiasters', '00'),
+  // «أجر/دخل الاشتراك ودا بيتحسب تلقائي من الأجر الشامل مقسوماً على 1.3 مع كتابه كل من أجر/دخل
+  // الاشتراك و الأجر الشامل فى طلب اشتراك مؤمن عليه (نموذج رقم 1)».
+  it('writes the subscription wage and the comprehensive wage of his own salary, the pounds at the end of their boxes', () => {
+    const wages = renderFormHtml({ ...FORM, language: 'ar' }, [
+      value('salary.insurancePounds', '7692'),
+      value('salary.insurancePiasters', '31'),
+      value('salary.grossPounds', '10000'),
+      value('salary.grossPiasters', '00'),
     ], LETTERHEAD);
-    const pounds = '<span class="cells c5 end"><i>&nbsp;</i><i>٩</i><i>٥</i><i>٠</i><i>٠</i></span>';
-    const piasters = '<span class="cells c2"><i>٠</i><i>٠</i></span>';
-    expect(job).toContain(`<span class="at f1-subwage">${pounds}</span><span class="at f1-subqirsh">${piasters}</span>`);
-    expect(job).toContain(`<span class="at f1-totwage">${pounds}</span><span class="at f1-totqirsh">${piasters}</span>`);
+    expect(wages).toContain(
+      '<span class="at f1-subwage"><span class="cells c5 end"><i>&nbsp;</i><i>٧</i><i>٦</i><i>٩</i><i>٢</i></span></span>' +
+        '<span class="at f1-subqirsh"><span class="cells c2"><i>٣</i><i>١</i></span></span>',
+    );
+    expect(wages).toContain(
+      '<span class="at f1-totwage"><span class="cells c5 end"><i>١</i><i>٠</i><i>٠</i><i>٠</i><i>٠</i></span></span>' +
+        '<span class="at f1-totqirsh"><span class="cells c2"><i>٠</i><i>٠</i></span></span>',
+    );
+    // No longer the job's «الراتب الثابت».
+    expect(preparedSections(FORM).placeholders.filter((key) => key.startsWith('job.fixedSalary'))).toEqual([]);
   });
 
   it('keeps an e-mail address in its own figures — every other number in Arabic', () => {

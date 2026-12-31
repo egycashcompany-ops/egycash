@@ -7,13 +7,14 @@ import { nextCodeSort } from '../employee-management/employees/pages/EmployeesRe
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ErrorCodes, type Locale } from '@ecms/contracts';
+import { ErrorCodes, type Locale, type PaperCopies } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { oneYearFromIso } from './pages/CandidateContractPage';
 import { toastNotGenerated } from './pages/ContractCreatePage';
-import { isoOfParts, partsOfIso, START_PARTS } from './components/PaperValuesForm';
+import { copiesOf } from './components/PaperTile';
+import { grossChange, isoOfParts, issuedSalary, partsOfIso, START_PARTS } from './components/PaperValuesForm';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const code = (path: string): string =>
@@ -102,7 +103,7 @@ describe('the candidate\'s page', () => {
   it('prints what is ticked, or one paper alone, the tab opened on the click itself', () => {
     expect(PAGE).toContain('void print(selected.map((p) => p.key))');
     expect(PAGE).toContain('onPrint={() => void print([p.key])}');
-    expect(PAGE.indexOf('openPrintWindow(')).toBeLessThan(PAGE.indexOf('render.mutateAsync({ keys, print: true })'));
+    expect(PAGE.indexOf('openPrintWindow(')).toBeLessThan(PAGE.indexOf('render.mutateAsync({ keys, print: true, copies })'));
   });
 
   it('shows the candidate\'s own papers in one row beside the title, in print order', () => {
@@ -172,7 +173,7 @@ describe('the candidate\'s page', () => {
   it('never prints or hires under a code other than the one in the box', () => {
     expect(PAGE.match(/if \(!codeIsSaved\(\)\)/g)).toHaveLength(2);
     const printing = PAGE.slice(PAGE.indexOf('const print = async'));
-    expect(printing.indexOf('codeIsSaved()')).toBeLessThan(printing.indexOf('render.mutateAsync({ keys, print: true })'));
+    expect(printing.indexOf('codeIsSaved()')).toBeLessThan(printing.indexOf('render.mutateAsync({ keys, print: true, copies })'));
   });
 
   it('saves every change to the server as it is made, one after another', () => {
@@ -313,5 +314,70 @@ describe('the company\'s facts on «عقد جديد»', () => {
       'Object.fromEntries(Object.entries(contract.overrides).filter(([key]) => !isCompanyVariable(key))),',
     );
     expect(DETAIL).not.toContain('useState<Record<string, string>>(contract.overrides)');
+  });
+});
+
+/** «عايز أشيل 4 خانات … وأجيب مكانه ( الراتب ) كما هو مرفق فى الصورة» (owner, 2026-12-31). */
+describe('«الراتب» on the contract and form 1', () => {
+  it('is the register screen\'s own section, with «أجر/دخل الاشتراك», in place of the paper\'s salary boxes', () => {
+    expect(FORM).toContain('<SalaryFields');
+    expect(FORM).toMatch(/^\s+onPaper$/m);
+    expect(FORM).toContain('(gross === undefined || !inSalary(v.key))');
+    expect(translate('ar', 'employees.salary.subscription')).toBe('أجر/دخل الاشتراك');
+  });
+
+  it('saves the gross as its box is left — and an emptied box gives the record\'s own back', () => {
+    expect(grossChange('8350', '10000', false)).toBe('8350');
+    expect(grossChange('8350.50', '8350.5', true)).toBeNull();
+    expect(grossChange('10000', '10000', false)).toBeNull();
+    for (const empty of ['', '.', '0', '0.']) {
+      expect(grossChange(empty, '10000', false), empty).toBeNull();
+      expect(grossChange(empty, '8350', true), empty).toBe('');
+    }
+  });
+
+  // A second box left while the first is being saved put the first one's old value back.
+  it('counts what a save keeps when its turn comes, not when its box was left', () => {
+    expect(PAGE).toContain('new Map(current.values.filter((v) => v.overridden)');
+    expect(PAGE).not.toContain('draft.values.filter');
+    // And a box shows what the server holds once its save has settled, refused or not.
+    expect(FORM).toContain('void onSave(changes).then(() => letGo(');
+  });
+
+  it('shows a contract already held with the figures it was issued with', () => {
+    const value = (key: string, text: string) => ({ key, label: { ar: key, en: key }, value: text, overridden: false });
+    expect(
+      issuedSalary([
+        value('salary.fixed', '6,000'),
+        value('salary.attendanceBonus', '٢٬٣٥٠٫٥'),
+        value('salary.grossInWords', 'ثمانية آلاف جنيه'),
+      ]),
+    ).toEqual({ fixed: 6000, attendanceBonus: 2350.5, inWords: 'ثمانية آلاف جنيه' });
+  });
+});
+
+/** «حط الرقم دا تلقائي بجانب العقد وأنا ممكن أغير فيه». */
+describe('the number of copies', () => {
+  const contract = { key: 'egycash.hiring.contract', kind: 'contract' } as const;
+  const receipt = { key: 'egycash.hiring.work-receipt', kind: 'form' } as const;
+
+  it('stands under the papers printed more than once, at their own number until it is changed', () => {
+    expect(copiesOf(receipt, [], () => undefined)).toEqual({});
+    expect(copiesOf(contract, [], () => undefined).copies).toBe(4);
+    let changed: PaperCopies = [{ key: 'other', copies: 2 }];
+    const change = (next: PaperCopies): void => {
+      changed = next;
+    };
+    copiesOf(contract, changed, change).onCopies?.(3);
+    copiesOf(contract, changed, change).onCopies?.(1);
+    expect(changed).toEqual([{ key: 'other', copies: 2 }, { key: contract.key, copies: 1 }]);
+    expect(copiesOf(contract, changed, change).copies).toBe(1);
+  });
+
+  it('goes with every print, and says how to print on both sides', () => {
+    expect(PAGE).toContain('{...copiesOf(p, copies, setCopies)}');
+    expect(PAGE).toContain("t('hiringPack.bothSides')");
+    expect(translate('ar', 'hiringPack.bothSides')).toContain('على الوجهين');
+    expect(translate('en', 'hiringPack.bothSides')).toContain('both sides');
   });
 });

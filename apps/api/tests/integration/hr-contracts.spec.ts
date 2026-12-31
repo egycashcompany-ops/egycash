@@ -48,6 +48,7 @@ import { EmployeeModel } from '../../src/modules/hr/employee-management/employee
 import { ContractTemplateModel } from '../../src/modules/hr/contracts/contract-templates/contract-template.model';
 import { syncHiringTemplates } from '../../src/modules/hr/contracts/hiring-templates';
 import { JobTitleModel } from '../../src/platform/organization/job-titles/job-title.model';
+import { arabicFigures } from '../../src/modules/hr/contracts/contracts/contract-render';
 import { formatTemplateDate } from '../../src/modules/hr/contracts/contracts/contract-variables';
 import { type AuthContext } from '../../src/shared/types';
 
@@ -922,7 +923,8 @@ describe('contracts — numbering setting, search, sweeps, PDF fallback, attachm
     const cairoDate = formatTemplateDate(cairoToday(), 'ar');
     const entry = contract.variables.find((v) => v.key === 'contract.currentDate');
     expect(entry?.value).toBe(cairoDate);
-    expect(await documentOf(contract.id)).toContain(cairoDate);
+    // The document writes it in Arabic figures; the variable keeps the value it was given.
+    expect(await documentOf(contract.id)).toContain(`<p>حُرِّر في ${arabicFigures(`>${cairoDate}<`).slice(1, -1)} — `);
   });
 
   it('verifies issued documents PUBLICLY via the QR pair — no authentication (A23)', async () => {
@@ -1098,7 +1100,7 @@ describe('«مستندات التعيين» — the printed hiring set (A27)', (
     expect(keys).toContain(jobForm.key);
     expect(keys).not.toContain(otherJobForm.key);
     // The contract's dates as the papers write them, and one year long.
-    expect(set.html).toContain('عقد موظف المستندات من 15/11/2026 إلى 14/11/2027');
+    expect(set.html).toContain('عقد موظف المستندات من ١٥\u200F/١١\u200F/٢٠٢٦ إلى ١٤\u200F/١١\u200F/٢٠٢٧');
     // The form wears the letterhead and leaves a line where the record has nothing.
     expect(set.html).toContain('class="form-doc"');
     expect(set.html).toContain('إقرار موظف المستندات — رخصة <span class="blank">&nbsp;</span>');
@@ -1213,7 +1215,7 @@ describe('«مستندات التعيين» — the printed hiring set (A27)', (
     ).body.data as HiringPackDto;
     expect(printed.html).toContain('إقرار موظف المستندات — رخصة 31/12/2027');
     expect(((await preview(contractTemplate.key)).body.data as { html: string }).html).toContain(
-      'عقد موظف المستندات من 15/11/2026 إلى 14/11/2027',
+      'عقد موظف المستندات من ١٥\u200F/١١\u200F/٢٠٢٦ إلى ١٤\u200F/١١\u200F/٢٠٢٧',
     );
     expect((await papersOf()).contract).toBeNull();
 
@@ -1229,7 +1231,7 @@ describe('«مستندات التعيين» — the printed hiring set (A27)', (
     expect(held.papers[0]?.placeholders).toContain('employee.fullName');
     expect(held.contractValues.find((v) => v.key === 'contract.endDate')?.value).toBe('14/11/2027');
     expect(((await preview(contractTemplate.key)).body.data as { html: string }).html).toContain(
-      'عقد موظف المستندات من 15/11/2026 إلى 14/11/2027',
+      'عقد موظف المستندات من ١٥\u200F/١١\u200F/٢٠٢٦ إلى ١٤\u200F/١١\u200F/٢٠٢٧',
     );
 
     // A paper not theirs is refused; so is somebody who may not print.
@@ -1426,9 +1428,9 @@ describe('the owner\'s papers — written into the templates on boot (A27, stage
     const report = await syncHiringTemplates();
     expect(report.revised).toEqual([key('relatives')]);
     const relatives = await row('relatives');
-    expect(relatives.paperRevision).toBe(2);
+    expect(relatives.paperRevision).toBe(3);
     expect(relatives.placeholders).toEqual([]); // blank, as his paper
-    expect(relatives.sections.footer).toContain('EGYCASH-HR-F-10-03');
+    expect(relatives.sections.footer).toBe('');
     expect((await row('work-receipt')).sections).toEqual(old);
     // Again: nothing more.
     expect((await syncHiringTemplates()).revised).toEqual([]);
@@ -1447,7 +1449,7 @@ describe('the owner\'s papers — written into the templates on boot (A27, stage
     expect((await row('relatives')).sections).toEqual(old);
     // The next boot, told nothing, revises it.
     expect((await syncHiringTemplates()).revised).toEqual([key('relatives')]);
-    expect((await row('relatives')).paperRevision).toBe(2);
+    expect((await row('relatives')).paperRevision).toBe(3);
   });
 
   it('prints the owner\'s contract and the papers of the employee\'s job', async () => {
@@ -1459,7 +1461,7 @@ describe('the owner\'s papers — written into the templates on boot (A27, stage
     expect(set.documents.map((d) => d.key)).toEqual([...ALL_JOBS, key('card.atm-specialist')]);
     expect(set.html).toContain('عقد عمل محدد المدة');
     expect(set.html).toContain('السيد/ موظف المستندات');
-    expect(set.html).toContain('تبدأ من 15/11/2026 وتنتهي في 14/11/2027');
+    expect(set.html).toContain('تبدأ من ١٥\u200F/١١\u200F/٢٠٢٦ وتنتهي في ١٤\u200F/١١\u200F/٢٠٢٧');
     expect(set.html).toContain(`ربط الحساب بكود الموظف ${employee.code}`);
     // A29 — the first party and the payroll bank from the company's settings (invented here).
     expect(set.html).toContain(`السيد ${INVENTED_PAPER_FACTS.signatoryName} بصفته المدير العام للشركة`);
@@ -1467,12 +1469,66 @@ describe('the owner\'s papers — written into the templates on boot (A27, stage
     expect(set.html).toContain(`ربط الحساب بكود الشركة (${INVENTED_PAPER_FACTS.payrollBankCode})`);
     expect(set.html).not.toContain('{{');
 
+    // «العقد بيطبع 4 نسخ … نموذج رقم 1 بيطبع نسختين … الباقي ورقه واحده», and no document-control line.
+    expect(set.html.match(/<section class="doc doc-contract"/g)).toHaveLength(4);
+    expect(set.html.match(/<section class="doc doc-form doc-scan"/g)).toHaveLength(2);
+    expect(set.html.match(/<section /g)).toHaveLength(4 + 2 + set.documents.length - 2);
+    expect(set.html).not.toContain('EGYCASH-HR-F');
+
     // A crew leader signs the weapon declaration and the ATM crew leader's card besides.
     const leader = await employeeIn(crewLeaderJob);
     const leaders = (await pack(leader.id)).body.data as HiringPackDto;
     const keys = leaders.documents.map((d) => d.key);
     expect(keys).toEqual(expect.arrayContaining([key('weapon'), key('card.atm-crew-leader')]));
     expect(keys).not.toContain(key('card.atm-specialist'));
+  });
+
+  /**
+   * «عايز أشيل 4 خانات … وأجيب مكانه ( الراتب ) … وزود معاهم كمان أجر/دخل الاشتراك» — the gross is the one
+   * figure of the salary that is typed; and «وأنا ممكن أغير فيه»: the number of copies is asked for.
+   */
+  it('counts the salary from the gross typed in, on the contract and form 1, and prints the copies asked for', async () => {
+    const employee = await employeeIn(specialistJob);
+    const papers = `/api/v1/hr/contracts/employee-papers/${employee.id}`;
+    const authed = (test: request.Test) => test.set('Authorization', `Bearer ${adminToken}`);
+    const valueOf = (data: EmployeePapersDto, k: string) => data.values.find((v) => v.key === k);
+
+    const saved = await authed(request(app).patch(`${papers}/values`)).send({
+      // A part typed on its own is not kept: the parts are counted.
+      overrides: [{ key: 'salary.gross', value: '8350' }, { key: 'salary.fixed', value: '1' }],
+      version: 0,
+    });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    const data = saved.body.data as EmployeePapersDto;
+    expect(valueOf(data, 'salary.gross')).toMatchObject({ value: '8,350', overridden: true });
+    expect(valueOf(data, 'salary.fixed')?.value).toBe('5,845');
+    expect(valueOf(data, 'salary.attendanceBonus')?.value).toBe('2,505');
+    expect(valueOf(data, 'salary.insurancePounds')?.value).toBe('6423');
+    expect(valueOf(data, 'salary.insurancePiasters')?.value).toBe('08');
+
+    const printWith = (contract: number, formOne: number) =>
+      authed(request(app).post('/api/v1/hr/contracts/hiring-pack')).send({
+        employeeId: employee.id,
+        keys: [key('contract'), key('insurance-form-1')],
+        copies: [{ key: key('contract'), copies: contract }, { key: key('insurance-form-1'), copies: formOne }],
+      });
+    const res = await printWith(2, 1);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const { html } = res.body.data as HiringPackDto;
+    expect(html.match(/<section class="doc doc-contract"/g)).toHaveLength(2);
+    expect(html.match(/<section class="doc doc-form doc-scan"/g)).toHaveLength(1);
+    expect(html).toContain('<td>٥٬٨٤٥ جنيها</td>');
+    expect(html).toContain('<td>٢٬٥٠٥ جنيها</td>');
+    expect(html).toContain('٨٬٣٥٠  ( فقط');
+    const boxes = (figures: string) => [...figures].map((c) => `<i>${c === ' ' ? '&nbsp;' : c}</i>`).join('');
+    expect(html).toContain(`<span class="at f1-subwage"><span class="cells c5 end">${boxes(' ٦٤٢٣')}</span></span>`);
+    expect(html).toContain(`<span class="at f1-subqirsh"><span class="cells c2">${boxes('٠٨')}</span></span>`);
+    expect(html).toContain(`<span class="at f1-totwage"><span class="cells c5 end">${boxes(' ٨٣٥٠')}</span></span>`);
+    // Its preview is the paper once, whatever a print gives.
+    const preview = await authed(request(app).post(`${papers}/preview`)).send({ key: key('insurance-form-1') });
+    expect((preview.body.data as { html: string }).html.match(/<section /g)).toHaveLength(1);
+
+    for (const refused of [0, 11, 1.5]) expect((await printWith(refused, 1)).status, String(refused)).toBe(400);
   });
 
   it('«مستندات الوظائف»: every department, its jobs, and what each prints there — saved, and printed so (A28)', async () => {

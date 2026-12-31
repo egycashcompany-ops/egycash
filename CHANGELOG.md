@@ -1516,6 +1516,18 @@ its entry here in the same PR.
 
 ### Changed
 
+- **The contract and the hiring papers as the owner prints them** (owner, 2026-12-31;
+  [contracts-module-design.md, A27 stage 2d](docs/12-planning/contracts-module-design.md)).
+  - «الراتب» replaces the contract's four boxes, as on «تسجيل موظف»: the gross is typed and the rest is counted, with
+    «أجر/دخل الاشتراك» (the gross ÷ 1.3) beside it. The same section is on «نموذج رقم (1)», which now prints that wage and
+    the gross of the person, not the fixed salary of their job.
+  - The contract has no «بسم الله الرحمن الرحيم», leaves the second party's name blank at the signatures, starts «البند
+    الثالث» on the second page and writes every date and number in Arabic figures.
+  - No paper prints the «EGYCASH-HR-F … Issue» line any more.
+  - The contract prints in four copies and «نموذج رقم (1)» in two. The number is under each and can be changed for that
+    print. With printing on both sides chosen in the print window, every copy starts on a sheet of its own and a one-page
+    paper has nothing behind it.
+  - The papers' templates are updated at the first start after the release, except one somebody edited.
 - **The job on «كارنيه الموظف» is the title alone** (owner, 2026-12-30). What a job's name carries between brackets is
   left off the card: «اخصائى صراف الى ( موتوسيكل )» prints as «اخصائى صراف الى». Every kind of crew leader prints as
   «قائد طاقم», so «قائد طاقم صراف الى» does too.

@@ -838,6 +838,41 @@ export const HIRING_PACK_CONTRACT_NOTES = [
 ] as const;
 export type HiringPackContractNote = (typeof HIRING_PACK_CONTRACT_NOTES)[number];
 
+/** «نموذج رقم (1)» — the social-insurance registration, by its template key. */
+export const INSURANCE_FORM_ONE_KEY = 'egycash.hiring.insurance-form-1';
+
+/** The most copies of one paper a print may ask for. */
+export const PAPER_COPIES_MAX = 10;
+
+/**
+ * How many copies of a paper one print gives unless another number is asked for (owner,
+ * 2026-12-31): four of the contract — one for each party, the labour office and the insurance, as
+ * its last clause says — two of «نموذج رقم (1)», one of every other paper.
+ */
+export const paperCopies = (paper: { key: string; kind: ContractTemplateKind }): number =>
+  paper.kind === 'contract' ? 4 : paper.key === INSURANCE_FORM_ONE_KEY ? 2 : 1;
+
+/**
+ * The papers whose number of copies was changed; the rest print `paperCopies`. A list, not a record
+ * by template key: the API drops every key with a dot in it from a request (`express-mongo-sanitize`),
+ * and a template's key has two.
+ */
+const PaperCopiesSchema = z
+  .array(
+    z
+      .object({
+        key: z.string().min(1).check(utf16Max(100)),
+        copies: zod3Number().check(integer()).min(1).max(PAPER_COPIES_MAX),
+      })
+      .strict(),
+  )
+  .max(60);
+export type PaperCopies = z.infer<typeof PaperCopiesSchema>;
+
+/** How many copies of a paper a print gives: the number asked for — the last one said — else its own. */
+export const copiesFor = (paper: { key: string; kind: ContractTemplateKind }, asked: PaperCopies = []): number =>
+  asked.filter((line) => line.key === paper.key).at(-1)?.copies ?? paperCopies(paper);
+
 export const HiringPackRequestSchema = z
   .object({
     employeeId: objectId(),
@@ -850,6 +885,7 @@ export const HiringPackRequestSchema = z
       .min(1)
       .max(60)
       .optional(),
+    copies: PaperCopiesSchema.optional(),
   })
   .strict();
 export type HiringPackRequest = z.infer<typeof HiringPackRequestSchema>;
@@ -1032,6 +1068,8 @@ export const RenderCandidatePapersSchema = z
       .max(60),
     /** A print keeps the employee code and records the print; a preview changes nothing. */
     print: z.boolean().default(false),
+    /** For a print; a preview shows each paper once. */
+    copies: PaperCopiesSchema.optional(),
   })
   .strict();
 export type RenderCandidatePapers = z.infer<typeof RenderCandidatePapersSchema>;
@@ -1089,6 +1127,7 @@ export const RenderCandidateBulkSchema = z
               .array(z.string().min(1).check(utf16Max(100)))
               .min(1)
               .max(60),
+            copies: PaperCopiesSchema.optional(),
           })
           .strict(),
       )
@@ -1139,6 +1178,7 @@ export const RenderEmployeeBulkSchema = z
               .array(z.string().min(1).check(utf16Max(100)))
               .min(1)
               .max(60),
+            copies: PaperCopiesSchema.optional(),
           })
           .strict(),
       )

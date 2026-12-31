@@ -7,10 +7,16 @@
 // A29 — the company's facts on the hiring papers (`company.*` but the name) come from «بيانات
 // الشركة في أوراق التعيين», read at most once per resolution. They are never typed per person: an
 // override of a company key is ignored and not recorded.
+//
+// THE SALARY IS ONE FIGURE, the gross: typed in for the person, else on their record. The basic pay,
+// the attendance allowance, the words and form 1's «أجر/دخل الاشتراك» are counted from it.
 import { type Types } from 'mongoose';
 import {
+  GROSS_SALARY_KEY,
   HIRING_PAPER_SETTING_FIELDS,
   amountInArabicWords,
+  amountOfText,
+  isGrossPart,
   salaryBreakdown,
   type ContractVariableIssueDto,
   type ContractVariableSource,
@@ -18,6 +24,7 @@ import {
   type HiringPaperSettingsValues,
   type MaritalStatus,
   type MilitaryStatus,
+  type SalaryBreakdown,
 } from '@ecms/contracts';
 import { getWeaponLicenceFacts } from '../../../../platform/directory';
 import { branchService, departmentService, jobTitleService, organizationService } from '../../../../platform/organization';
@@ -103,6 +110,38 @@ const money = (amount: number): string =>
     maximumFractionDigits: 2,
   });
 
+/** The pounds of an amount, or its two digits of piasters — as form 1 boxes them apart. */
+const boxed = (amount: number, part: 'pounds' | 'piasters'): string => {
+  const piasters = Math.round(amount * 100);
+  return part === 'pounds' ? String(Math.floor(piasters / 100)) : String(piasters % 100).padStart(2, '0');
+};
+
+/** The gross typed in for the person, when what was typed holds an amount. */
+const typedGross = (overrides: Record<string, string>): number | null =>
+  amountOfText(overrides[GROSS_SALARY_KEY] ?? '');
+
+/** The salary's figure for one key, from the one split the register screen shows (70% / 30% / ÷ 1.3). */
+const salaryFigure = (key: string, parts: SalaryBreakdown): string => {
+  switch (key) {
+    case 'salary.fixed':
+      return money(parts.fixed);
+    case 'salary.attendanceBonus':
+      return money(parts.attendanceBonus);
+    case 'salary.grossInWords':
+      return amountInArabicWords(parts.gross);
+    case 'salary.grossPounds':
+      return boxed(parts.gross, 'pounds');
+    case 'salary.grossPiasters':
+      return boxed(parts.gross, 'piasters');
+    case 'salary.insurancePounds':
+      return boxed(parts.insurance, 'pounds');
+    case 'salary.insurancePiasters':
+      return boxed(parts.insurance, 'piasters');
+    default:
+      return money(parts.gross);
+  }
+};
+
 /** The company's facts (A29), read on the first key that needs them and not again in one resolution. */
 type CompanyFacts = () => Promise<HiringPaperSettingsValues>;
 
@@ -112,6 +151,10 @@ const resolveFromData = async (key: string, input: ResolutionInput, companyFacts
   const fact = HIRING_PAPER_SETTING_FIELDS.find((def) => def.placeholder === key);
   // As stored: Latin digits. A scan page writes them in Arabic figures (`contract-render.ts`).
   if (fact !== undefined) return (await companyFacts())[fact.field];
+  if (key === GROSS_SALARY_KEY || isGrossPart(key)) {
+    const parts = salaryBreakdown(typedGross(input.overrides) ?? employee.employment.salary?.amount ?? null);
+    return parts === null ? '' : salaryFigure(key, parts);
+  }
   switch (key) {
     case 'employee.fullName':
       return employee.personal.fullNameAr;
@@ -146,15 +189,12 @@ const resolveFromData = async (key: string, input: ResolutionInput, companyFacts
     }
     case 'job.fixedSalaryPounds':
     case 'job.fixedSalaryPiasters': {
-      // «نموذج رقم (1)»: «أجر /دخل الاشتراك» and «الأجر الشامل» — the job's «الراتب الثابت» as the
-      // organization chart holds it, its pounds and its two digits of piasters. None: empty boxes.
+      // The job's «الراتب الثابت» as the organization chart holds it, its pounds and its two digits of
+      // piasters. None: empty boxes. (Form 1 printed it until 2026-12-31; a template may still.)
       const title = await jobTitleService.getById(String(employee.employment.jobTitleId)).catch(() => null);
       const amount = title?.fixedSalary?.amount;
       if (amount === undefined || amount === null) return '';
-      const piasters = Math.round(amount * 100);
-      return key === 'job.fixedSalaryPounds'
-        ? String(Math.floor(piasters / 100))
-        : String(piasters % 100).padStart(2, '0');
+      return boxed(amount, key === 'job.fixedSalaryPounds' ? 'pounds' : 'piasters');
     }
     case 'department.name': {
       const dep = await departmentService.getById(String(employee.employment.departmentId)).catch(() => null);
@@ -249,18 +289,6 @@ const resolveFromData = async (key: string, input: ResolutionInput, companyFacts
       return employee.personal.contact.email ?? '';
     case 'employee.insuranceNumber':
       return employee.insurance?.insuranceNumber ?? '';
-    case 'salary.gross':
-    case 'salary.fixed':
-    case 'salary.attendanceBonus':
-    case 'salary.grossInWords': {
-      // The one split the register screen shows (70% basic, 30% attendance), from the gross.
-      const parts = salaryBreakdown(employee.employment.salary?.amount ?? null);
-      if (parts === null) return '';
-      if (key === 'salary.gross') return money(parts.gross);
-      if (key === 'salary.fixed') return money(parts.fixed);
-      if (key === 'salary.attendanceBonus') return money(parts.attendanceBonus);
-      return amountInArabicWords(parts.gross);
-    }
     case 'company.name': {
       const org = await organizationService.get().catch(() => null);
       if (org === null) return '';
@@ -285,18 +313,22 @@ export const resolveContractVariables = async (
   const issues: ContractVariableIssueDto[] = [];
   let facts: Promise<HiringPaperSettingsValues> | null = null;
   const companyFacts: CompanyFacts = () => (facts ??= hiringPaperSettingsService.current());
+  const grossTyped = typedGross(input.overrides) !== null;
   for (const key of placeholders) {
     const catalogEntry = CONTRACT_VARIABLE_CATALOG.find((v) => v.key === key);
     const override = input.overrides[key];
     // A company fact is the company's, the same on every paper: a value typed for one person is
     // ignored, and nothing records it as theirs (owner decision 8, A29).
-    if (override !== undefined && override.trim() !== '' && !isCompanyFact(key)) {
+    // The gross typed in goes on as an amount, below: written as every other, its parts with it.
+    const asTyped = override !== undefined && override.trim() !== '' && !isCompanyFact(key);
+    if (asTyped && !(key === GROSS_SALARY_KEY && grossTyped)) {
       values.push({ key, value: override, source: 'override', overriddenBy: input.overriddenBy });
       continue;
     }
     const value = await resolveFromData(key, input, companyFacts);
-    const source: ContractVariableSource = catalogEntry?.source ?? 'contract';
-    values.push({ key, value, source, overriddenBy: null });
+    const fromTyped = grossTyped && (key === GROSS_SALARY_KEY || isGrossPart(key));
+    const source: ContractVariableSource = fromTyped ? 'override' : (catalogEntry?.source ?? 'contract');
+    values.push({ key, value, source, overriddenBy: fromTyped ? input.overriddenBy : null });
     if (value.trim() === '' && isRequiredVariable(key)) {
       const setting = HIRING_PAPER_SETTING_FIELDS.some((def) => def.placeholder === key);
       issues.push({

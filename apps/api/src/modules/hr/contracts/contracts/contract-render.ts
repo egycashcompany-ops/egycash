@@ -3,7 +3,6 @@
 // logo, signature blocks and the resolved variables substituted via the platform's pure
 // template engine. Deterministic by construction (A21): fixed page box, fixed font stack.
 import { type ContractTemplateDoc } from '../contract-templates/contract-template.model';
-import { BASMALA_PNG } from './basmala';
 import { NOSI_EMBLEM_JPG } from './nosi-emblem';
 import { FORM_ONE_PAGE_1_PNG, FORM_ONE_PAGE_2_PNG, FORM_ONE_SCAN_CSS } from './form-one-scan';
 import { type ContractVariableValue } from './contract.model';
@@ -43,9 +42,6 @@ const paperCss = (scope: string): string => `
   ${scope} table.band { width: auto; margin: 3mm auto; }
   ${scope} table.band td { background: #bfbfbf; border: 1px solid #111; padding: 0.5mm 10mm; font-weight: 700;
                            text-align: center; }
-  /* The document-control line at the foot of the page. */
-  ${scope} table.foot { width: 100%; border: none; margin: 0; font-size: 9pt; direction: ltr; }
-  ${scope} table.foot td { border: none; padding: 0; text-align: center; }
   /* «نموذج رقم (1)»: a row of digit boxes, one character each, written left to right (\`boxCells\`). */
   ${scope} .cells { display: inline-flex; vertical-align: middle; direction: ltr; unicode-bidi: isolate;
                     border: 1px solid #111; height: 6.5mm; font-weight: 700; }
@@ -65,15 +61,11 @@ const paperCss = (scope: string): string => `
 `;
 
 /**
- * The pictures a paper shows by a class, the words staying underneath, unseen: his contract's
- * «بسم الله الرحمن الرحيم» calligraphy (`basmala`) and the emblem heading «نموذج رقم (1)» (`nosi`).
- * Only in a document that uses one — the pictures are not small.
+ * The pictures a paper shows by a class, the words staying underneath, unseen: the emblem heading
+ * «نموذج رقم (1)» (`nosi`) and its scanned pages. Only in a document that uses one — the pictures
+ * are not small.
  */
 const pictureCss = (html: string): string =>
-  (html.includes('class="basmala"')
-    ? `.page p.basmala, .form-doc p.basmala { height: 11mm; margin: 0 0 2mm; color: transparent; overflow: hidden;
-                       background: url(${BASMALA_PNG}) center / contain no-repeat; }`
-    : '') +
   (html.includes('class="nosi"')
     ? `.page p.nosi, .form-doc p.nosi { height: 20mm; margin: 0 auto; color: transparent; overflow: hidden;
                        background: url(${NOSI_EMBLEM_JPG}) center / contain no-repeat; }`
@@ -86,7 +78,7 @@ const pictureCss = (html: string): string =>
  * Empty values write nothing: the form's own dots are the blank.
  */
 const scanCss = (): string => `
-  @page scan { margin: 0; @top-center { content: none; } @bottom-center { content: none; } }
+  @page scan { margin: 0; @top-center { content: none; } }
   .doc-form.doc-scan { page: scan; }
   .doc-scan .form-doc { display: block; min-height: 0; max-width: none; margin: 0; padding: 0; border: none; }
   .form-doc .scan { position: relative; width: ${(1700 * 297) / 2800}mm; height: 297mm; margin: 0 auto;
@@ -100,35 +92,28 @@ const scanCss = (): string => `
   @media screen { .doc-scan .form-doc .scan { margin-bottom: 8mm; box-shadow: 0 0 0 1px #ccc; } }
 ${FORM_ONE_SCAN_CSS}`;
 
-/** A doc-control line in a template's footer (`table.foot`), cell by cell as text — or null. */
-export const pageFootCells = (footerHtml: string): string[] | null => {
-  const table = /<table class="foot">([\s\S]*?)<\/table>/.exec(footerHtml);
-  if (table === null) return null;
-  const cells = [...(table[1] ?? '').matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)]
-    .map((cell) => (cell[1] ?? '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim())
-    .filter((text) => text !== '');
-  return cells.length === 0 ? null : cells;
-};
-
-/** Text as a CSS string — quotes, backslashes and `<` escaped, so it can never close the style. */
-const cssString = (text: string): string =>
-  `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/</g, '\\3c ').replace(/[\r\n]+/g, ' ')}"`;
+/**
+ * A paper's document-control line (`table.foot`: «EGYCASH-HR-F-… · Issue / Rev. no. · Issue date»)
+ * is not printed (owner, 2026-12-31: «عايز فى كله تشيل الكود اللى بيبقى مكتوب تحت»). His papers no
+ * longer carry one; a template somebody edited while they did still may.
+ */
+const withoutDocControl = (footerHtml: string): string =>
+  footerHtml.replace(/<table class="foot">[\s\S]*?<\/table>/g, '');
 
 /**
- * A contract whose footer is his doc-control line prints it at the foot of EVERY page, as his Word
- * file does — the page's own margin box — and, when `numbered`, the page number at the top from
- * the second page («- 2 -»). A printed set numbers only when it holds one contract: page numbers run
- * through the whole document. On screen (no pages) the line shows under the text instead.
+ * The page number at the top of a contract, from its second page («- ٢ -»), as his Word file has it:
+ * the page's own margin box. `counter(page)` runs through the whole document, so a printed set
+ * numbers here only when it holds one contract, once; the browser that prints several copies numbers
+ * each from its own first page (`print-sheets.ts` in the web app).
  */
-const pageFootCss = (footerHtml: string, numbered: boolean): string => {
-  const cells = pageFootCells(footerHtml);
-  if (cells === null) return '';
-  return `
-  @page { @bottom-center { content: ${cssString(cells.join('          '))}; white-space: pre; font-size: 9pt; color: #222; }
-          ${numbered ? '@top-center { content: "- " counter(page) " -"; font-size: 12pt; }' : ''} }
-  ${numbered ? '@page :first { @top-center { content: none; } }' : ''}
-  @media print { .page-foot { display: none; } }`;
-};
+const pageNumberCss = (language: 'ar' | 'en'): string => `
+  @page { @top-center { content: "- " counter(page${language === 'ar' ? ', arabic-indic' : ''}) " -"; font-size: 12pt; } }
+  @page :first { @top-center { content: none; } }`;
+
+/** A page's room for text, in millimetres: what the browser counts a paper's pages by. */
+const CONTRACT_BOX = '174x257';
+const FORM_BOX = '173.2x260.2';
+const BARE_BOX = '188x279';
 
 const PRINT_CSS = `
   @page { size: A4; margin: 20mm 18mm; }
@@ -147,6 +132,13 @@ const PRINT_CSS = `
   .integrity { font-size: 7.5pt; color: #666; margin-top: 6mm; direction: ltr; text-align: left; }
   .integrity img.qr { width: 20mm; height: 20mm; float: right; margin-left: 4mm; }
   header:empty, footer:empty { display: none; }
+  /* A clause's title never stands alone at the foot of a page, and a signature is never cut in two. */
+  .page p:has(+ ul), .page p:has(+ ol) { break-after: avoid; }
+  .page table.plain { break-inside: avoid; }
+  /* The first page's text fills its page, so what follows opens the second (\`withFirstPage\`). */
+  .page .firstpage { min-height: 256mm; }
+  /* «كل الأرقام عربي في العقد»: the obligations' own numbers too. */
+  html[lang='ar'] .page ol { list-style-type: arabic-indic; }
 ${paperCss('.page')}`;
 
 export interface RenderOptions {
@@ -165,6 +157,32 @@ export interface RenderOptions {
       }
     | undefined;
 }
+
+const ARABIC_FIGURES = '٠١٢٣٤٥٦٧٨٩';
+const RLM = '\u200F';
+
+/** One word in Arabic figures — a word with a Latin letter in it (an e-mail address, a code) is not. */
+const arabicWord = (word: string): string =>
+  /[A-Za-z]/.test(word)
+    ? word
+    : word
+        // The day stays first, on the right: `٣١/١٢/٢٠٢٦` alone would be laid out year-first.
+        .replace(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g, `$1${RLM}/$2${RLM}/$3`)
+        .replace(/\d{1,3}(?:,\d{3})+(?!\d)/g, (amount) => amount.replace(/,/g, '٬'))
+        .replace(/(\d)\.(?=\d)/g, '$1٫')
+        .replace(/\d/g, (figure) => ARABIC_FIGURES[Number(figure)] ?? figure);
+
+/**
+ * A paper written in Arabic figures — «نموذج رقم (1)» («كل الارقام بالعربي») and the contract
+ * («عايز كل الأرقام عربي في العقد.. تواريخ وأرقام ورقم قومي وهكذا»): the numbers, the dates, the
+ * amounts, the national ID, the telephone. Only the text changes, never a tag or an entity.
+ */
+export const arabicFigures = (html: string): string =>
+  html.replace(
+    />([^<]+)(?=<)/g,
+    (_whole, text: string) =>
+      `>${text.replace(/&#?\w+;|[^\s&]+/g, (word) => (word.startsWith('&') ? word : arabicWord(word)))}`,
+  );
 
 /** Substitute {{key}} → value across a section (missing keys render as empty). */
 const substitute = (html: string, values: ContractVariableValue[]): string => {
@@ -188,12 +206,23 @@ const brandCssFor = (branding: RenderOptions['branding'], scope = ''): string =>
                transform: rotate(-35deg); font-size: 46pt; font-weight: 700;
                color: ${branding.primaryColor}; opacity: 0.07; pointer-events: none; }`;
 
+/**
+ * A contract whose clause says it opens the second page (`page2`, his third clause): the text before
+ * it is given a page's height. Not a forced break: text longer than a page — another font, a long
+ * address — runs on to the second page and the clause follows it there, no page left half empty.
+ */
+const withFirstPage = (bodyHtml: string): string => {
+  const at = bodyHtml.search(/<p class="[^"]*\bpage2\b/);
+  return at <= 0 ? bodyHtml : `<div class="firstpage">${bodyHtml.slice(0, at)}</div>${bodyHtml.slice(at)}`;
+};
+
 /** The contract's page content — everything inside `<body>` — shared by the document and the set. */
 const contractBody = (
   template: Pick<ContractTemplateDoc, 'sections' | 'signatures' | 'language'>,
   values: ContractVariableValue[],
   options: RenderOptions,
 ): string => {
+  const figures = template.language === 'ar' ? arabicFigures : (html: string): string => html;
   const signatures = template.signatures
     .map(
       (block) => `
@@ -228,18 +257,20 @@ const contractBody = (
       ? ''
       : `<div class="brand-footer">${branding.footerText}</div>`;
 
+  const header = `${logo}${substitute(template.sections.header, values)}`;
+  const footer = `${substitute(withoutDocControl(template.sections.footer), values)}${brandFooter}`;
+  const body = substitute(template.sections.body, values);
+  // Everything but the integrity line: its hash and time are read by a machine.
+  const page = figures(`
+    ${brandHeader}
+    <header>${header}</header>
+    <main>${brandHeader === '' && header === '' ? withFirstPage(body) : body}</main>
+    ${signatures === '' ? '' : `<div class="signatures">${signatures}</div>`}
+    <footer>${footer}`);
+
   return `
   ${watermark}
-  <div class="page">
-    ${brandHeader}
-    <header>${logo}${substitute(template.sections.header, values)}</header>
-    <main>${substitute(template.sections.body, values)}</main>
-    <div class="signatures">${signatures}</div>
-    <footer>${
-      pageFootCells(template.sections.footer) === null
-        ? substitute(template.sections.footer, values)
-        : `<div class="page-foot">${substitute(template.sections.footer, values)}</div>`
-    }${brandFooter}${integrity}</footer>
+  <div class="page">${page}${integrity}</footer>
   </div>`;
 };
 
@@ -251,7 +282,7 @@ export const renderContractHtml = (
   const dir = template.language === 'ar' ? 'rtl' : 'ltr';
   return `<!doctype html>
 <html lang="${template.language}" dir="${dir}">
-<head><meta charset="utf-8" /><style>${PRINT_CSS}${brandCssFor(options.branding)}${pictureCss(template.sections.header + template.sections.body)}${pageFootCss(template.sections.footer, true)}</style></head>
+<head><meta charset="utf-8" /><style>${PRINT_CSS}${brandCssFor(options.branding)}${pictureCss(template.sections.header + template.sections.body)}${pageNumberCss(template.language)}</style></head>
 <body>
 ${contractBody(template, values, options)}
 </body>
@@ -285,7 +316,7 @@ const FORM_CSS = `
   @page form { margin: 12mm; border: 1.5px solid #111; padding: 6mm; }
   .doc-form { page: form; }
   /* A form with its own head prints on the bare page: the authority's layout, no frame. */
-  @page bare { margin: 9mm 11mm; @top-center { content: none; } @bottom-center { content: none; } }
+  @page bare { margin: 9mm 11mm; @top-center { content: none; } }
   .doc-form.doc-bare { page: bare; }
   /* The authority's form is dense: his two Legal pages on A4. */
   .doc-bare .form-doc { font-size: 10.5pt; line-height: 1.3; min-height: 0; }
@@ -313,8 +344,8 @@ const FORM_CSS = `
   .form-doc ul, .form-doc ol { margin: 0 0 2.5mm; }
   .form-doc td, .form-doc th { padding: 1mm 2.5mm; }
   .form-doc table { margin-bottom: 2.5mm; }
-  /* A contract's page foot and number (\`pageFootCss\`) are not the forms'. */
-  @page form { @top-center { content: none; } @bottom-center { content: none; } }
+  /* A contract's page number (\`pageNumberCss\`) is not the forms'. */
+  @page form { @top-center { content: none; } }
 ${paperCss('.form-doc')}`;
 
 /** A form printed on the authority's own scanned pages (class `scan`, «نموذج رقم (1)»). */
@@ -325,6 +356,12 @@ const onScan = (template: Pick<ContractTemplateDoc, 'sections'>): boolean =>
 const ownHead = (template: Pick<ContractTemplateDoc, 'sections'>): boolean =>
   /class="[^"]*\bownhead\b/.test(template.sections.header) || onScan(template);
 
+/** How the browser counts a form's pages: the scan has its own, any other form runs in its box. */
+const pagesOf = (template: Pick<ContractTemplateDoc, 'sections'>): string =>
+  onScan(template)
+    ? `data-pages="${(template.sections.body.match(/class="scan\b/g) ?? []).length}"`
+    : `data-box="${ownHead(template) ? BARE_BOX : FORM_BOX}"`;
+
 /**
  * A form's section: framed on the `form` page; on the bare page when it brings its own head; on
  * the margin-less `scan` page when it is the authority's own pages.
@@ -334,7 +371,7 @@ const formSection = (
   html: string,
   pageBreak = '',
 ): string =>
-  `<section class="doc doc-form${onScan(template) ? ' doc-scan' : ownHead(template) ? ' doc-bare' : ''}"${pageBreak}>${html}</section>`;
+  `<section class="doc doc-form${onScan(template) ? ' doc-scan' : ownHead(template) ? ' doc-bare' : ''}" ${pagesOf(template)}${pageBreak}>${html}</section>`;
 
 /** Text safe inside HTML. */
 const escapeHtml = (text: string): string =>
@@ -362,22 +399,6 @@ const boxCells = (html: string, values: Map<string, string>): string =>
     return `<span class="cells c${count}${end ?? ''}">${boxes.join('')}</span>`;
   });
 
-const ARABIC_FIGURES = '٠١٢٣٤٥٦٧٨٩';
-
-/**
- * The scanned «نموذج رقم (1)» filled in Arabic figures — «كل الارقام بالعربي»: the numbers, the
- * dates, the wages, the codes, the telephone. Only the text changes, never a tag's classes (`c14`,
- * `f1-occ1`) or an entity; an e-mail address (`f1-email`) keeps its own figures.
- */
-export const arabicFigures = (html: string): string =>
-  html.replace(
-    /(<span class="at f1-email">[^<]*<\/span>)|>([^<]+)(?=<)/g,
-    (whole: string, email: string | undefined, text: string | undefined) =>
-      email !== undefined || text === undefined
-        ? whole
-        : `>${text.replace(/&#?\w+;|[0-9]/g, (m) => (m.length === 1 ? (ARABIC_FIGURES[Number(m)] ?? m) : m))}`,
-  );
-
 const formBody = (
   template: Pick<ContractTemplateDoc, 'sections' | 'signatures' | 'language'>,
   values: ContractVariableValue[],
@@ -401,6 +422,7 @@ const formBody = (
         </div>`,
     )
     .join('\n');
+  const footer = withoutDocControl(template.sections.footer);
   // A paper with its own head («نموذج رقم (1)», the authority's form) wears no company letterhead.
   const letterheadHtml = ownHead(template)
     ? ''
@@ -414,7 +436,7 @@ const formBody = (
     ${fill(template.sections.header)}
     <main>${fill(template.sections.body)}</main>
     ${signatures === '' ? '' : `<div class="signatures">${signatures}</div>`}
-    ${template.sections.footer.trim() === '' ? '' : `<div class="form-foot">${fill(template.sections.footer)}</div>`}
+    ${footer.trim() === '' ? '' : `<div class="form-foot">${fill(footer)}</div>`}
   </div>`;
 };
 
@@ -435,7 +457,7 @@ ${formSection(template, formBody(template, values, letterhead))}
 };
 
 /** One document of the printed set: the contract (as generated) or a form for the employee's job. */
-export type HiringPackPart =
+export type HiringPackPart = { /** How many times it prints; once, unless said. */ copies?: number } & (
   | {
       kind: 'contract';
       template: Pick<ContractTemplateDoc, 'sections' | 'signatures' | 'language'>;
@@ -446,12 +468,27 @@ export type HiringPackPart =
       kind: 'form';
       template: Pick<ContractTemplateDoc, 'sections' | 'signatures' | 'language'>;
       values: ContractVariableValue[];
-    };
+    }
+);
+
+/** A part of the set as a section, waiting only for where it stands: its body is written once. */
+const sectionOf = (part: HiringPackPart, letterhead: Letterhead): ((pageBreak: string) => string) => {
+  if (part.kind === 'form') {
+    const body = formBody(part.template, part.values, letterhead);
+    return (pageBreak) => formSection(part.template, body, pageBreak);
+  }
+  const body = contractBody(part.template, part.values, part.options);
+  const figures = part.template.language === 'ar' ? ARABIC_FIGURES : '0123456789';
+  return (pageBreak) =>
+    `<section class="doc doc-contract" data-box="${CONTRACT_BOX}" data-figures="${figures}"${pageBreak}>${body}</section>`;
+};
 
 /**
  * Everything one employee signs on joining, as ONE document: each part starts on a fresh page, so
- * a single print gives the whole set in order. The contract keeps its branding inside its own
- * section; the forms wear the letterhead.
+ * a single print gives the whole set in order, each part as many times as its `copies`. The contract
+ * keeps its branding inside its own section; the forms wear the letterhead. Each section says how its
+ * pages are counted (`data-box`, `data-pages`) and, for a contract, the figures they are numbered in
+ * (`data-figures`): the browser that prints the set starts every copy on the front of a sheet.
  */
 export const renderHiringPackHtml = (
   parts: readonly HiringPackPart[],
@@ -460,19 +497,18 @@ export const renderHiringPackHtml = (
 ): string => {
   const dir = language === 'ar' ? 'rtl' : 'ltr';
   const contract = parts.find((part) => part.kind === 'contract');
-  const contracts = parts.filter((part) => part.kind === 'contract').length;
+  const contracts = parts.reduce((sum, part) => sum + (part.kind === 'contract' ? part.copies ?? 1 : 0), 0);
   const brandCss =
     (contract?.kind === 'contract'
       ? brandCssFor(contract.options.branding, '.doc-contract') +
-        pageFootCss(contract.template.sections.footer, contracts === 1)
+        (contracts === 1 ? pageNumberCss(contract.template.language) : '')
       : '') + pictureCss(parts.map((part) => part.template.sections.header + part.template.sections.body).join(''));
   const sections = parts
-    .map((part, index) => {
-      const pageBreak = index === 0 ? '' : ' style="break-before: page;"';
-      return part.kind === 'contract'
-        ? `<section class="doc doc-contract"${pageBreak}>${contractBody(part.template, part.values, part.options)}</section>`
-        : formSection(part.template, formBody(part.template, part.values, letterhead), pageBreak);
+    .flatMap((part) => {
+      const write = sectionOf(part, letterhead);
+      return Array.from({ length: part.copies ?? 1 }, () => write);
     })
+    .map((write, index) => write(index === 0 ? '' : ' style="break-before: page;"'))
     .join('\n');
   return `<!doctype html>
 <html lang="${language}" dir="${dir}">

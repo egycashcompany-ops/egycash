@@ -2432,16 +2432,7 @@ export const hrModule: ModuleManifest = {
         const payload = envelope.payload as { employeeId?: string };
         if (typeof payload.employeeId === 'string') {
           await leaveRequestService.onEmployeeExited(payload.employeeId);
-        }
-      },
-    },
-    {
-      // The annual leave they proposed goes with them (leave design §19).
-      event: 'hr.employee.exited',
-      handlerId: 'leave.planRemoval',
-      handler: async (envelope) => {
-        const payload = envelope.payload as { employeeId?: string };
-        if (typeof payload.employeeId === 'string') {
+          // The annual leave they proposed goes with them (§19).
           await leavePlanService.onEmployeeExited(payload.employeeId);
         }
       },

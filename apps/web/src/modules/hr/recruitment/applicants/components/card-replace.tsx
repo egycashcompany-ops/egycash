@@ -16,6 +16,7 @@ import { staffReplaceCard } from '../../applicant-documents/api/applicant-docume
 export const refreshCardQueries = async (qc: QueryClient, applicantId: string): Promise<void> => {
   await qc.invalidateQueries({ queryKey: detailKey('hr', 'applicants', applicantId) });
   await qc.invalidateQueries({ queryKey: ['hr', 'idCardHistory', applicantId] });
+  void qc.invalidateQueries({ queryKey: detailKey('hr', 'applicantFolders', applicantId) });
 };
 
 /** A hidden image input; `trigger` renders whatever opens it (a button, an icon). */

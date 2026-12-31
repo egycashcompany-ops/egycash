@@ -79,6 +79,35 @@ class FileRepository extends BaseRepository<FileDoc> {
       .exec();
   }
 
+  /** What the group's current version is tagged and called, read inside `session`. */
+  async latestLabels(
+    groupId: Types.ObjectId,
+    session: ClientSession,
+  ): Promise<Pick<FileDoc, 'tags' | 'displayName'> | null> {
+    return this.model
+      .findOne({ groupId, isLatest: true } as QueryFilter<FileDoc>)
+      .select({ tags: 1, displayName: 1 })
+      .session(session)
+      .lean<Pick<FileDoc, 'tags' | 'displayName'>>()
+      .exec();
+  }
+
+  /** Tags and names every version of a group, inside `session`. See `fileService.relabel`. */
+  async relabelGroup(
+    groupId: Types.ObjectId,
+    labels: Pick<FileDoc, 'tags' | 'displayName'>,
+    by: string,
+    session: ClientSession,
+  ): Promise<void> {
+    await this.model
+      .updateMany({ groupId } as QueryFilter<FileDoc>, {
+        $set: { ...labels, updatedBy: new Types.ObjectId(by) },
+        $inc: { __v: 1 },
+      })
+      .session(session)
+      .exec();
+  }
+
   async listVersions(groupId: Types.ObjectId): Promise<FileDoc[]> {
     return this.model
       .find({ groupId, isDeleted: false } as QueryFilter<FileDoc>)

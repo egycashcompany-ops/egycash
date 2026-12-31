@@ -11,6 +11,15 @@ its entry here in the same PR.
 
 ### Added
 
+- **«تبديل الوجه والظهر» on an applicant's ID card** (the owner, 2026-12-31: «أوقات بيرفعوا صورة الظهر الأول ثم الوجه ..
+  عايز إمكانية عمل Swap بين الأتنين»). One button on the card «بطاقة الرقم القومي» trades the front and the back that
+  were uploaded in each other's place.
+  - Each picture takes its whole edit history with it, so the applicant's folder, the interview and the security check's
+    papers find the right side. Nothing is uploaded again and no version is added. Papers already printed for a batch, and
+    the copy of the card an employee was hired with, stay as they were made.
+  - It shows when both sides are on file, for whoever may already replace the pictures (`applicantDocument.review`).
+    Pressing it again puts them back. The applicant's timeline says who did it.
+  - `POST /hr/applicant-documents/:applicantId/card/swap`. No new permission.
 - **«مقترح الإجازات السنوية» and «الإجازات المتوقعة»** (the owner, 2026-12-31: «يفتح Calendar يختار منه الموظف مقترح
   لأجازاته السنوية ولما يختار يقلل من المتبقى له .. (بس كل دا زى مقترح مش بيقلل فعلى)»;
   [leave design §19](docs/12-planning/leave-management-design.md)).

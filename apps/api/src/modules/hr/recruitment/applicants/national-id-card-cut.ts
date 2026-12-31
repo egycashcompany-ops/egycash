@@ -164,7 +164,7 @@ export const autoFixCardFile = async (input: {
     }
     throw error;
   }
-  await recordAutoFix(current, tagged ?? cut.side, filed.fileVersion, input.actor);
+  await recordAutoFix(filed, taggedSide(filed) ?? cut.side, input.actor);
   if (cut.portrait !== undefined) await fileCardPortrait(current, cut.portrait, input.actor, true);
   return {
     outcome: 'fixed',
@@ -273,9 +273,9 @@ const isNoLongerLatest = async (
 const recordAutoFix = async (
   file: FileDoc,
   side: NationalIdCardSide,
-  fileVersion: number,
   actor: AuthContext | null,
 ): Promise<void> => {
+  const { fileVersion } = file;
   const applicantId = file.entityRef.entityId;
   try {
     await auditService.record({
@@ -302,7 +302,9 @@ const recordAutoFix = async (
       type: 'idCardReplaced',
       subject: { key: nationalIdCardTag(side) },
       note: NATIONAL_ID_CARD_AUTO_FIX_NOTE,
-      discriminator: `${nationalIdCardTag(side)}:v${String(fileVersion)}`,
+      // The version's own id: a side's version number comes round again once the front and the back
+      // have traded places.
+      discriminator: `${nationalIdCardTag(side)}:v${String(fileVersion)}:${String(file._id)}`,
       metadata: { side, fileVersion, edited: true, automatic: true },
     });
   } catch (error) {

@@ -8,12 +8,13 @@
 //   · the run walks every card once, skips the ones fixed before, hears a stop between cards,
 //     carries on from where it stopped, and stops by itself when the reader goes down — or at
 //     once, saying why, when the worker taking its jobs has no reader set up at all;
-//   · the run is behind its own key: a reviewer can fix one card, not everybody's.
+//   · the run is behind its own key: a reviewer can fix one card, not everybody's;
+//   · a front and a back filed the wrong way round trade places, each with its own history.
 //
 // Every «photo» here is a few made-up bytes; the fake reader decides by what they say.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import {
   NATIONAL_ID_CARD_AUTO_FIX_NOTE,
@@ -45,6 +46,7 @@ import { resolveNationalIdCardCategoryId } from '../../src/modules/hr/recruitmen
 import { rbacService } from '../../src/platform/rbac';
 import { userService } from '../../src/platform/users';
 import { settingsService } from '../../src/platform/settings';
+import { getStorageProvider } from '../../src/infrastructure/storage';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
 import { mutated } from './helpers/workflow-envelope';
@@ -691,5 +693,184 @@ describe('the holder’s portrait is cut from the front, where it is printed', (
     } finally {
       cut = usual;
     }
+  });
+});
+
+describe('a front and a back filed the wrong way round trade places', () => {
+  const swap = (
+    applicantId: string,
+    frontFileId: string,
+    backFileId: string,
+    token = reviewerToken,
+  ): request.Test =>
+    request(app)
+      .post(`${DOCS}/${applicantId}/card/swap`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ frontFileId, backFileId });
+
+  /** The card images on the applicant's file now, by the side they are tagged with. */
+  const onFile = async (applicantId: string): Promise<Record<NationalIdCardSide, FileDto[]>> => {
+    const res = await request(app)
+      .get(`/api/v1/hr/applicants/${applicantId}/attachments`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    const tagged = (side: NationalIdCardSide): FileDto[] =>
+      data<FileDto[]>(res).filter((f) => f.tags.includes(nationalIdCardTag(side)));
+    return { front: tagged('front'), back: tagged('back'), portrait: tagged('portrait') };
+  };
+
+  /** The sides the applicant's history names for the card changes that carry this note. */
+  const onTimeline = async (applicantId: string, note: string): Promise<unknown[]> => {
+    const res = await request(app)
+      .get(`/api/v1/hr/applicants/${applicantId}/timeline`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    return data<{ type: string; note: string | null; metadata: { side?: string } }[]>(res)
+      .filter((e) => e.type === 'idCardReplaced' && e.note === note)
+      .map((e) => e.metadata.side);
+  };
+  const swapsOnTimeline = async (applicantId: string): Promise<number> =>
+    (await onTimeline(applicantId, 'تبديل الوجه والظهر')).length;
+
+  /** HR turns one picture by hand, in an editor that was opened on `fileId`. */
+  const turn = (
+    applicantId: string,
+    side: NationalIdCardSide,
+    note: string,
+    fileId: string,
+  ): request.Test =>
+    request(app)
+      .post(`${DOCS}/${applicantId}/card/${side}/edit`)
+      .set('Authorization', `Bearer ${reviewerToken}`)
+      .field('note', note)
+      .field('fileId', fileId)
+      .attach('file', Buffer.from('made-up-turned'), {
+        filename: 'turned.jpg',
+        contentType: 'image/jpeg',
+      });
+
+  const both = async (nationalId: string, phone: string): Promise<ApplicantDto> =>
+    register(nationalId, phone, [
+      { photo: 'made-up-the-back', side: 'front' },
+      { photo: 'made-up-the-front', side: 'back' },
+      { photo: 'made-up-the-face', side: 'portrait' },
+    ]);
+
+  it('moves each picture, with its whole history, to the other side', async () => {
+    const who = await both('29001011200021', '01000007021');
+    const [front, back, face] = [
+      await history(who.id, 'front'),
+      await history(who.id, 'back'),
+      await history(who.id, 'portrait'),
+    ];
+    // Both were cut after filing: two versions each, and all of them have to move.
+    expect(front.versions).toHaveLength(2);
+    expect(back.versions).toHaveLength(2);
+
+    const res = await swap(who.id, newest(front).fileId, newest(back).fileId);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(data<{ swapped: boolean }>(res).swapped).toBe(true);
+
+    expect((await history(who.id, 'front')).versions).toEqual(back.versions);
+    expect((await history(who.id, 'back')).versions).toEqual(front.versions);
+    expect((await history(who.id, 'portrait')).versions).toEqual(face.versions);
+
+    const now = await onFile(who.id);
+    expect(now.front.map((f) => f.id)).toEqual([newest(back).fileId]);
+    expect(now.back.map((f) => f.id)).toEqual([newest(front).fileId]);
+    expect(now.front[0]?.displayName).toBe('متقدم تجريبي للاختبار — بطاقة الرقم القومي (الوجه)');
+    expect(now.back[0]?.displayName).toBe('متقدم تجريبي للاختبار — بطاقة الرقم القومي (الظهر)');
+    expect(await swapsOnTimeline(who.id)).toBe(1);
+  });
+
+  it('is not undone by a second press, and can be undone on purpose', async () => {
+    const who = await both('29001011200022', '01000007022');
+    const wasFront = newest(await history(who.id, 'front')).fileId;
+    const wasBack = newest(await history(who.id, 'back')).fileId;
+
+    const presses = await Promise.all([
+      swap(who.id, wasFront, wasBack),
+      swap(who.id, wasFront, wasBack),
+    ]);
+    expect(presses.map((r) => r.status)).toEqual([200, 200]);
+    // One of the two did it; the other found it done.
+    expect(presses.filter((r) => data<{ swapped: boolean }>(r).swapped)).toHaveLength(1);
+    const again = await swap(who.id, wasFront, wasBack);
+    expect(data<{ swapped: boolean }>(again).swapped).toBe(false);
+    expect((await onFile(who.id)).front.map((f) => f.id)).toEqual([wasBack]);
+    expect(await swapsOnTimeline(who.id)).toBe(1);
+
+    // The screen now shows them the other way round, and so does what it sends.
+    expect(data<{ swapped: boolean }>(await swap(who.id, wasBack, wasFront)).swapped).toBe(true);
+    expect((await onFile(who.id)).front.map((f) => f.id)).toEqual([wasFront]);
+    expect(await swapsOnTimeline(who.id)).toBe(2);
+  });
+
+  it('leaves every later change of either side on the applicant’s history', async () => {
+    const who = await both('29001011200026', '01000007026');
+    const wasFront = newest(await history(who.id, 'front')).fileId;
+    const wasBack = newest(await history(who.id, 'back')).fileId;
+    // The front's third version, then the other picture's third version once it is the front.
+    expect((await turn(who.id, 'front', 'تدوير قبل التبديل', wasFront)).status).toBe(200);
+    expect((await swap(who.id, wasFront, wasBack)).status).toBe(200);
+    expect((await turn(who.id, 'front', 'تدوير بعد التبديل', wasBack)).status).toBe(200);
+    expect(newest(await history(who.id, 'front')).fileVersion).toBe(3);
+    expect(await onTimeline(who.id, 'تدوير قبل التبديل')).toEqual(['front']);
+    expect(await onTimeline(who.id, 'تدوير بعد التبديل')).toEqual(['front']);
+  });
+
+  it('files an edit on the picture it was made on, though it changed sides meanwhile', async () => {
+    const who = await both('29001011200027', '01000007027');
+    const wasFront = newest(await history(who.id, 'front')).fileId;
+    const wasBack = newest(await history(who.id, 'back')).fileId;
+    // The editor was opened on the front; the sides trade; then the edit is saved.
+    expect((await swap(who.id, wasFront, wasBack)).status).toBe(200);
+    const saved = await turn(who.id, 'front', 'تدوير متأخر', wasFront);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(data<NationalIdCardHistoryDto>(saved).side).toBe('back');
+    expect(newest(await history(who.id, 'back')).note).toBe('تدوير متأخر');
+    expect(newest(await history(who.id, 'front')).fileId).toBe(wasBack);
+    expect(await onTimeline(who.id, 'تدوير متأخر')).toEqual(['back']);
+    // Another applicant's picture is no picture of this card.
+    expect((await turn(a.id, 'front', 'تدوير', wasFront)).status).toBe(400);
+  });
+
+  it('holds when a new version is being saved at that moment', async () => {
+    const who = await both('29001011200023', '01000007023');
+    const wasFront = newest(await history(who.id, 'front')).fileId;
+    const wasBack = newest(await history(who.id, 'back')).fileId;
+    const storage = getStorageProvider();
+    const put = storage.put.bind(storage);
+    // The bytes of the front's next version are on their way to the store when the sides trade.
+    const spy = vi.spyOn(storage, 'put').mockImplementationOnce(async (...args) => {
+      expect((await swap(who.id, wasFront, wasBack)).status).toBe(200);
+      return put(...args);
+    });
+    try {
+      expect((await fixOne(who.id, 'front')).status).toBe(200);
+    } finally {
+      spy.mockRestore();
+    }
+    const now = await onFile(who.id);
+    expect(now.front.map((f) => f.id)).toEqual([wasBack]);
+    expect(now.back).toHaveLength(1);
+    expect(now.back[0]?.fileVersion).toBe(3);
+  });
+
+  it('refuses anything but the front and the back of this applicant’s card', async () => {
+    const who = await both('29001011200024', '01000007024');
+    const other = await both('29001011200025', '01000007025');
+    const front = newest(await history(who.id, 'front')).fileId;
+    const back = newest(await history(who.id, 'back')).fileId;
+    const face = newest(await history(who.id, 'portrait')).fileId;
+    const othersBack = newest(await history(other.id, 'back')).fileId;
+
+    expect((await swap(who.id, front, face)).status).toBe(400);
+    expect((await swap(who.id, front, front)).status).toBe(400);
+    expect((await swap(who.id, front, othersBack)).status).toBe(400);
+    expect((await swap(who.id, front, 'f'.repeat(24))).status).toBe(404);
+    expect((await onFile(who.id)).front.map((f) => f.id)).toEqual([front]);
+    expect((await onFile(who.id)).back.map((f) => f.id)).toEqual([back]);
+    expect((await onFile(other.id)).back.map((f) => f.id)).toEqual([othersBack]);
   });
 });

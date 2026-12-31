@@ -9,7 +9,9 @@ import {
   APPLICANT_DOCUMENT_REVIEW_STATUSES,
   HrApplicantDocumentEvents,
   NATIONAL_ID_CARD_AUTO_FIX_NOTE,
+  NATIONAL_ID_CARD_SIDES,
   nationalIdCardTag,
+  type EditNationalIdCard,
   type NationalIdCardAutoFixDto,
   type NationalIdCardHistoryDto,
   type NationalIdCardSide,
@@ -18,11 +20,12 @@ import {
   type ApplicantDocumentSetDto,
   type ApplicantDocumentSlotDto,
   type ReviewApplicantDocument,
+  type SwapNationalIdCardSides,
   type UploadApplicantDocument,
 } from '@ecms/contracts';
 import { emit } from '../../../../platform/kernel/event-bus';
 import { auditService } from '../../../../platform/audit';
-import { fileService, type UploadedBinary } from '../../../../platform/files';
+import { fileService, type FileDoc, type UploadedBinary } from '../../../../platform/files';
 import { jobTitleService } from '../../../../platform/organization';
 import { userService } from '../../../../platform/users';
 import {
@@ -69,6 +72,29 @@ const CARD_SIDE_AR: Record<NationalIdCardSide, string> = {
   back: 'الظهر',
   portrait: 'الصورة الشخصية',
 };
+
+/**
+ * One filed version of one side, for the applicant's timeline. The version's own id is part of it:
+ * a side's version number comes round again once the front and the back have traded places, and a
+ * repeated key would drop the second entry without a word.
+ */
+const cardVersionKey = (side: NationalIdCardSide, file: FileDoc): string =>
+  `${nationalIdCardTag(side)}:v${String(file.fileVersion)}:${String(file._id)}`;
+
+/** What a filed card image is called: whose it is, and which side it shows. */
+const cardFileName = (applicant: ApplicantDoc, side: NationalIdCardSide): string =>
+  `${applicant.fullNameAr} — بطاقة الرقم القومي (${CARD_SIDE_AR[side]})`;
+
+/** Is this a picture of that side of this applicant's card? */
+const isCardSide = (file: FileDoc, applicantId: string, side: NationalIdCardSide): boolean =>
+  file.entityRef.moduleId === 'hr' &&
+  file.entityRef.entityType === 'applicant' &&
+  file.entityRef.entityId === applicantId &&
+  file.tags.includes(nationalIdCardTag(side));
+
+/** The side of this applicant's card a picture is filed on; undefined when it is none of theirs. */
+const cardSideOf = (file: FileDoc, applicantId: string): NationalIdCardSide | undefined =>
+  NATIONAL_ID_CARD_SIDES.find((side) => isCardSide(file, applicantId, side));
 
 const factsOf = (doc: ApplicantDocumentTypeDoc): DocumentTypeFacts => ({
   id: String(doc._id),
@@ -623,7 +649,7 @@ class ApplicantDocumentService {
               entityType: 'applicant',
               entityId: applicantId,
               categoryId: await resolveNationalIdCardCategoryId(),
-              displayName: `${applicant.fullNameAr} — بطاقة الرقم القومي (${CARD_SIDE_AR[side]})`,
+              displayName: cardFileName(applicant, side),
               visibility: 'private',
               tags: [nationalIdCardTag(side)],
             },
@@ -646,7 +672,7 @@ class ApplicantDocumentService {
       actorKind: 'user',
       type: 'idCardReplaced',
       subject: { key: nationalIdCardTag(side) },
-      discriminator: `${nationalIdCardTag(side)}:v${String(file.fileVersion)}`,
+      discriminator: cardVersionKey(side, file),
       metadata: { side, fileVersion: file.fileVersion },
     });
     return { fileId: String(file._id) };
@@ -673,28 +699,34 @@ class ApplicantDocumentService {
    * HR's rotate / crop of one card image. The edited picture becomes the next VERSION of the same
    * file — so every screen, the security-check PDF and the employee file show it — while the
    * original and every earlier edit stay in the history, each with who made it and when.
+   *
+   * The edit belongs to the picture it was made on (`fileId`), not to the side: the front and the
+   * back may have traded places since the editor was opened.
    */
   async editCard(
     ctx: AuthContext,
     applicantId: string,
     side: NationalIdCardSide,
     binary: UploadedBinary,
-    note: string,
+    { note, fileId }: EditNationalIdCard,
   ): Promise<NationalIdCardHistoryDto> {
     const applicant = await applicantService.findByIdSystem(applicantId);
     if (applicant === null) throw new NotFoundError();
-    const current = await this.currentCardFile(applicantId, side);
+    const current =
+      fileId === undefined
+        ? await this.currentCardFile(applicantId, side)
+        : ((await fileService.listVersions(fileId, undefined, ctx)).find((v) => v.isLatest) ??
+          null);
     if (current === null) throw new NotFoundError('no card image is filed for this side');
+    if (cardSideOf(current, applicantId) === undefined) {
+      throw new ValidationError([
+        { field: 'fileId', code: 'INVALID', message: 'not an image of this applicant’s card' },
+      ]);
+    }
     const file = await fileService.replace(ctx, String(current._id), binary, { description: note });
-    await this.recordCardChange(
-      ctx,
-      applicant,
-      side,
-      file.fileVersion,
-      'nationalIdCardEdited',
-      note,
-    );
-    return this.cardHistory(ctx, applicantId, side);
+    const filedOn = cardSideOf(file, applicantId) ?? side;
+    await this.recordCardChange(ctx, applicant, filedOn, file, 'nationalIdCardEdited', note);
+    return this.cardHistory(ctx, applicantId, filedOn);
   }
 
   /**
@@ -765,15 +797,75 @@ class ApplicantDocumentService {
       },
       { description: note },
     );
-    await this.recordCardChange(
-      ctx,
-      applicant,
-      side,
-      file.fileVersion,
-      'nationalIdCardRestored',
-      note,
-    );
+    await this.recordCardChange(ctx, applicant, side, file, 'nationalIdCardRestored', note);
     return this.cardHistory(ctx, applicantId, side);
+  }
+
+  /**
+   * The front and the back were filed the wrong way round: they trade places. Only what each image
+   * is tagged and called changes, over all its versions, so every reader of the card finds the
+   * right one and each image keeps its own history. The holder's portrait is left alone: the reader
+   * cuts it from the image that SHOWS the front, whichever side that was filed on.
+   *
+   * `seen` names the images by the side the caller saw them on. Found already traded, nothing is
+   * done: a second press must not put them back.
+   */
+  async swapCardSides(
+    ctx: AuthContext,
+    applicantId: string,
+    seen: SwapNationalIdCardSides,
+  ): Promise<{ swapped: boolean }> {
+    const applicant = await applicantService.findByIdSystem(applicantId);
+    if (applicant === null) throw new NotFoundError();
+    const [front, back] = await Promise.all([
+      fileService.getById(seen.frontFileId, undefined, ctx),
+      fileService.getById(seen.backFileId, undefined, ctx),
+    ]);
+    const already =
+      isCardSide(front, applicantId, 'back') && isCardSide(back, applicantId, 'front');
+    if (already) return { swapped: false };
+    if (!isCardSide(front, applicantId, 'front') || !isCardSide(back, applicantId, 'back')) {
+      throw new ValidationError([
+        {
+          field: 'frontFileId',
+          code: 'INVALID',
+          message: 'not the front and the back of this applicant’s card',
+        },
+      ]);
+    }
+    const filedAs = (file: FileDoc, from: NationalIdCardSide, to: NationalIdCardSide) => ({
+      file,
+      tags: file.tags.map((tag) => (tag === nationalIdCardTag(from) ? nationalIdCardTag(to) : tag)),
+      displayName: cardFileName(applicant, to),
+    });
+    const swapped = await fileService.relabel(ctx, [
+      filedAs(front, 'front', 'back'),
+      filedAs(back, 'back', 'front'),
+    ]);
+    // Somebody else pressed at the same moment, and theirs is the one on record.
+    if (!swapped) return { swapped: false };
+    await auditService.record({
+      entityRef: { moduleId: 'hr', entityType: 'applicant', entityId: applicantId },
+      action: 'update',
+      changes: [{ field: 'nationalIdCardSidesSwapped', old: null, new: 'front, back' }],
+    });
+    await recruitmentTimelineService.recordFileEvent({
+      applicantId,
+      applicantCode: applicant.code,
+      branchId: applicant.branchId,
+      actorUserId: ctx.userId,
+      actorKind: 'user',
+      type: 'idCardReplaced',
+      subject: {
+        key: nationalIdCardTag('front'),
+        name: { ar: 'الوجه والظهر', en: 'front and back' },
+      },
+      note: 'تبديل الوجه والظهر',
+      // The file's own write counter: it moves with every swap, so each one is its own entry.
+      discriminator: `${nationalIdCardTag('front')}:swap:${String(front._id)}:${String(front.__v)}`,
+      metadata: { side: 'front', swappedWith: 'back' },
+    });
+    return { swapped: true };
   }
 
   /** Every version of one card image, newest first, with who made each one. */
@@ -822,10 +914,11 @@ class ApplicantDocumentService {
     ctx: AuthContext,
     applicant: ApplicantDoc,
     side: NationalIdCardSide,
-    fileVersion: number,
+    file: FileDoc,
     field: 'nationalIdCardEdited' | 'nationalIdCardRestored',
     note: string,
   ): Promise<void> {
+    const { fileVersion } = file;
     const applicantId = String(applicant._id);
     await auditService.record({
       entityRef: { moduleId: 'hr', entityType: 'applicant', entityId: applicantId },
@@ -841,7 +934,7 @@ class ApplicantDocumentService {
       type: 'idCardReplaced',
       subject: { key: nationalIdCardTag(side) },
       note,
-      discriminator: `${nationalIdCardTag(side)}:v${String(fileVersion)}`,
+      discriminator: cardVersionKey(side, file),
       metadata: { side, fileVersion, edited: true },
     });
   }

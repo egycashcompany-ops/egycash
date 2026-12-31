@@ -48,7 +48,10 @@ Every version records: original filename · stored filename · MIME type · exte
 reference (module, entity type, entity id) · category · tags · visibility
 (`private | public`) · status (`active | archived`) · scan status · storage driver + key.
 Versions share a **group** (ADR-010): replace = version n+1, previous versions stay
-retrievable; exactly one version is latest.
+retrievable; exactly one version is latest. A new version keeps the group's display name
+and tags. An owning module that finds its files by tag exchanges two of them with
+`fileService.relabel` (HR: an ID card's front and back filed the wrong way round): every
+version of both, in one transaction, with no bytes moved and no version added.
 
 **Categories** are an admin catalog (`fileCategory.manage`) carrying the intake rules:
 allowed MIME types (exact or `type/*`), max size (MB), optional retention days

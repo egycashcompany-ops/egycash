@@ -522,7 +522,8 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'hr.announcement': NOTIFICATION_KEYS,
   'hr.notificationRule': [['notification-rules']],
   'hr.attendanceStatusOfficerGroup': [['status-officers']],
-  'hr.applicant': recruitmentPipeline,
+  // The ID card's edit history is kept by side, and a colleague may trade the front and the back.
+  'hr.applicant': [...recruitmentPipeline, ['hr', 'idCardHistory']],
   'hr.applicantSource': [
     ['hr', 'applicant-sources'],
     ['hr', 'applicants'],

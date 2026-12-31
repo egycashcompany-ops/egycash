@@ -115,7 +115,10 @@ export const HiringDocsDetailPage = (): JSX.Element => {
           data-hired-banner="true"
           className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100"
         >
-          <span>{t('hiringPack.hiredBanner')}</span>
+          <div className="min-w-0">
+            <p>{t('hiringPack.hiredBanner')}</p>
+            <p className="mt-0.5 text-xs">{t('hiringPack.bothSides')}</p>
+          </div>
           <PrintHiringPackButton employeeId={h.employeeId} />
         </div>
       )}

@@ -321,7 +321,7 @@ describe('the company\'s facts on «عقد جديد»', () => {
 describe('«الراتب» on the contract and form 1', () => {
   it('is the register screen\'s own section, with «أجر/دخل الاشتراك», in place of the paper\'s salary boxes', () => {
     expect(FORM).toContain('<SalaryFields');
-    expect(FORM).toMatch(/^\s+subscription$/m);
+    expect(FORM).toMatch(/^\s+onPaper$/m);
     expect(FORM).toContain('(gross === undefined || !inSalary(v.key))');
     expect(translate('ar', 'employees.salary.subscription')).toBe('أجر/دخل الاشتراك');
   });
@@ -334,6 +334,14 @@ describe('«الراتب» on the contract and form 1', () => {
       expect(grossChange(empty, '10000', false), empty).toBeNull();
       expect(grossChange(empty, '8350', true), empty).toBe('');
     }
+  });
+
+  // A second box left while the first is being saved put the first one's old value back.
+  it('counts what a save keeps when its turn comes, not when its box was left', () => {
+    expect(PAGE).toContain('new Map(current.values.filter((v) => v.overridden)');
+    expect(PAGE).not.toContain('draft.values.filter');
+    // And a box shows what the server holds once its save has settled, refused or not.
+    expect(FORM).toContain('void onSave(changes).then(() => letGo(');
   });
 
   it('shows a contract already held with the figures it was issued with', () => {

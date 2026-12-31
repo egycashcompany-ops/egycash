@@ -43,10 +43,13 @@ export const copiesOf = (
 
 /** The number of copies: kept once it is one a print takes; a box left empty goes back to the last. */
 const CopiesField = ({
+  paper,
   copies,
   onCopies,
   disabled,
 }: {
+  /** The paper's name: the box says whose number it is to whoever cannot see the tile over it. */
+  paper: string;
   copies: number;
   onCopies: (copies: number) => void;
   disabled: boolean;
@@ -61,10 +64,8 @@ const CopiesField = ({
       {t('contracts.candidate.copies')}
       <span className="w-14">
         <Input
-          type="number"
-          min={1}
-          max={PAPER_COPIES_MAX}
-          step={1}
+          rule="integer"
+          aria-label={`${t('contracts.candidate.copies')}: ${paper}`}
           dir="ltr"
           density="tight"
           value={text}
@@ -169,7 +170,7 @@ export const PaperTile = ({
         </div>
       )}
       {copies !== undefined && onCopies !== undefined && (
-        <CopiesField copies={copies} onCopies={onCopies} disabled={disabled} />
+        <CopiesField paper={name} copies={copies} onCopies={onCopies} disabled={disabled} />
       )}
     </div>
   );

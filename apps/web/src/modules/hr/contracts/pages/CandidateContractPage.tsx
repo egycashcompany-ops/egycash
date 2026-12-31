@@ -56,6 +56,9 @@ export const oneYearFromIso = (start: string): string => {
   return next.toISOString().slice(0, 10);
 };
 
+/** What one save changes of the draft. */
+type DraftChange = Omit<UpdateCandidateDraft, 'version'>;
+
 export const CandidateContractPage = ({ offerId }: { offerId: string }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -78,10 +81,11 @@ export const CandidateContractPage = ({ offerId }: { offerId: string }): JSX.Ele
 
   /**
    * Save one change. Changes are queued — each one carries the version the previous one returned,
-   * so quick ticks never race each other into a conflict.
+   * so quick ticks never race each other into a conflict. A change counted from what is saved is given
+   * as a function: it is counted when its turn comes, from what the save before it left.
    */
   const save = (
-    change: Omit<UpdateCandidateDraft, 'version'>,
+    change: DraftChange | ((current: CandidateDraftDto) => DraftChange),
     optimistic?: (d: CandidateDraftDto) => CandidateDraftDto,
   ): Promise<void> => {
     if (optimistic !== undefined) {
@@ -92,7 +96,7 @@ export const CandidateContractPage = ({ offerId }: { offerId: string }): JSX.Ele
       if (current === undefined) return;
       setSaveState('saving');
       try {
-        await update.mutateAsync({ ...change, version: current.version });
+        await update.mutateAsync({ ...(typeof change === 'function' ? change(current) : change), version: current.version });
         setSaveState('saved');
       } catch {
         setSaveState('error');
@@ -203,11 +207,12 @@ export const CandidateContractPage = ({ offerId }: { offerId: string }): JSX.Ele
   };
 
   /** Values typed in for this candidate ('' gives the record's own back). */
-  const saveValue = (changes: { key: string; value: string }[]): void => {
-    const kept = new Map(draft.values.filter((v) => v.overridden).map((v) => [v.key, v.value]));
-    for (const change of changes) kept.set(change.key, change.value);
-    void save({ overrides: [...kept].map(([key, value]) => ({ key, value })) });
-  };
+  const saveValue = (changes: { key: string; value: string }[]): Promise<void> =>
+    save((current) => {
+      const kept = new Map(current.values.filter((v) => v.overridden).map((v) => [v.key, v.value]));
+      for (const change of changes) kept.set(change.key, change.value);
+      return { overrides: [...kept].map(([key, value]) => ({ key, value })) };
+    });
 
   // ── The papers, ONE row beside the title ──────────────────────────────────────────────────
   const row = (

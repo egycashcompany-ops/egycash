@@ -102,7 +102,7 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
    * Keep values typed in. Saves are queued — each carries the version the previous one returned, and
    * the values as that one left them — so quick changes never race each other into a conflict.
    */
-  const saveValue = (changes: { key: string; value: string }[]): void => {
+  const saveValue = (changes: { key: string; value: string }[]): Promise<void> => {
     chain.current = chain.current.then(async () => {
       const current = client.getQueryData<EmployeePapersDto>(queryKey);
       if (current === undefined) return;
@@ -120,6 +120,7 @@ const EmployeePapersTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
         await client.invalidateQueries({ queryKey });
       }
     });
+    return chain.current;
   };
 
   const run = async (keys: string[]): Promise<void> => {

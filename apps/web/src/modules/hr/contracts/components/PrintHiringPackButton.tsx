@@ -57,6 +57,7 @@ export const PrintHiringPackButton = ({
         variant={variant}
         size={size}
         loading={pack.isPending}
+        title={t('hiringPack.bothSides')}
         data-print-hiring-pack={employeeId}
         onClick={() => void print()}
       >

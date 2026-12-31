@@ -196,13 +196,15 @@ export const BulkPrintDialog = ({
       title={t('contracts.bulk.title', { count: ids.length })}
       description={t('contracts.bulk.hint')}
       footer={
-        <>
-          <p className="me-auto text-start text-xs text-slate-500 dark:text-slate-400">{t('hiringPack.bothSides')}</p>
-          <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button disabled={!ready} loading={rendering} onClick={() => void confirm()} data-bulk-confirm>
-            {t('contracts.bulk.confirm')}
-          </Button>
-        </>
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
+          <p className="text-start text-xs text-slate-500 dark:text-slate-400">{t('hiringPack.bothSides')}</p>
+          <span className="ms-auto flex flex-wrap gap-2">
+            <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
+            <Button disabled={!ready} loading={rendering} onClick={() => void confirm()} data-bulk-confirm>
+              {t('contracts.bulk.confirm')}
+            </Button>
+          </span>
+        </div>
       }
     >
       {loading || people.length === 0 ? (
@@ -230,6 +232,7 @@ export const BulkPrintDialog = ({
                   key={person.id}
                   className="flex flex-col gap-3 rounded-lg border border-slate-200 p-3 lg:flex-row lg:items-start dark:border-slate-700"
                   data-bulk-person={person.id}
+                  aria-label={person.name}
                 >
                   <div className="w-full shrink-0 lg:w-60">
                     <p className="truncate font-medium">{person.name === '' ? '—' : person.name}</p>

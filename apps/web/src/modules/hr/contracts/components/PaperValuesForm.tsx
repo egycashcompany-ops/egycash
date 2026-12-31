@@ -11,7 +11,7 @@
 // THE SALARY is one figure to type here too, the gross, with what follows from it beside it, as
 // «تسجيل موظف» shows it (`SalaryFields`): the paper's basic pay, allowance and words are no boxes of
 // their own, and «نموذج رقم (1)» takes its two wages from the same figure.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   GROSS_SALARY_KEY,
   amountOfText,
@@ -89,8 +89,11 @@ export const PaperValuesForm = ({
   paper: Pick<CandidatePaperDto, 'key' | 'placeholders'>;
   values: CandidateValueDto[];
   disabled: boolean;
-  /** Values changed — '' gives the record's own value back. The start date changes its three parts at once. */
-  onSave: (changes: { key: string; value: string }[]) => void;
+  /**
+   * Values changed — '' gives the record's own value back. The start date changes its three parts at
+   * once. Settles when the save has, kept or refused, with `values` as the server then holds them.
+   */
+  onSave: (changes: { key: string; value: string }[]) => Promise<void>;
   /** Values shown but never typed in here — the candidate's employee code; on the employee's tab, the contract's own. */
   readOnly?: ReadonlySet<string>;
   readOnlyHint?: string;
@@ -106,18 +109,21 @@ export const PaperValuesForm = ({
   const fields = values.filter(
     (v) => paper.placeholders.includes(v.key) && (gross === undefined || !inSalary(v.key)),
   );
-  const serverKey = fields.map((v) => `${v.key}=${v.value}`).join('|');
+  // Only what is being typed: every other box shows what the server holds. A text is let go once its
+  // save has settled — so a refused one, or an emptied box, shows the server's value again — unless
+  // more was typed since.
   const [draft, setDraft] = useState<Record<string, string>>({});
-  const serverGross = sanitizeAmount(gross?.value ?? '');
-  const [grossDraft, setGrossDraft] = useState(serverGross);
-
-  // What the server holds, each time another paper is opened or a save comes back.
-  useEffect(() => {
-    setDraft(Object.fromEntries(fields.map((v) => [v.key, v.value])));
-  }, [paper.key, serverKey]);
-  useEffect(() => {
-    setGrossDraft(serverGross);
-  }, [paper.key, serverGross]);
+  const type = (texts: Record<string, string>): void => setDraft((d) => ({ ...d, ...texts }));
+  /** Let go of what these boxes hold NOW — a text typed after this call is another one, and stays. */
+  const letGo = (keys: readonly string[]): void =>
+    setDraft((d) =>
+      Object.fromEntries(Object.entries(d).filter(([key, text]) => !(keys.includes(key) && text === draft[key]))),
+    );
+  const save = (changes: { key: string; value: string }[]): void => {
+    void onSave(changes).then(() => letGo(changes.map((change) => change.key)));
+  };
+  const heldGross = sanitizeAmount(gross?.value ?? '');
+  const grossText = draft[GROSS_SALARY_KEY] ?? heldGross;
 
   if (fields.length === 0 && gross === undefined) {
     return <p className="text-sm text-slate-500">{t('contracts.candidate.editNothing')}</p>;
@@ -125,7 +131,8 @@ export const PaperValuesForm = ({
   const valueOf = (key: string): CandidateValueDto | undefined => fields.find((v) => v.key === key);
   const startParts = START_PARTS.map(valueOf);
   const startAsOne = startParts.every((v) => v !== undefined);
-  const startIso = isoOfParts(draft[START_PARTS[0]] ?? '', draft[START_PARTS[1]] ?? '', draft[START_PARTS[2]] ?? '');
+  const textOf = (key: string): string => draft[key] ?? valueOf(key)?.value ?? '';
+  const startIso = isoOfParts(textOf(START_PARTS[0]), textOf(START_PARTS[1]), textOf(START_PARTS[2]));
   const startTyped = startParts.some((v) => v?.overridden === true);
 
   return (
@@ -143,15 +150,12 @@ export const PaperValuesForm = ({
                 type="date"
                 value={startIso}
                 disabled={disabled}
-                onChange={(e) => {
-                  const parts = partsOfIso(e.target.value);
-                  setDraft((d) => ({ ...d, ...Object.fromEntries(parts.map((p) => [p.key, p.value])) }));
-                }}
+                onChange={(e) => type(Object.fromEntries(partsOfIso(e.target.value).map((p) => [p.key, p.value])))}
                 // Saved as the box is left, as every other value: a year typed digit by digit is
                 // one change, not four.
                 onBlur={() => {
                   const was = isoOfParts(startParts[0]?.value ?? '', startParts[1]?.value ?? '', startParts[2]?.value ?? '');
-                  if (startIso !== was) onSave(partsOfIso(startIso));
+                  if (startIso !== was) save(partsOfIso(startIso));
                 }}
                 data-value-key="employment.startDate"
               />
@@ -172,12 +176,12 @@ export const PaperValuesForm = ({
             }
           >
             <Input
-              value={draft[v.key] ?? ''}
+              value={textOf(v.key)}
               disabled={disabled || fixed}
-              onChange={(e) => setDraft((d) => ({ ...d, [v.key]: e.target.value }))}
+              onChange={(e) => type({ [v.key]: e.target.value })}
               onBlur={() => {
-                const value = draft[v.key] ?? '';
-                if (value !== v.value) onSave([{ key: v.key, value }]);
+                const value = textOf(v.key);
+                if (value !== v.value) save([{ key: v.key, value }]);
               }}
               data-value-key={v.key}
             />
@@ -185,21 +189,22 @@ export const PaperValuesForm = ({
         );
       })}
       {gross !== undefined && (
-        <section className="mt-2 border-t border-slate-200 pt-4 sm:col-span-2 dark:border-slate-700" data-paper-salary>
-          <h3 className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-100">{t('employees.salary.title')}</h3>
+        <section className="mt-2 space-y-3 sm:col-span-2" data-paper-salary>
+          <h4 className="border-b border-slate-200 pb-1 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200">
+            {t('employees.salary.title')}
+          </h4>
           <SalaryFields
-            value={grossDraft}
-            onChange={setGrossDraft}
+            value={grossText}
+            onChange={(next) => type({ [GROSS_SALARY_KEY]: next })}
             onBlur={() => {
-              const change = grossChange(grossDraft, serverGross, gross.overridden);
-              if (change !== null) onSave([{ key: GROSS_SALARY_KEY, value: change }]);
-              // An emptied box is the record's own amount again, which may be the one it had.
-              if (change === null || change === '') setGrossDraft(serverGross);
+              const change = grossChange(grossText, heldGross, gross.overridden);
+              if (change === null) letGo([GROSS_SALARY_KEY]);
+              else save([{ key: GROSS_SALARY_KEY, value: change }]);
             }}
             disabled={disabled}
             hint={gross.overridden ? overriddenHint ?? t('contracts.candidate.overridden') : undefined}
             issued={issued ? issuedSalary(values) : undefined}
-            subscription
+            onPaper
           />
         </section>
       )}

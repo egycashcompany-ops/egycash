@@ -16,6 +16,7 @@ import { Card, CardBody, CardHeader } from '../../../../../shared/ui/Card';
 import { MoneyInput } from '../../../../../shared/ui/MoneyInput';
 import { Field } from '../../../../../shared/ui/form';
 import { formatMoney } from '../../../../../shared/lib/format';
+import { cn } from '../../../../../shared/lib/cn';
 import { amountInArabicWords, salaryBreakdown } from '@ecms/contracts';
 
 /** A figure that follows from the gross: shown like a field, but not one anybody can type in. */
@@ -41,7 +42,7 @@ export const SalaryFields = ({
   onBlur,
   hint,
   disabled = false,
-  subscription = false,
+  onPaper = false,
   issued,
 }: {
   /** The gross as MoneyInput holds it — a plain decimal string, or '' for none. */
@@ -50,8 +51,8 @@ export const SalaryFields = ({
   onBlur?: () => void;
   hint?: string | undefined;
   disabled?: boolean;
-  /** «أجر/دخل الاشتراك» too — where the salary is printed on the insurance form. */
-  subscription?: boolean;
+  /** On a paper's values: «أجر/دخل الاشتراك» too, and the gaps of the form around it. */
+  onPaper?: boolean;
   issued?: IssuedSalary | undefined;
 }): JSX.Element => {
   const t = useT();
@@ -62,7 +63,7 @@ export const SalaryFields = ({
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className={cn('grid grid-cols-1 sm:grid-cols-2', onPaper ? 'gap-3' : 'gap-4')}>
         <Field label={t('employees.salary.gross')} hint={hint}>
           <MoneyInput
             value={value}
@@ -80,8 +81,12 @@ export const SalaryFields = ({
         <Field label={t('employees.salary.insurance')} hint={t('employees.salary.insuranceRule')}>
           <Computed value={parts?.insurance ?? null} locale={locale} />
         </Field>
-        {subscription && (
-          <Field label={t('employees.salary.subscription')} hint={t('employees.salary.subscriptionRule')}>
+        {onPaper && (
+          // Form 1 prints it from the employee's values, which may have changed since this contract.
+          <Field
+            label={t('employees.salary.subscription')}
+            hint={t(issued === undefined ? 'employees.salary.subscriptionRule' : 'employees.salary.insuranceRule')}
+          >
             <Computed value={parts?.insurance ?? null} locale={locale} />
           </Field>
         )}
@@ -98,7 +103,9 @@ export const SalaryFields = ({
           </Field>
         </div>
       </div>
-      <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">{t('employees.salary.computedNote')}</p>
+      {issued === undefined && (
+        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">{t('employees.salary.computedNote')}</p>
+      )}
     </>
   );
 };

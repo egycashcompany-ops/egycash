@@ -15,7 +15,7 @@ import {
 import { type ApprovalTrailDto } from '../platform/approvals.js';
 import { type ScanStatus } from '../platform/files.js';
 import { booleanQuery, listQuery, objectId } from '../common/index.js';
-import { cairoYmd } from '../common/cairo-date.js';
+import { cairoYmd, isYmd } from '../common/cairo-date.js';
 import { LocalizedStringSchema, type LocalizedString } from '../common/localized.js';
 
 // ── Leave Types (the policy catalog, §2 of the frozen design) ───────────────
@@ -206,6 +206,51 @@ export const leaveYearOf = (dateOnly: Date): number =>
   dateOnly.getUTCFullYear() + (dateOnly.getUTCMonth() === 11 && dateOnly.getUTCDate() >= 25 ? 1 : 0);
 export const leaveYearStart = (year: number): Date => new Date(Date.UTC(year - 1, 11, 25));
 export const leaveYearEnd = (year: number): Date => new Date(Date.UTC(year, 11, 24));
+
+// ── «مقترح الإجازات السنوية» (§19) ───────────────────────────────────────────
+
+/**
+ * The days an employee means to take from what is left of the running leave year's annual balance
+ * (owner, 2026-12-31: «كل دا زى مقترح مش بيقلل فعلى .. ولا يتنفذ تلقائي»). It is sent whole each time;
+ * no days withdraws it. Nothing is reserved or filed by it.
+ */
+export const SaveLeavePlanSchema = z
+  .object({
+    dates: z
+      .array(z.string().refine(isYmd, { message: "must be a real 'YYYY-MM-DD' date" }))
+      .max(366),
+  })
+  .strict();
+export type SaveLeavePlan = z.infer<typeof SaveLeavePlanSchema>;
+
+/** Days are `YYYY-MM-DD` and working days alone, in order. */
+export interface LeavePlanDto {
+  /** The leave year's first and last day. */
+  from: string;
+  to: string;
+  /** What is left of the annual balance now. The proposal never changes it. */
+  available: number;
+  /** The proposed days still ahead: one that passed, or that a leave was filed on, is no longer here. */
+  dates: string[];
+  /** The days a filed leave of any type takes: waiting, approved or taken. */
+  taken: string[];
+}
+
+/** One of the people whose leave the reader decides. */
+export interface TeamLeavePlanDto extends Pick<LeavePlanDto, 'available' | 'dates' | 'taken'> {
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  jobTitle: LocalizedString | null;
+  /** Where they work: the operating branch. */
+  branch: LocalizedString | null;
+  /** When the proposal was last saved; null when there is none. */
+  proposedAt: string | null;
+}
+
+export interface TeamLeavePlansDto extends Pick<LeavePlanDto, 'from' | 'to'> {
+  people: TeamLeavePlanDto[];
+}
 
 // ── Work calendar (shared with future Attendance) ───────────────────────────
 

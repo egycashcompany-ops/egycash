@@ -93,6 +93,30 @@ export const useLeaveCalendar = (from: string, to: string) =>
     placeholderData: (prev) => prev,
   });
 
+const MY_PLAN = [...ROOT, 'plan', 'me'];
+
+/** The caller's own proposal for the leave year. */
+export const useMyLeavePlan = (enabled = true) =>
+  useQuery({ queryKey: MY_PLAN, queryFn: api.myLeavePlan, enabled });
+
+/** The proposals of the people the caller decides leave for; nobody's when they decide for nobody. */
+export const useTeamLeavePlans = () =>
+  useQuery({ queryKey: [...ROOT, 'plan', 'team'], queryFn: api.teamLeavePlans });
+
+export const useSaveLeavePlan = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.saveMyLeavePlan,
+    // A refusal means the calendar on screen is out of date: a leave filed or a holiday added since.
+    // `onSettled`, because an `onError` here would silence the message that says so. Not awaited: with
+    // the connection gone the reads wait for it, and the dialog would stay locked with them.
+    onSettled: (saved) => {
+      if (saved === undefined) void qc.invalidateQueries({ queryKey: ROOT });
+      else qc.setQueryData(MY_PLAN, saved);
+    },
+  });
+};
+
 export const useUnreconciledLeave = (enabled: boolean) =>
   useQuery({
     queryKey: [...ROOT, 'unreconciled'],
@@ -100,10 +124,11 @@ export const useUnreconciledLeave = (enabled: boolean) =>
     enabled,
   });
 
-export const useWorkCalendar = (from: string, to: string) =>
+export const useWorkCalendar = (from: string, to: string, enabled = true) =>
   useQuery({
     queryKey: [...ROOT, 'workCalendar', from, to],
     queryFn: () => api.getWorkCalendar(from, to),
+    enabled,
     staleTime: 5 * 60_000,
   });
 

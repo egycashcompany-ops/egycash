@@ -780,6 +780,22 @@ class LeaveBalanceService {
     return row === null ? 0 : availableOf(row);
   }
 
+  /** The same for several people in one read. Whoever has no balance that year is not in the answer. */
+  async availableForEach(
+    employeeIds: readonly string[],
+    balanceTypeId: string,
+    year: number,
+  ): Promise<Map<string, number>> {
+    const rows = await LeaveBalanceModel.find({
+      employeeId: { $in: employeeIds.map((id) => new Types.ObjectId(id)) },
+      typeId: new Types.ObjectId(balanceTypeId),
+      year,
+    })
+      .lean<LeaveBalanceDoc[]>()
+      .exec();
+    return new Map(rows.map((row) => [String(row.employeeId), availableOf(row)]));
+  }
+
   /**
    * The spans a request's days were reserved in and the leave year each was taken from; none for a
    * type without a balance. A request is released and consumed where it was reserved, whatever the

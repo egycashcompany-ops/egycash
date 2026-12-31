@@ -40,7 +40,7 @@ them was found in the code, not in a document:
 
 | subscriber | module | what it closes | the judgement in it |
 |---|---|---|---|
-| `leave.exitSettlement` | Leave | open requests completed at the exit date or cancelled, allocations released, **all balances expired** | an `active` leave is *completed* at the cutoff (the days were taken); anything else is *cancelled* (they were not) |
+| `leave.exitSettlement` | Leave | open requests completed at the exit date or cancelled, allocations released, **all balances expired**, the proposed annual leave removed | an `active` leave is *completed* at the cutoff (the days were taken); anything else is *cancelled* (they were not) |
 | `loans.exitSettlement` | Loans | instalments scheduled after the exit are **cancelled**; a loan never disbursed is cancelled; a loan still owing becomes `outstandingAtExit` | D8 — nothing is taken from final pay and nothing is written off; both would be decisions this system was never granted |
 | `attendance.onEmployeeExited` | Attendance | recomputes the last seven days, so days after the exit stop being expected | the employment-span check inside the engine is what actually drops them; this only makes it act |
 | `fleet.deactivateExitedDriver` | Fleet | the driver profile leaves the pool | design §9.1 — event-driven, with no HR import |

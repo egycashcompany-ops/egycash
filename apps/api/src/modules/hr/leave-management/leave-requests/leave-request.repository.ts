@@ -12,6 +12,12 @@ import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
 import { LeaveRequestModel, type LeaveRequestDoc, type LeaveRequestEntity } from './leave-request.model';
 
+/** The days one leave takes: up to the day before the return, when it ended early. */
+export type LeaveSpanTaken = Pick<
+  LeaveRequestDoc,
+  'employeeId' | 'startDate' | 'endDate' | 'actualReturnDate'
+>;
+
 class LeaveRequestRepository extends BaseRepository<LeaveRequestDoc> {
   constructor() {
     super(LeaveRequestModel, {
@@ -76,6 +82,23 @@ class LeaveRequestRepository extends BaseRepository<LeaveRequestDoc> {
       .distinct('employeeId', { ...this.takingDaysOf(from, to), employeeId: { $in: employeeIds } })
       .exec();
     return new Set(ids.map(String));
+  }
+
+  /** The spans of the given employees' leaves, asked for or taken, that take a day of [from, to]. */
+  async spansTaking(
+    employeeIds: readonly string[],
+    from: Date,
+    to: Date,
+  ): Promise<LeaveSpanTaken[]> {
+    if (employeeIds.length === 0) return [];
+    return this.model
+      .find({
+        ...this.takingDaysOf(from, to),
+        employeeId: { $in: employeeIds.map((id) => new Types.ObjectId(id)) },
+      })
+      .select('employeeId startDate endDate actualReturnDate')
+      .lean<LeaveSpanTaken[]>()
+      .exec();
   }
 
   /** Pending requests that wait for this employee's answer as the substitute, oldest first. */

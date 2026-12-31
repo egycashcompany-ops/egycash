@@ -189,6 +189,7 @@ import {
 import { buildLeaveTypesRouter } from './leave-management/leave-types';
 import { buildLeaveSubstituteDepartmentsRouter } from './leave-management/leave-substitutes';
 import { buildLeaveBalancesRouter, leaveBalanceService } from './leave-management/leave-balances';
+import { buildLeavePlansRouter, leavePlanService } from './leave-management/leave-plans';
 import {
   buildLeaveCalendarRouter,
   buildLeaveRequestsRouter,
@@ -2162,6 +2163,7 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/leave-substitute-departments', router: buildLeaveSubstituteDepartmentsRouter() },
     { prefix: '/hr/leave-requests', router: buildLeaveRequestsRouter() },
     { prefix: '/hr/leave-calendar', router: buildLeaveCalendarRouter() },
+    { prefix: '/hr/leave-plans', router: buildLeavePlansRouter() },
     { prefix: '/hr/holidays', router: buildHolidaysRouter() },
     { prefix: '/hr/work-calendar', router: buildWorkCalendarRouter() },
     { prefix: '/hr/contracts', router: buildContractsRouter() },
@@ -2255,6 +2257,7 @@ export const hrModule: ModuleManifest = {
     'hr_leave_requests',
     'hr_leave_ledger',
     'hr_leave_balances',
+    'hr_leave_plans',
     'hr_holidays',
     'hr_contracts',
     'hr_contract_templates',
@@ -2429,6 +2432,8 @@ export const hrModule: ModuleManifest = {
         const payload = envelope.payload as { employeeId?: string };
         if (typeof payload.employeeId === 'string') {
           await leaveRequestService.onEmployeeExited(payload.employeeId);
+          // The annual leave they proposed goes with them (§19).
+          await leavePlanService.onEmployeeExited(payload.employeeId);
         }
       },
     },

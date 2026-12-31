@@ -337,6 +337,9 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     STATUS_OFFICER_DAY_FROZEN: 'This day was frozen for payroll.',
     STATUS_OFFICER_DAY_SETTLED: 'This day already has a status.',
     HOLIDAY_DATE_TAKEN: 'There is already a public holiday on this date.',
+    LEAVE_PLAN_DAY_CLOSED:
+      'Some of the days can no longer be proposed, and were removed. Review the proposal, then save it.',
+    LEAVE_PLAN_OVER_BALANCE: 'The proposed days are more than you have left.',
     STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW:
       'Leave cannot be recorded for this day: it is further back than you may decide alone.',
     STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED: 'This leave type cannot be recorded here.',
@@ -591,6 +594,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     STATUS_OFFICER_DAY_FROZEN: 'جُمّد هذا اليوم للرواتب.',
     STATUS_OFFICER_DAY_SETTLED: 'هذا اليوم له موقف بالفعل.',
     HOLIDAY_DATE_TAKEN: 'توجد عطلة رسمية مسجّلة في هذا التاريخ بالفعل.',
+    LEAVE_PLAN_DAY_CLOSED: 'أيام من المقترح لم تعد متاحة وأُزيلت منه. راجع المقترح ثم احفظه.',
+    LEAVE_PLAN_OVER_BALANCE: 'الأيام المقترحة أكثر من المتبقي من رصيدك.',
     STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW:
       'لا يمكن تسجيل إجازة لهذا اليوم، فهو أقدم من الأيام التي تبتّ فيها منفردًا.',
     STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED: 'لا يمكن تسجيل هذا النوع من الإجازات من هنا.',

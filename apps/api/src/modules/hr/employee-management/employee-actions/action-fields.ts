@@ -12,7 +12,8 @@
 //
 // So a mutation the engine makes WITHOUT recording a change entry is deliberately absent —
 // `employmentPeriods` is the notable one (an exit closes the open period, a rehire pushes a new
-// one, `dataCorrection` rewrites the current one's `hiredAt`, and none of the three records it).
+// one, `dataCorrection` rewrites the current one's `hiredAt`, `exitCorrection` the last one's end, and
+// none of the four records it).
 // Listing it would mean claiming a collision the change log cannot evidence.
 //
 // A WARNING, NEVER A BLOCK. Two actions may legitimately touch one field — a raise scheduled for
@@ -108,6 +109,9 @@ export const ACTION_AFFECTED_FIELDS: Record<EmployeeActionType, readonly string[
 
   // The start date and the end of the probation follow the hire date they were taken from.
   dataCorrection: ['hiredAt', 'employment.startDate', 'probation.endDate'],
+
+  // «تعديل» on a leaving already recorded.
+  exitCorrection: ['exit.type', 'exit.reason', 'exit.effectiveDate'],
 };
 
 /** The fields two action types both write — empty when they cannot collide at all. */

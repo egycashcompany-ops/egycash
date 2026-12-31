@@ -28,6 +28,7 @@ import {
   type EmployeeExitType,
   type EmploymentAction,
   type ExitAction,
+  type ExitCorrection,
   type ListEmployeeActionsQuery,
   type Paginated,
   type RehireAction,
@@ -114,7 +115,44 @@ const assertAfterLastExit = (
   }
 };
 
-type AnyAction = EmploymentAction | CompensationAction | ExitAction | RehireAction;
+/**
+ * What a correction changes in how somebody left. Refuses one that could not be true: only a date that
+ * moves is judged, so the reason of an old record can be put right whatever its date says.
+ */
+const exitCorrections = (
+  employee: Pick<EmployeeDoc, 'status' | 'exit' | 'hiredAt'>,
+  input: Pick<ExitCorrection, 'exitType' | 'exitDate' | 'exitReason'>,
+): EmployeeActionChange[] => {
+  const { exit } = employee;
+  if (employee.status !== 'exited' || exit == null) {
+    throw new BusinessRuleError('only somebody who has left has an exit to correct');
+  }
+  const changes: EmployeeActionChange[] = [];
+  if (input.exitType !== exit.type) {
+    changes.push({ field: 'exit.type', from: exit.type, to: input.exitType });
+  }
+  if (!sameDay(input.exitDate, exit.effectiveDate)) {
+    const day = cairoCalendarDate(input.exitDate).getTime();
+    if (day > cairoToday().getTime()) {
+      throw new BusinessRuleError('the last day of somebody who has left cannot be still to come');
+    }
+    if (day < cairoCalendarDate(employee.hiredAt).getTime()) {
+      throw new BusinessRuleError('the last day is before the hire date');
+    }
+    changes.push({
+      field: 'exit.effectiveDate',
+      from: exit.effectiveDate.toISOString(),
+      to: input.exitDate.toISOString(),
+    });
+  }
+  const before = exit.reason?.trim() || null;
+  const reason = input.exitReason?.trim() || null;
+  if (reason !== before) changes.push({ field: 'exit.reason', from: before, to: reason });
+  if (changes.length === 0) throw new BusinessRuleError('nothing in the exit was changed');
+  return changes;
+};
+
+type AnyAction = EmploymentAction | CompensationAction | ExitAction | ExitCorrection | RehireAction;
 
 /** An employee's manager as an action names them: the employee, and their login if they have one. */
 interface ManagerNamed {
@@ -141,7 +179,7 @@ export type ActionGroupGrants = Partial<Record<ActionGroupPermission, ScopeSelec
 const groupPermissionFor = (type: string): ActionGroupPermission => {
   if (type === 'salaryChange') return 'employee.manageCompensation';
   if (type === 'rehire') return 'employee.rehire';
-  if (isExitType(type)) return 'employee.exit';
+  if (isExitType(type) || type === 'exitCorrection') return 'employee.exit';
   return 'employee.manageActions';
 };
 
@@ -197,6 +235,16 @@ class EmployeeActionService {
     return this.createAction(ctx, employeeId, input, scope);
   }
 
+  /** «تعديل» on «انتهاء الخدمة»: the type, the last day and the reason of an exit already recorded. */
+  async correctExit(
+    ctx: AuthContext,
+    employeeId: string,
+    input: ExitCorrection,
+    scope: ScopeSelector,
+  ): Promise<EmployeeActionDoc> {
+    return this.createAction(ctx, employeeId, input, scope);
+  }
+
   async createRehireAction(
     ctx: AuthContext,
     employeeId: string,
@@ -232,8 +280,12 @@ class EmployeeActionService {
     if (input.version !== employee.__v) {
       throw new ConflictError('the employee was modified — reload and retry');
     }
-    // A closed record accepts nothing but a rehire.
-    if (employee.status === 'exited' && input.type !== 'rehire') {
+    // A closed record accepts nothing but a rehire, and a correction of how it was closed.
+    if (
+      employee.status === 'exited' &&
+      input.type !== 'rehire' &&
+      input.type !== 'exitCorrection'
+    ) {
       throw new BusinessRuleError('this employee has exited — only a rehire is possible');
     }
     if (employee.status !== 'exited' && input.type === 'rehire') {
@@ -241,7 +293,7 @@ class EmployeeActionService {
     }
 
     const now = new Date();
-    const effectiveDate = input.effectiveDate ?? now;
+    const effectiveDate = ('effectiveDate' in input ? input.effectiveDate : undefined) ?? now;
     // Effective dating is day-based on the CAIRO business calendar: an action effective
     // "today" applies immediately even between Cairo midnight and UTC midnight (the leave
     // module activates spans by cairoToday() — the two engines must agree on when a
@@ -282,7 +334,7 @@ class EmployeeActionService {
     // Before the sequence is allocated, because that allocation is an atomic $inc — a rejected
     // attachment must not burn a number out of the employment history's total order.
     const attachmentFileId =
-      input.attachmentFileId === undefined
+      !('attachmentFileId' in input) || input.attachmentFileId === undefined
         ? null
         : await this.resolveAttachment(ctx, String(employee._id), input.attachmentFileId);
 
@@ -384,6 +436,10 @@ class EmployeeActionService {
         assertAfterLastExit(employee, input.hiringDate);
         return;
       }
+      case 'exitCorrection': {
+        exitCorrections(employee, input);
+        return;
+      }
       default:
         return;
     }
@@ -428,12 +484,13 @@ class EmployeeActionService {
         code: employee.code,
         type: action.type,
       };
-      if (action.type === 'dataCorrection') {
-        // Leave works the year's balance out again from this one, so it must survive a restart.
+      if (action.type === 'dataCorrection' || action.type === 'exitCorrection') {
+        // Leave works the year's balance out again from the one, attendance and the fingerprint
+        // machines read their dates again from the other: both must survive a restart.
         await emit(HrEmployeeEvents.EmployeeActionApplied, applied, { reliable: true })
           .then(nudgeOutboxRelay)
           .catch((emitErr: unknown) => {
-            logger.error({ err: emitErr, ...applied }, 'hire date change event not written');
+            logger.error({ err: emitErr, ...applied }, 'correction event not written');
           });
       } else {
         await emit(HrEmployeeEvents.EmployeeActionApplied, applied);
@@ -693,6 +750,31 @@ class EmployeeActionService {
           employee.employmentPeriods.find((per) => per.exitedAt === null) ??
           employee.employmentPeriods.at(-1);
         if (current !== undefined) current.hiredAt = newHiredAt;
+        break;
+      }
+      case 'exitCorrection': {
+        const exitDate = new Date(String(p['exitDate']));
+        const corrected = exitCorrections(employee, {
+          exitType: p['exitType'] as EmployeeExitType,
+          exitDate,
+          exitReason: typeof p['exitReason'] === 'string' ? p['exitReason'] : null,
+        });
+        changes.push(...corrected);
+        const { exit } = employee;
+        // The leaving is written twice: on the file, and as the end of its employment period.
+        const last = employee.employmentPeriods.at(-1);
+        for (const { field, to } of corrected) {
+          if (exit == null) break;
+          if (field === 'exit.type') {
+            exit.type = to as EmployeeExitType;
+            if (last !== undefined) last.exitType = exit.type;
+          } else if (field === 'exit.effectiveDate') {
+            exit.effectiveDate = exitDate;
+            if (last !== undefined) last.exitedAt = exitDate;
+          } else {
+            exit.reason = to as string | null;
+          }
+        }
         break;
       }
       default:

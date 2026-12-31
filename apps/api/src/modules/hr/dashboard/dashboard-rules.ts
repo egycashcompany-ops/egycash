@@ -1,5 +1,6 @@
 // What the HR home page counts, once the rows are read. Pure: rows in, figures out.
 import {
+  EMPLOYEE_EXIT_TYPES,
   HR_DAY_PARTS,
   addDaysYmd,
   arrivedLate,
@@ -9,6 +10,7 @@ import {
   type HrDashboardPeriodDto,
   type HrDayPart,
 } from '@ecms/contracts';
+import { type EmployeeActionDoc } from '../employee-management/employee-actions';
 
 const TURNOVER_MONTHS = 12;
 
@@ -87,4 +89,33 @@ export const splitDay = (
     }
   }
   return { total, byBranch };
+};
+
+/** What ends an employment: each exit, and a probation that was not passed. */
+export const LEAVING_TYPES = [...EMPLOYEE_EXIT_TYPES, 'probationFail'] as const;
+
+type Step = Pick<EmployeeActionDoc, 'employeeId' | 'type' | 'effectiveDate' | 'changes'>;
+
+/**
+ * Each leaving with the kind and the day it was corrected to, out of the leavings, the rehires and the
+ * corrections of these people, each person's in order. The action that recorded a leaving stays as it was
+ * written, and a correction is about the one before it; after a rehire, about one that wrote no action.
+ */
+export const correctedLeavings = <A extends Step>(inOrder: readonly A[]): A[] => {
+  const leavings: A[] = [];
+  let current: A | null = null;
+  for (const action of inOrder) {
+    if (action.type === 'rehire') {
+      current = null;
+    } else if (action.type !== 'exitCorrection') {
+      current = { ...action };
+      leavings.push(current);
+    } else if (current !== null && String(current.employeeId) === String(action.employeeId)) {
+      for (const { field, to } of action.changes) {
+        if (field === 'exit.type') current.type = to as A['type'];
+        if (field === 'exit.effectiveDate') current.effectiveDate = new Date(String(to));
+      }
+    }
+  }
+  return leavings;
 };

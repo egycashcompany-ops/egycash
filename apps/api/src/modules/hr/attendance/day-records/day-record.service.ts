@@ -1371,6 +1371,30 @@ class DayRecordService {
   }
 
   /**
+   * Event subscriber (a leaving date corrected): derive this employee's days between two dates again,
+   * whichever comes first. Only dates the system has days on: a leaving moved in a year before it ran
+   * must not give anybody an absence there. Frozen days stay as paid.
+   */
+  async recomputeCoveredDays(employeeId: string, one: Date, other: Date): Promise<void> {
+    const [a, b] = [toDateOnly(one), toDateOnly(other)];
+    const dates = await AttendanceDayModel.distinct('workDate', {
+      workDate: a < b ? { $gte: a, $lte: b } : { $gte: b, $lte: a },
+      isDeleted: false,
+    }).exec();
+    for (const workDate of dates) {
+      try {
+        await this.computeDay(employeeId, workDate);
+      } catch (error) {
+        // One bad day must not leave the rest on the old date.
+        logger.error(
+          { err: error, employeeId },
+          'attendance: recompute after a leaving date correction failed',
+        );
+      }
+    }
+  }
+
+  /**
    * Event subscriber (a public holiday added, moved, switched or removed): derive again the days
    * already written for these dates. Only those: a date with no row is read live, and writing one
    * here would give everybody a day in a past the system did not cover. Frozen days stay as paid.

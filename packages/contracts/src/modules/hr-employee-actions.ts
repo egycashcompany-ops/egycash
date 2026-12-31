@@ -10,7 +10,7 @@
 // Transport note: the four create endpoints are grouped BY PERMISSION (F5):
 //   /actions/employment    → employee.manageActions
 //   /actions/compensation  → employee.manageCompensation
-//   /actions/exit          → employee.exit
+//   /actions/exit          → employee.exit (and /actions/exit/correction, for one already recorded)
 //   /actions/rehire        → employee.rehire (+ employee.rehireOverride when the exit said no)
 import { z } from 'zod';
 import { firstCheckedOption, integer, utf16Max, zod3Number } from '../common/zod-compat.js';
@@ -41,6 +41,7 @@ export const EMPLOYEE_ACTION_TYPES = [
   'rehire',
   'dataCorrection',
   'operatingBranchChange',
+  'exitCorrection',
 ] as const;
 export const EmployeeActionTypeSchema = z.enum(EMPLOYEE_ACTION_TYPES);
 export type EmployeeActionType = z.infer<typeof EmployeeActionTypeSchema>;
@@ -342,6 +343,28 @@ export const ExitActionSchema = z
     },
   );
 export type ExitAction = z.infer<typeof ExitActionSchema>;
+
+/**
+ * «تعديل» on the profile's «انتهاء الخدمة»: how somebody who has already left was recorded as
+ * leaving. It states the three as they should read; what differs is what changes. No effective date:
+ * a leaving is not true from a day on, so the correction is always made now.
+ */
+export const ExitCorrectionSchema = z
+  .object({
+    type: z.literal('exitCorrection'),
+    exitType: EmployeeExitTypeSchema,
+    /** Their last day. Not a day still to come, and not before the hire date of that employment. */
+    exitDate: z.coerce.date(),
+    /** Null when none is stated; a termination always states one. */
+    exitReason: z.string().trim().check(utf16Max(500)).nullable(),
+    version: base.version,
+  })
+  .strict()
+  .refine((v) => v.exitType !== 'termination' || (v.exitReason ?? '') !== '', {
+    path: ['exitReason'],
+    message: 'a reason is required when terminating an employee',
+  });
+export type ExitCorrection = z.infer<typeof ExitCorrectionSchema>;
 
 // Rehire group — employee.rehire (+ employee.rehireOverride when exit said not eligible)
 

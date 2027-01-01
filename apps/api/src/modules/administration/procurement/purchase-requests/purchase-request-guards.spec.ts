@@ -367,8 +367,18 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
     expect(load).toBeGreaterThan(0);
     expect(version).toBeGreaterThan(load);
     expect(bound).toBeGreaterThan(version);
-    const refusal = files.slice(files.indexOf('export const attachmentWriteRefusal'));
-    expect(refusal.indexOf('isRequester(')).toBeLessThan(refusal.indexOf('CONTENT_EDITABLE['));
+    // In which order is every request's (P6.0); when the request's content ends is its own.
+    const access = read('shared/request-attachments.ts');
+    const refusal = access.slice(access.indexOf('\n  const writeRefusal = '));
+    const requester = refusal.indexOf('!isRequester(doc, userId)');
+    expect(requester).toBeGreaterThan(0);
+    expect(requester).toBeLessThan(refusal.indexOf('return host.ended(doc);'));
+    const ended = files.slice(files.indexOf('\nconst ended = '));
+    expect(ended.slice(0, ended.indexOf(';\n'))).toContain(
+      'CONTENT_EDITABLE[status] ? null : invalidTransition(status)',
+    );
+    expect(files).toContain('export const attachmentWriteRefusal = access.writeRefusal;');
+    expect(files).toMatch(/requestFileAccess<[\s\S]*?\n {2}ended,\n\}\);/);
   });
 
   it('the chain’s write holds the version, the pending set and the round as read in its filter (P2.4)', () => {
@@ -408,11 +418,18 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
     );
   };
 
+  it('a decision and a return start from what waits on one (P6.0: the shared load asks it)', () => {
+    const door = service.slice(service.indexOf('const ON_CHAIN: ChainDoor<'));
+    const bound = door.slice(0, door.indexOf('\n};\n'));
+    expect(bound).toContain('approve: APPROVE,');
+    expect(bound).toContain('pending: APPROVAL_PENDING,');
+    expect(bound).toContain('find: (id, scope) => repository.findById(id, scope),');
+  });
+
   it('a decision answers reach, the status, the version, the pairs, its rules, then the engine and its write (P2 plan §8.3)', () => {
     inOrder(method('decide'), [
-      'this.loadOnChain(',
-      'APPROVAL_PENDING[before.status]',
-      'assertCurrentVersion(before, input.version)',
+      // The status, then the version: `shared/decision-steps.spec.ts` (P6.0).
+      'await loadOnChain(ON_CHAIN, id, input, ctx)',
       'separationOfDutiesRefusal(',
       'rejectionReasonRefusal(',
       'cutsRefusal(',
@@ -428,9 +445,8 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
 
   it('a return answers reach, the status, the version, pair A1, the reader’s place on the chain, then its write (P2 plan §8.5)', () => {
     inOrder(method('returnForAmendment'), [
-      'this.loadOnChain(',
-      'APPROVAL_PENDING[before.status]',
-      'assertCurrentVersion(before, input.version)',
+      // The status, then the version: `shared/decision-steps.spec.ts` (P6.0).
+      'await loadOnChain(ON_CHAIN, id, input, ctx)',
       'separationOfDutiesRefusal(',
       'approvalUnitOf(before)',
       'trailOnChain(',

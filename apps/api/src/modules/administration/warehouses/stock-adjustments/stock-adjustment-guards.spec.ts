@@ -29,6 +29,7 @@ const FEATURE = 'warehouses/stock-adjustments/';
 const SERVICE = `${FEATURE}stock-adjustment.service.ts`;
 const FILES = `${FEATURE}stock-adjustment-files.ts`;
 const REPOSITORY = `${FEATURE}stock-adjustment.repository.ts`;
+const ACTS = 'shared/decision-steps.ts';
 const service = read(SERVICE);
 const repository = read(REPOSITORY);
 
@@ -39,6 +40,14 @@ const body = (source: string, signature: string): string => {
   return source.slice(start, source.indexOf('\n  }\n', start));
 };
 const method = (name: string): string => body(service, `async ${name}`);
+
+/** How a decision and a return reach the document, as handed to the shared load (P6.0). */
+const onChain = (): string => {
+  const door = service.slice(service.indexOf('const ON_CHAIN: ChainDoor<'));
+  const text = door.slice(0, door.indexOf('\n};\n'));
+  expect(text.length, 'the scan found it').toBeGreaterThan(50);
+  return text;
+};
 const post = body(service, 'private async post');
 
 const inOrder = (text: string, steps: string[]): void => {
@@ -213,9 +222,7 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
     expect(method('submit')).toContain('this.moveMiss(id, ADJ_CONTENT_EDITABLE, scope)');
     // A decision and a return start from what waits, which the shared base's two writes ask of the set
     // named below.
-    expect(body(service, 'private async loadOnChain')).toContain(
-      'if (!ADJ_APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);',
-    );
+    expect(onChain()).toContain('pending: ADJ_APPROVAL_PENDING,');
     expect(body(repository, 'async appendDecision')).toContain('return this.appendToRound(id,');
     expect(body(repository, 'async archiveRound')).toContain('return this.archiveAndSet(id,');
     expect(method('cancel')).toContain('{ version: input.version, from: ADJ_CANCELLABLE },');
@@ -298,16 +305,12 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
   });
 
   it('a decision and a return are loaded under `.approve`, then the override, and neither asks a key to reach the branch', () => {
-    const load = body(service, 'private async loadOnChain');
-    expect(load).toContain('for (const key of [APPROVE, APPROVAL_OVERRIDE]) {');
-    inOrder(load, [
-      'repository.findById(id, scope)',
-      'approvalNotPending(before.status)',
-      'assertCurrentVersion(before, version)',
-      'throw new NotFoundError(',
-    ]);
+    // The load is every approval document's since P6.0: `shared/decision-steps.spec.ts` holds its order.
+    expect(onChain()).toContain('approve: APPROVE,');
+    expect(onChain()).toContain('find: (id, scope) => repository.findById(id, scope),');
     // A rung may be held at a level below the branch.
-    expect(load).not.toContain('keyReachesBranch');
+    expect(read(ACTS)).toContain('for (const key of [door.approve, APPROVAL_OVERRIDE]) {');
+    expect(read(ACTS)).not.toContain('keyReachesBranch');
   });
 
   it('a create answers the store, the key’s reach, the top bar, the store’s state, then its lines, then writes', () => {
@@ -316,7 +319,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
       "new NotFoundError('warehouse not found')",
       'keyReachesBranch(ctx, CREATE, branchId)',
       'narrowToBranch(',
-      'retiredStoreRefusal(store)',
+      'retiredStoreRefusal(store, ',
       'this.linesFrom(',
       'repository.ensureCollection()',
       'repository.create(',
@@ -328,7 +331,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
     inOrder(method('update'), [
       'this.loadFor(',
       'warehouseToFileOn(',
-      'retiredStoreRefusal(store)',
+      'retiredStoreRefusal(store, ',
       'this.linesFrom(',
       'repository.ensureCollection()',
       'repository.updateById(',
@@ -363,7 +366,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
     // Whom it waits on as the chain was read for its pin: not a second reading, which could name others.
     expect(method('submit')).toContain('const { pin, approvers } = await chainForSubmission(');
     const rules = body(service, 'private async toSubmit');
-    inOrder(rules, ['retiredStoreRefusal(store)', 'submissionRefusal(']);
+    inOrder(rules, ['retiredStoreRefusal(store, ', 'submissionRefusal(']);
     // Whoever submits it need not hold the key that opens its files.
     expect(rules).toContain('fileService.statesOf(fileIds)');
     expect(rules).not.toContain('scanStates');
@@ -371,7 +374,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
 
   it('a decision answers the pairs, its reason, then the engine once, and writes what it answered', () => {
     inOrder(method('decide'), [
-      'this.loadOnChain(',
+      'loadOnChain(ON_CHAIN, id, input, ctx)',
       "separationOfDutiesRefusal(before, ctx.userId, 'decide')",
       'rejectionReasonRefusal(input)',
       'stockAdjustmentSubject(before)',
@@ -384,29 +387,25 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
       'auditStockAdjustmentDecided(',
       'await notifyRejected(after)',
       'announceStockAdjustmentRejected(',
-      'await this.tellNextRung(after)',
+      'await tellNextRung(after, NEXT_RUNG)',
     ]);
     expect(service.match(/\bdecideOnChain\(/g)).toHaveLength(1);
   });
 
   it('a rung that leaves another to come tells the next one’s approvers, or, with nobody left, those who may step in; a failed read of them tells nobody', () => {
-    const next = body(service, 'private async tellNextRung');
-    inOrder(next, [
-      'await stockAdjustmentApprovers(doc).catch(() => null)',
-      'if (approvers === null) return;',
-      'if (approvers.length > 0)',
-      'await notifyAwaitingDecision(doc, approvers)',
-      'firstUnsettledRung(doc.approvalSteps)',
-      // Under the Cairo day, as the morning's run, so that the two say it once between them.
-      'await notifyStuck(doc, { firstUnsettled, cairoDay: cairoYmd(new Date()) })',
-    ]);
-    expect(service.match(/\btellNextRung\(/g)).toHaveLength(2);
+    // Whom the shared step tells, and when nobody: `shared/decision-steps.spec.ts` (P6.0).
+    const from = service.slice(service.indexOf('const NEXT_RUNG: NextRung<'));
+    const rung = from.slice(0, from.indexOf('\n};\n'));
+    expect(rung).toContain('approversOf: stockAdjustmentApprovers,');
+    expect(rung).toContain('awaiting: notifyAwaitingDecision,');
+    expect(rung).toContain('stuck: notifyStuck,');
+    expect(service.match(/\btellNextRung\(/g)).toHaveLength(1);
   });
 
   it('a return answers pair A1, then the reader’s place on the chain, then its write, and is no event', () => {
     const act = method('returnForAmendment');
     inOrder(act, [
-      'this.loadOnChain(',
+      'loadOnChain(ON_CHAIN, id, input, ctx)',
       "separationOfDutiesRefusal(before, ctx.userId, 'return')",
       'trailOnChain(await stockAdjustmentSubject(before), ctx)',
       'approvalNotYourStep()',

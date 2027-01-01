@@ -18,24 +18,19 @@ import {
 } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../../shared/errors';
+import { requesterRefusal } from '../../people/index';
+import { cutsRefusal, foldCuts, linesAfterCuts } from '../../shared/line-cuts';
+import { inactiveItemsRefusal, isRequester, unknownLinesRefusal } from '../../shared/refusals';
+import { beforeDecision, cancelAuthorityOf } from '../../shared/withdrawal';
 import {
-  beforeDecision,
-  cancelAuthorityOf,
   cancelAuthorityRefusal,
   cancelRowOf,
   cancelRuleRefusal,
   citedRefusal,
-  cutsRefusal,
-  foldCuts,
-  linesAfterCuts,
-  inactiveItemsRefusal,
   invalidTransition,
-  isRequester,
   purchaseRequestActions,
   remainderOf,
   remainderRefusal,
-  requesterRefusal,
-  unknownLinesRefusal,
   type ActionFacts,
 } from './purchase-request-rules';
 
@@ -58,7 +53,7 @@ describe('who may raise a request (OD-16 A; P2 plan §4.2)', () => {
   it.each(['noEmployee', 'unplaced', 'placementMismatch'] as const)(
     '%s: 422 TRANSITION_BLOCKED on the requester',
     (problem) => {
-      expect(answer(requesterRefusal(problem))).toEqual({
+      expect(answer(requesterRefusal(problem, 'purchase request'))).toEqual({
         code: ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
         status: 422,
         details: [`requester:${problem}`],
@@ -67,7 +62,7 @@ describe('who may raise a request (OD-16 A; P2 plan §4.2)', () => {
   );
 
   it('an employee who has left: 422 ADMINISTRATION_EMPLOYEE_EXITED, requester · exited', () => {
-    expect(answer(requesterRefusal('exited'))).toEqual({
+    expect(answer(requesterRefusal('exited', 'purchase request'))).toEqual({
       code: ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED,
       status: 422,
       details: ['requester:exited'],
@@ -85,8 +80,8 @@ describe('a draft is its requester’s (P2 plan §1.2 item 22)', () => {
 
 describe('a draft edit’s lines and status', () => {
   it('names each unknown line id by its index: 422, lines.<i>.lineId · unknownLine', () => {
-    expect(unknownLinesRefusal([])).toBeNull();
-    expect(answer(unknownLinesRefusal([1, 3]))).toEqual({
+    expect(unknownLinesRefusal([], 'purchase request')).toBeNull();
+    expect(answer(unknownLinesRefusal([1, 3], 'purchase request'))).toEqual({
       code: ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
       status: 422,
       details: ['lines.1.lineId:unknownLine', 'lines.3.lineId:unknownLine'],

@@ -41,6 +41,13 @@ import {
   type AdministrationApprovalRoundSub,
 } from '../../shared/approval-trail';
 import { attachmentSchema, type AdministrationAttachmentSub } from '../../shared/file-link';
+import {
+  localized,
+  optionalLocalized,
+  requesterSnap,
+  type AdministrationRequesterSnap,
+  type AdministrationBranchSnap,
+} from '../../shared/snapshot-schemas';
 
 /**
  * One line (P2 plan §6.1): the item it names, the item's snapshot, the item's base unit — never
@@ -70,21 +77,6 @@ export interface AdministrationPurchaseRequestLineSub {
   stockTracked?: boolean;
 }
 
-/** What is printed beside the requester's name (design §2.1, `PersonSnap`). */
-export interface AdministrationPurchaseRequestPersonSnap {
-  employeeCode: string | null;
-  jobTitle: LocalizedString | null;
-  /** Reference-only: the copy the name below was read for. It grants nothing. */
-  departmentId: Types.ObjectId | null;
-  departmentName: LocalizedString | null;
-}
-
-/** The filing branch as the record prints it (design §2.1, `BranchSnap`). */
-export interface AdministrationPurchaseRequestBranchSnap {
-  code: string;
-  name: LocalizedString;
-}
-
 export interface AdministrationPurchaseRequestDoc extends BaseDocFields {
   /** «PR-2026-000001», taken by the first submission; kept by a return and on every end. */
   number: string | null;
@@ -99,8 +91,8 @@ export interface AdministrationPurchaseRequestDoc extends BaseDocFields {
   requesterEmployeeId: Types.ObjectId;
   /** The directory's `fullNameAr` (D-22), beside its id so HR's permanent delete can reach it. */
   requesterName: string;
-  requester: AdministrationPurchaseRequestPersonSnap;
-  branch: AdministrationPurchaseRequestBranchSnap;
+  requester: AdministrationRequesterSnap;
+  branch: AdministrationBranchSnap;
   /** A Cairo date at UTC midnight. */
   neededBy: Date | null;
   justification: string | null;
@@ -143,15 +135,6 @@ export interface AdministrationPurchaseRequestDoc extends BaseDocFields {
   closedAt?: Date | null;
 }
 
-/** A localized copy that is always there. */
-const localized = () => ({
-  ar: { type: String, required: true },
-  en: { type: String, required: true },
-});
-
-/** A localized copy that may be null: a unit no longer on file, a person with no job title. */
-const optionalLocalized = () => ({ ar: { type: String }, en: { type: String } });
-
 const lineSchema = new Schema<AdministrationPurchaseRequestLineSub>({
   itemId: { type: Schema.Types.ObjectId, required: true },
   itemCode: { type: String, required: true },
@@ -185,16 +168,8 @@ const purchaseRequestSchema = new Schema<AdministrationPurchaseRequestDoc>(
     requesterUserId: { type: Schema.Types.ObjectId, required: true },
     requesterEmployeeId: { type: Schema.Types.ObjectId, required: true },
     requesterName: { type: String, required: true },
-    requester: {
-      employeeCode: { type: String, default: null },
-      jobTitle: optionalLocalized(),
-      departmentId: { type: Schema.Types.ObjectId, default: null },
-      departmentName: optionalLocalized(),
-    },
-    branch: {
-      code: { type: String, required: true },
-      name: localized(),
-    },
+    requester: requesterSnap(),
+    branch: { code: { type: String, required: true }, name: localized() },
     neededBy: { type: Date, default: null },
     justification: { type: String, default: null },
     notes: { type: String, default: null },

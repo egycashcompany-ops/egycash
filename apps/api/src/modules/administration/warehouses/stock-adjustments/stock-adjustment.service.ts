@@ -51,6 +51,12 @@ import {
 } from '../../../../shared/types';
 import { itemCopyOf, itemSnapsOf, unitChangedRefusal, unitsNowOf } from '../../catalog/items/index';
 import { administrationPeopleService } from '../../people/index';
+import {
+  loadOnChain,
+  tellNextRung,
+  type ChainDoor,
+  type NextRung,
+} from '../../shared/decision-steps';
 import { deciderNameOf, storedEntriesOf } from '../../shared/approval-trail';
 import {
   STOCK_ADJUSTMENT_APPROVAL_TYPE,
@@ -58,18 +64,16 @@ import {
   approvalNotYourStep,
   chainForSubmission,
   decideOnChain,
-  firstUnsettledRung,
   trailOnChain,
 } from '../../shared/approvals';
 import { findsBranchOf, grantsOver } from '../../shared/branch-scope';
-import { addDaysYmd, cairoDayStart, cairoYmd } from '../../shared/cairo-day';
-import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
+import { addDaysYmd, cairoDayStart } from '../../shared/cairo-day';
 import { nextNumber } from '../../shared/counter.model';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { shownScan } from '../../shared/file-store';
 import { statusesWhere } from '../../shared/lifecycle';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
-import { refuseIf, rejectionReasonRefusal } from '../../shared/refusals';
+import { refuseIf, rejectionReasonRefusal, retiredStoreRefusal } from '../../shared/refusals';
 import { barredFrom, separationOfDutiesRefusal } from '../../shared/separation-of-duties';
 import { runAdministrationHook } from '../../shared/test-hooks';
 import {
@@ -116,7 +120,6 @@ import {
   draftRefusal,
   invalidTransition,
   printRefusal,
-  retiredStoreRefusal,
   stockAdjustmentActions,
   stockLegsOf,
   stockSourceOf,
@@ -135,6 +138,24 @@ const APPROVE = 'administrationStockAdjustment.approve';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
+
+/** How a decision and a return reach it. */
+const ON_CHAIN: ChainDoor<
+  AdministrationStockAdjustmentDoc['status'],
+  AdministrationStockAdjustmentDoc
+> = {
+  name: 'stock adjustment',
+  approve: APPROVE,
+  pending: ADJ_APPROVAL_PENDING,
+  find: (id, scope) => repository.findById(id, scope),
+};
+
+/** Who hears that it waits on another rung. */
+const NEXT_RUNG: NextRung<AdministrationStockAdjustmentDoc> = {
+  approversOf: stockAdjustmentApprovers,
+  awaiting: notifyAwaitingDecision,
+  stuck: notifyStuck,
+};
 
 /** The adjustments' yearly counters, each raised outside the transaction that takes a number. */
 const ensureSeriesCounter = seriesCounterOf(repository);
@@ -287,7 +308,7 @@ class AdministrationStockAdjustmentService {
       throw new ForbiddenError(`${CREATE} does not reach this store's branch`);
     }
     narrowToBranch(scopeSelector(ctx, CREATE), branchId, 'branchId');
-    refuseIf(retiredStoreRefusal(store));
+    refuseIf(retiredStoreRefusal(store, 'a stock adjustment'));
     const lines = await this.linesFrom(input.lines, []);
 
     await repository.ensureCollection();
@@ -321,7 +342,7 @@ class AdministrationStockAdjustmentService {
     const { before, scope } = await this.loadFor(CREATE, ADJ_CONTENT_EDITABLE, id, input, ctx);
     const store = await warehouseToFileOn(String(before.warehouseId));
     if (store === null) throw new NotFoundError('warehouse not found');
-    refuseIf(retiredStoreRefusal(store));
+    refuseIf(retiredStoreRefusal(store, 'a stock adjustment'));
     const set: Partial<AdministrationStockAdjustmentDoc> = {
       warehouse: store.snap,
       branch: store.branch,
@@ -421,7 +442,7 @@ class AdministrationStockAdjustmentService {
     input: DecideAdministrationStockAdjustment,
     ctx: AuthContext,
   ): Promise<AdministrationStockAdjustmentDoc> {
-    const { before, scope } = await this.loadOnChain(id, input, ctx);
+    const { before, scope } = await loadOnChain(ON_CHAIN, id, input, ctx);
     refuseIf(separationOfDutiesRefusal(before, ctx.userId, 'decide'));
     refuseIf(rejectionReasonRefusal(input));
     const { decision: word, comment } = input;
@@ -449,7 +470,7 @@ class AdministrationStockAdjustmentService {
     };
     if (decision.status === 'approved') {
       return this.post(before, by, append, { ...decision, comment }, () =>
-        this.loadOnChain(id, input, ctx),
+        loadOnChain(ON_CHAIN, id, input, ctx),
       );
     }
 
@@ -468,25 +489,9 @@ class AdministrationStockAdjustmentService {
       await notifyRejected(after);
       await announceStockAdjustmentRejected(after);
     } else {
-      await this.tellNextRung(after);
+      await tellNextRung(after, NEXT_RUNG);
     }
     return after;
-  }
-
-  /**
-   * What follows a rung that leaves another to come, after its commit: the next one's approvers, or,
-   * with nobody left to decide it, those who may step in. A failed read of who to tell tells nobody:
-   * the decision stands.
-   */
-  private async tellNextRung(doc: AdministrationStockAdjustmentDoc): Promise<void> {
-    const approvers = await stockAdjustmentApprovers(doc).catch(() => null);
-    if (approvers === null) return;
-    if (approvers.length > 0) {
-      await notifyAwaitingDecision(doc, approvers);
-      return;
-    }
-    const firstUnsettled = firstUnsettledRung(doc.approvalSteps);
-    await notifyStuck(doc, { firstUnsettled, cairoDay: cairoYmd(new Date()) });
   }
 
   /**
@@ -556,7 +561,7 @@ class AdministrationStockAdjustmentService {
     input: ReturnAdministrationStockAdjustment,
     ctx: AuthContext,
   ): Promise<AdministrationStockAdjustmentDoc> {
-    const { before, scope } = await this.loadOnChain(id, input, ctx);
+    const { before, scope } = await loadOnChain(ON_CHAIN, id, input, ctx);
     refuseIf(separationOfDutiesRefusal(before, ctx.userId, 'return'));
     const trail = await trailOnChain(await stockAdjustmentSubject(before), ctx);
     if (!trail.viewerMayDecide && !trail.viewerMayOverride) throw approvalNotYourStep();
@@ -629,28 +634,6 @@ class AdministrationStockAdjustmentService {
   }
 
   /**
-   * The adjustment a decision or a return is asked of: under `.approve`'s scope, then the override's, for
-   * a rung may be held below the branch, so neither key is asked to write to it (§4.2, step 2). Then
-   * whether it waits on a decision, and its version.
-   */
-  private async loadOnChain(
-    id: string,
-    { version }: { version: number },
-    ctx: AuthContext,
-  ): Promise<{ before: AdministrationStockAdjustmentDoc; scope: ScopeSelector }> {
-    for (const key of [APPROVE, APPROVAL_OVERRIDE]) {
-      if (!hasPermission(ctx, key)) continue;
-      const scope = scopeSelector(ctx, key);
-      const before = await repository.findById(id, scope);
-      if (before === null) continue;
-      if (!ADJ_APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);
-      assertCurrentVersion(before, version);
-      return { before, scope };
-    }
-    throw new NotFoundError('stock adjustment not found');
-  }
-
-  /**
    * The adjustment an act of `key` writes, from one of the statuses in `from`, held to the plan's order
    * (§4.2): 404, 403, 422, 409. Its files are judged by it too (`stock-adjustment-files.ts`), its
    * evidence but for the version, which the list's own flow holds.
@@ -705,7 +688,7 @@ class AdministrationStockAdjustmentService {
       fileService.statesOf(fileIds),
     ]);
     if (store === null) throw new NotFoundError('warehouse not found');
-    refuseIf(retiredStoreRefusal(store));
+    refuseIf(retiredStoreRefusal(store, 'a stock adjustment'));
     refuseIf(
       submissionRefusal(
         lines.map(({ kind, reasonCode, reason, itemId, unitId }) => {

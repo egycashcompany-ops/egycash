@@ -39,15 +39,6 @@ export const invalidTransition = (status: AdministrationStockAdjustmentStatus): 
   });
 };
 
-/** 422 `ADMINISTRATION_REFERENCE_INACTIVE`, or null: no stock is put right in a retired store. */
-export const retiredStoreRefusal = ({ isActive }: { isActive: boolean }): AppError | null => {
-  if (isActive) return null;
-  const message = 'a stock adjustment is not written on a retired store';
-  return new AppError(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, 422, message, {
-    details: [{ field: 'warehouseId', code: 'inactive', message }],
-  });
-};
-
 /** What a line of a create or an edit is judged by. */
 export interface SentAdjustmentLine {
   /** The stored line it says it keeps; undefined for a new one. */

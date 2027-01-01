@@ -20,7 +20,6 @@ import {
   postingRefusal,
   preparersWith,
   retiredItemsRefusal,
-  retiredStoreRefusal,
   type SentOpeningLine,
 } from './opening-balance-rules';
 
@@ -50,14 +49,6 @@ describe('the refusals', () => {
     expect(told(invalidTransition('posted'))).toEqual([
       '422 ADMINISTRATION_INVALID_TRANSITION',
       'status · posted',
-    ]);
-  });
-
-  it('writes on no retired store (OD-70 B)', () => {
-    expect(retiredStoreRefusal({ isActive: true })).toBeNull();
-    expect(told(retiredStoreRefusal({ isActive: false }))).toEqual([
-      '422 ADMINISTRATION_REFERENCE_INACTIVE',
-      'warehouseId · inactive',
     ]);
   });
 

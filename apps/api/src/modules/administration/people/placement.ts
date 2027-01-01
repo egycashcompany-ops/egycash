@@ -54,6 +54,21 @@ export const placementRefusal = (problem: PlacementProblem, message: string): Ap
     : new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, { details });
 };
 
+/** What each lack of a place is said as, to whoever would raise a request. */
+const REQUESTER_WORDS: Record<PlacementProblem, (request: string) => string> = {
+  noEmployee: () => 'the login names no employee to raise a request',
+  unplaced: () => 'the employee has no branch or no department, or only a closed one',
+  exited: (request) => `a ${request} is raised by a current employee`,
+  placementMismatch: () => 'the employee’s branch is not the branch of their department',
+};
+
+/**
+ * Why the caller may not raise a request (OD-16 A; P2 plan §4.2): what their placement lacks, in the
+ * words of a requester. `request` names the document: «purchase request».
+ */
+export const requesterRefusal = (problem: PlacementProblem, request: string): AppError =>
+  placementRefusal(problem, REQUESTER_WORDS[problem](request));
+
 /**
  * A directory id that names a place. HR's directory answers `String(id)`, so a person with no
  * department reads as 'null'; that is no place either.

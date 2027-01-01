@@ -33,16 +33,14 @@ import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
 import { ensureItemCodeCounter } from './catalog/items';
 import { administrationProcurementPolicyService } from './procurement/procurement-policy/index';
 import { ensurePurchaseOrderNumberCounter } from './procurement/purchase-orders/index';
-import {
-  ensurePurchaseRequestNumberCounter,
-  ensureRequestAttachmentsCategory,
-} from './procurement/purchase-requests/index';
+import { ensurePurchaseRequestNumberCounter } from './procurement/purchase-requests/index';
 import { ensureQuotationsCategory, ensureRfqNumberCounter } from './procurement/rfqs/index';
 import {
   ensureSupplierCodeCounter,
   ensureSupplierDocumentsCategory,
 } from './procurement/suppliers';
 import { ensureEvidenceCategory } from './shared/evidence';
+import { ensureRequestAttachmentsCategory } from './shared/request-attachments';
 import { ensureSignedPapersCategory } from './shared/signed-papers';
 import {
   ensureDeliveryDocumentsCategory,

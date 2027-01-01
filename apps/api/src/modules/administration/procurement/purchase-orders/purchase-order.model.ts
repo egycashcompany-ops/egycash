@@ -38,11 +38,15 @@ import {
 } from '../../shared/approval-trail';
 import { fileLinkSchema, type AdministrationFileLinkSub } from '../../shared/file-link';
 import { signatorySchema, type AdministrationSignatorySub } from '../../shared/signatory-snapshot';
-import { localized, optionalLocalized, warehouseSnapSchema } from '../../shared/snapshot-schemas';
+import {
+  localized,
+  optionalLocalized,
+  warehouseSnapSchema,
+  type AdministrationBranchSnap,
+} from '../../shared/snapshot-schemas';
 // `import type`: the mappers read this model's document, so a runtime import here would load whole
 // features under everything that maps a document.
 import type { AdministrationWarehouseSnap } from '../../warehouses/warehouses/index';
-import type { AdministrationPurchaseRequestBranchSnap } from '../purchase-requests/index';
 import type { AdministrationSupplierPartySnap } from '../suppliers/index';
 
 /** Where part of a line's quantity came from: one line of one purchase request. */
@@ -92,7 +96,7 @@ export interface AdministrationPurchaseOrderDoc extends BaseDocFields {
   receiptStatus: AdministrationPurchaseOrderReceiptStatus;
   /** The buyer's branch: the scope anchor. */
   branchId: Types.ObjectId;
-  branch: AdministrationPurchaseRequestBranchSnap;
+  branch: AdministrationBranchSnap;
   /** Reference-only: the buyer's department copy, for the Unit of the approval. It scopes nothing. */
   departmentId: Types.ObjectId | null;
   departmentName: LocalizedString | null;

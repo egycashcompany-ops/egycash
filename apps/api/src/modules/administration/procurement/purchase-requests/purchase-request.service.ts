@@ -88,7 +88,8 @@ import {
   type ScopeSelector,
 } from '../../../../shared/types';
 import { itemActiveFor, itemSnapsOf } from '../../catalog/items/index';
-import { administrationPeopleService, creatorPlacement } from '../../people/index';
+import { creatorPlacement, requesterNow, requesterOn, requesterRefusal } from '../../people/index';
+import { loadOnChain, tellNextRung, type ChainDoor } from '../../shared/decision-steps';
 import { deciderNameOf, storedEntriesOf, stuckAudienceOf } from '../../shared/approval-trail';
 import {
   PURCHASE_REQUEST_APPROVAL_TYPE,
@@ -100,20 +101,27 @@ import {
   chainForSubmission,
   decideOnChain,
   eligibleApproversOf,
-  firstUnsettledRung,
   settledTrail,
   trailOnChain,
   type ApprovalUnit,
 } from '../../shared/approvals';
-import { addDaysYmd, cairoDayStart, cairoYmd } from '../../shared/cairo-day';
+import { branchSnap } from '../../shared/branch-snap';
+import { addDaysYmd, cairoDayStart } from '../../shared/cairo-day';
 import { nextNumber } from '../../shared/counter.model';
-import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { findTransition, statusesWhere } from '../../shared/lifecycle';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
-import { refuseIf, rejectionReasonRefusal } from '../../shared/refusals';
+import { cutsRefusal, foldCuts } from '../../shared/line-cuts';
+import {
+  inactiveItemsRefusal,
+  isRequester,
+  refuseIf,
+  rejectionReasonRefusal,
+  unknownLinesRefusal,
+} from '../../shared/refusals';
 import { pairA1Of, separationOfDutiesRefusal } from '../../shared/separation-of-duties';
 import { runAdministrationHook } from '../../shared/test-hooks';
+import { cancelAuthorityOf } from '../../shared/withdrawal';
 import {
   auditPurchaseRequestCancelled,
   auditPurchaseRequestCreated,
@@ -158,22 +166,14 @@ import {
   orderCitationsOf,
 } from './purchase-request-orders';
 import {
-  cancelAuthorityOf,
   cancelAuthorityRefusal,
   cancelRuleRefusal,
   citedRefusal,
-  cutsRefusal,
-  foldCuts,
-  inactiveItemsRefusal,
   invalidTransition,
-  isRequester,
   purchaseRequestActions,
   remainderOf,
   remainderRefusal,
-  requesterRefusal,
-  unknownLinesRefusal,
 } from './purchase-request-rules';
-import { branchSnap } from './purchase-request-snapshots';
 import {
   type AdministrationPurchaseRequestDoc,
   type AdministrationPurchaseRequestLineSub,
@@ -193,11 +193,19 @@ const CANCEL = 'administrationPurchaseRequest.cancel';
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
 
+/** How a decision and a return reach it. */
+const ON_CHAIN: ChainDoor<
+  AdministrationPurchaseRequestDoc['status'],
+  AdministrationPurchaseRequestDoc
+> = {
+  name: 'purchase request',
+  approve: APPROVE,
+  pending: APPROVAL_PENDING,
+  find: (id, scope) => repository.findById(id, scope),
+};
+
 /** A line as the create or an edit sends it. */
 type SentLine = Pick<AdministrationPurchaseRequestLineEdit, 'lineId' | 'itemId' | 'qty' | 'notes'>;
-
-/** A person as the directory answers them, through the module's one door to people. */
-type DirectoryPerson = Parameters<typeof administrationPeopleService.resolvePerson>[0];
 
 /** The request's yearly counters, each raised outside the transaction that takes a number. */
 const ensureSeriesCounter = seriesCounterOf(repository);
@@ -496,7 +504,7 @@ class AdministrationPurchaseRequestService {
   ): Promise<AdministrationPurchaseRequestDoc> {
     // The requester is the caller's own employee, and the request is filed on their copy.
     const placement = await creatorPlacement(ctx.userId);
-    if (placement.problem !== null) throw requesterRefusal(placement.problem);
+    if (placement.problem !== null) throw requesterRefusal(placement.problem, 'purchase request');
     const { employee, copyId, branchId } = placement;
     // The scope that hides another department's requests from the caller must not let them file
     // one there — and a key that covers the Unit still files under the top bar's choice (ADR-028):
@@ -508,7 +516,7 @@ class AdministrationPurchaseRequestService {
     narrowToBranch(scopeSelector(ctx, CREATE), branchId, 'branchId');
     const lines = await this.linesFor(input.lines, []);
     const [requester, branch] = await Promise.all([
-      this.requesterOn(employee, copyId),
+      requesterOn(employee, copyId),
       branchSnap(branchId),
     ]);
 
@@ -554,7 +562,7 @@ class AdministrationPurchaseRequestService {
     assertCurrentVersion(before, input.version);
     const lines = await this.linesFor(input.lines ?? null, before.lines);
     const [requester, branch] = await Promise.all([
-      this.requesterNow(before),
+      requesterNow(before),
       branchSnap(String(before.branchId)),
     ]);
 
@@ -629,7 +637,7 @@ class AdministrationPurchaseRequestService {
     );
     const [lines, requester, branch] = await Promise.all([
       this.linesFor(null, before.lines),
-      this.requesterNow(before),
+      requesterNow(before),
       branchSnap(String(before.branchId)),
     ]);
 
@@ -702,9 +710,7 @@ class AdministrationPurchaseRequestService {
     input: DecideAdministrationPurchaseRequest,
     ctx: AuthContext,
   ): Promise<AdministrationPurchaseRequestDoc> {
-    const { doc: before, scope } = await this.loadOnChain(id, ctx);
-    if (!APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);
-    assertCurrentVersion(before, input.version);
+    const { before, scope } = await loadOnChain(ON_CHAIN, id, input, ctx);
     refuseIf(separationOfDutiesRefusal(before, ctx.userId, 'decide'));
     const cuts = input.cuts ?? [];
     refuseIf(rejectionReasonRefusal(input));
@@ -776,9 +782,7 @@ class AdministrationPurchaseRequestService {
     input: ReturnAdministrationPurchaseRequest,
     ctx: AuthContext,
   ): Promise<AdministrationPurchaseRequestDoc> {
-    const { doc: before, scope } = await this.loadOnChain(id, ctx);
-    if (!APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);
-    assertCurrentVersion(before, input.version);
+    const { before, scope } = await loadOnChain(ON_CHAIN, id, input, ctx);
     refuseIf(separationOfDutiesRefusal(before, ctx.userId, 'return'));
     const unit = await approvalUnitOf(before);
     const trail = await trailOnChain(approvalSubjectOf(requestTypeOf(before), unit, before), ctx);
@@ -1050,26 +1054,6 @@ class AdministrationPurchaseRequestService {
   }
 
   /**
-   * A request a decision or a return acts on: under `.approve`'s scope, then, when that finds
-   * nothing, `approval.override`'s — each only if the caller holds it; a miss under both is 404
-   * (P2 plan §8.3 step 1). The key that found it decides nothing else: the engine judges the
-   * caller's rungs and override reach from the Unit, and the pairs the caller's login. Its scope
-   * is the write's own filter.
-   */
-  private async loadOnChain(
-    id: string,
-    ctx: AuthContext,
-  ): Promise<{ doc: AdministrationPurchaseRequestDoc; scope: ScopeSelector }> {
-    for (const key of [APPROVE, APPROVAL_OVERRIDE]) {
-      if (!hasPermission(ctx, key)) continue;
-      const scope = scopeSelector(ctx, key);
-      const doc = await repository.findById(id, scope);
-      if (doc !== null) return { doc, scope };
-    }
-    throw new NotFoundError('purchase request not found');
-  }
-
-  /**
    * Why a decision's or a return's conditional write matched nothing, read from the request as it
    * stands, in P2 plan §4.2's order: 404 once the scope no longer finds it; 422 once it left
    * `pendingApproval`, whatever its version — a settling decision or a return landed first; else
@@ -1103,25 +1087,24 @@ class AdministrationPurchaseRequestService {
       await announcePurchaseRequestRejected(doc);
       return;
     }
-    let approvers: string[];
-    try {
-      approvers = await eligibleApproversOf(
-        approvalSubjectOf(requestTypeOf(doc), unit, doc),
-        pairA1Of(doc),
-      );
-    } catch {
-      return;
-    }
-    if (approvers.length > 0) {
-      await notifyAwaitingDecision(doc, approvers);
-      return;
-    }
-    const firstUnsettled = firstUnsettledRung(doc.approvalSteps);
-    await notifyStuck(
-      doc,
-      stuckAudienceOf({ branchId: doc.branchId, chain: doc.approvalChainShape, firstUnsettled }),
-      { firstUnsettled, cairoDay: cairoYmd(new Date()) },
-    );
+    await tellNextRung(doc, {
+      approversOf: (waiting) =>
+        eligibleApproversOf(
+          approvalSubjectOf(requestTypeOf(waiting), unit, waiting),
+          pairA1Of(waiting),
+        ),
+      awaiting: notifyAwaitingDecision,
+      stuck: (waiting, stop) =>
+        notifyStuck(
+          waiting,
+          stuckAudienceOf({
+            branchId: waiting.branchId,
+            chain: waiting.approvalChainShape,
+            firstUnsettled: stop.firstUnsettled,
+          }),
+          stop,
+        ),
+    });
   }
 
   /**
@@ -1150,6 +1133,7 @@ class AdministrationPurchaseRequestService {
         wanted.flatMap((line, i) =>
           line.sent?.lineId !== undefined && line.kept === null ? [i] : [],
         ),
+        'purchase request',
       ),
     );
 
@@ -1189,39 +1173,6 @@ class AdministrationPurchaseRequestService {
     });
     refuseIf(inactiveItemsRefusal(inactive));
     return lines;
-  }
-
-  /**
-   * The requester as the request stores them (design §2.1, D-22): the directory's name, code and
-   * job title, beside the department the request is FILED on. At the create the two departments
-   * are one; once HR moves the person they part, and the request stays filed where it was made
-   * (P2 plan §4.2), so its snapshot keeps naming that copy — never a copy the request does not lie
-   * in, and never HR's 'null' for a department lost since — and the register's department and the
-   * record's agree (§6.5).
-   */
-  private async requesterOn(
-    employee: DirectoryPerson,
-    copyId: string,
-  ): Promise<Pick<AdministrationPurchaseRequestDoc, 'requesterName' | 'requester'>> {
-    const person = await administrationPeopleService.resolvePerson({
-      ...employee,
-      departmentId: copyId,
-    });
-    return {
-      requesterName: person.name,
-      requester: { ...person.snap, departmentId: new Types.ObjectId(copyId) },
-    };
-  }
-
-  /**
-   * The requester as the directory answers now, for the snapshot a draft's save rewrites — or
-   * null when it cannot say (no HR source, a person it no longer knows), and the stored copy stays.
-   */
-  private async requesterNow(
-    doc: AdministrationPurchaseRequestDoc,
-  ): Promise<Pick<AdministrationPurchaseRequestDoc, 'requesterName' | 'requester'> | null> {
-    const employee = await administrationPeopleService.find(String(doc.requesterEmployeeId));
-    return employee === null ? null : this.requesterOn(employee, String(doc.departmentId));
   }
 }
 

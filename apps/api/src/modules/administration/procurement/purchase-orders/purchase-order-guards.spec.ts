@@ -29,6 +29,7 @@ const SERVICE = `${FEATURE}purchase-order.service.ts`;
 const FILES = `${FEATURE}purchase-order-files.ts`;
 const RECEIVING = `${FEATURE}purchase-order-receiving.ts`;
 const REPOSITORY = `${FEATURE}purchase-order.repository.ts`;
+const ACTS = 'shared/decision-steps.ts';
 const service = read(SERVICE);
 const repository = read(REPOSITORY);
 
@@ -37,6 +38,14 @@ const method = (signature: string): string => {
   const start = service.indexOf(`  async ${signature}(`);
   expect(start, `${signature} is in the service`).toBeGreaterThan(0);
   return service.slice(start, service.indexOf('\n  }\n', start));
+};
+
+/** How a decision and a return reach the document, as handed to the shared load (P6.0). */
+const onChain = (): string => {
+  const door = service.slice(service.indexOf('const ON_CHAIN: ChainDoor<'));
+  const text = door.slice(0, door.indexOf('\n};\n'));
+  expect(text.length, 'the scan found it').toBeGreaterThan(50);
+  return text;
 };
 const helper = (name: string): string => {
   const start = service.indexOf(`  private async ${name}(`);
@@ -155,9 +164,7 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
       'if (!PO_REMAINDER_CANCELLABLE[current.status]) return invalidTransition(current.status);',
     );
     // A decision and a return, of what waits on one: as it is read, as it is written, and as a miss.
-    expect(helper('loadOnChain')).toContain(
-      'if (!PO_APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);',
-    );
+    expect(onChain()).toContain('pending: PO_APPROVAL_PENDING,');
     expect(repository).toContain(
       'protected readonly awaitingDecision = statusesWhere(PO_APPROVAL_PENDING);',
     );
@@ -599,21 +606,17 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
   });
 
   it('a decision and a return are loaded under `.approve`, then the override, and neither asks a key to reach the branch', () => {
-    const load = helper('loadOnChain');
-    expect(load).toContain('for (const key of [APPROVE, APPROVAL_OVERRIDE]) {');
-    inOrder(load, [
-      'repository.findById(id, scope)',
-      'approvalNotPending(before.status)',
-      'assertCurrentVersion(before, version)',
-      'throw new NotFoundError(',
-    ]);
+    // The load is every approval document's since P6.0: `shared/decision-steps.spec.ts` holds its order.
+    expect(onChain()).toContain('approve: APPROVE,');
+    expect(onChain()).toContain('find: (id, scope) => repository.findById(id, scope),');
     // A rung may be held at a level below the branch (P4 plan §4.2).
-    expect(load).not.toContain('keyReachesBranch');
+    expect(read(ACTS)).toContain('for (const key of [door.approve, APPROVAL_OVERRIDE]) {');
+    expect(read(ACTS)).not.toContain('keyReachesBranch');
   });
 
   it('a decision answers the pairs, its reason, then the engine once, and writes what it answered', () => {
     inOrder(method('decide'), [
-      'this.loadOnChain(',
+      'await loadOnChain(ON_CHAIN, id, input, ctx)',
       "separationOfDutiesRefusal(before, ctx.userId, 'decide')",
       'rejectionReasonRefusal(input)',
       'purchaseOrderSubject(before)',
@@ -631,18 +634,18 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'announcePurchaseOrderApproved(',
       'notifyRejected(',
       'announcePurchaseOrderRejected(',
-      'purchaseOrderApprovers(doc).catch(() => null)',
-      // Not read is not «nobody can»: that is told to others.
-      'if (approvers === null) return;',
-      'notifyAwaitingDecision(',
-      'notifyStuck(',
+      // Whom it tells, and when nobody: `shared/decision-steps.spec.ts`.
+      'await tellNextRung(doc, {',
+      'approversOf: purchaseOrderApprovers,',
+      'awaiting: notifyAwaitingDecision,',
+      'stuck: notifyStuck,',
     ]);
     expect(service.match(/\bdecideOnChain\(/g)).toHaveLength(1);
   });
 
   it('a return answers pair A1, then the reader’s place on the chain, then its write', () => {
     inOrder(method('returnForAmendment'), [
-      'this.loadOnChain(',
+      'await loadOnChain(ON_CHAIN, id, input, ctx)',
       "separationOfDutiesRefusal(before, ctx.userId, 'return')",
       'trailOnChain(await purchaseOrderSubject(before), ctx)',
       'approvalNotYourStep()',

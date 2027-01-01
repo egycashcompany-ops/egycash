@@ -30,15 +30,6 @@ export const invalidTransition = (status: AdministrationPostingStatus): AppError
   });
 };
 
-/** 422 `ADMINISTRATION_REFERENCE_INACTIVE`, or null: a retired store takes nothing in (OD-70 B). */
-export const retiredStoreRefusal = ({ isActive }: { isActive: boolean }): AppError | null => {
-  if (isActive) return null;
-  const message = 'an opening balance is not written on a retired store';
-  return new AppError(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, 422, message, {
-    details: [{ field: 'warehouseId', code: 'inactive', message }],
-  });
-};
-
 /** What a line of a create or an edit is judged by. */
 export interface SentOpeningLine {
   itemId: string;

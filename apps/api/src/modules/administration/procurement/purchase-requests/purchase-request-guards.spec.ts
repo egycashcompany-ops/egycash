@@ -215,8 +215,9 @@ describe('spec 9: one writer of a request’s status', () => {
     ]) {
       expect(read.match(writes), read).toBeNull();
     }
+    // The lines' arithmetic is every request's, in a shared file (P6.0): it writes none of it either.
     const found = sources()
-      .filter((file) => file.startsWith('procurement/'))
+      .filter((file) => file.startsWith('procurement/') || file === 'shared/line-cuts.ts')
       .flatMap((file) => (read(file).match(writes) ?? []).map((text) => `${file}: ${text}`))
       .filter((text) => !text.includes('.model.ts: '));
     expect(found.map((text) => text.trimEnd()).sort()).toEqual([
@@ -356,7 +357,8 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
   });
 
   it('a file write answers the requester and the status before the version, and the version before the list’s bound (P2 plan §4.2)', () => {
-    // The flow is every draft's, in one shared file (P5.3a); who may write is the request's own.
+    // The flow is every draft's, in one shared file (P5.3a); who may write is every request's, in another
+    // (P6.0).
     const files = read(FILES);
     expect(files).toContain('new DraftAttachments<AdministrationPurchaseRequestDoc>({');
     const flow = read('shared/attachments.ts');

@@ -1969,6 +1969,7 @@ words in «». An answer that changes this design is applied as a revision (§22
 | Delivery (Status, §18), the start of the stores | they start with no rehearsal and with the postings not timed, so the first real receipt is the first trial: step 2 of the P5 re-detail's §15 is left out, and its criterion 13 is not met and not waited for, nor is this design's §18.3.2, criterion 8, with RK-33's gate for P5 (§17), which 13 carries: the remedies come if real postings turn out slow. P5.12 is built now, and merged when the owner says that steps 3 to 5 there are done: each item's kind and unit read, the storekeeper's role taken off its holders and the adjustments' chain set, and the opening's two holders and each store's keeper settled | 2026-12-28 | «نبدا من غير تجربه», to the question «نجرّب على نسخة منفصلة، ولا نبدأ من غير تجربة؟», told that the first real receipt would then be the first trial |
 | Delivery (Status, §18), the stores may start | steps 3 to 5 of the P5 re-detail's §15 are done, by the owner's word: each item's kind and unit read, the storekeeper's role taken off its holders and the adjustments' chain set, and the opening's two holders and each branch's keepers settled. Nobody read production's data to check it. P5.12 is merged on it; each store then starts by steps 6 to 9 there, and P6 is not started | 2026-12-28 | «خلصت فعّل بدء المخازن», to the question «لما الخطوات التلاتة تخلص، تحب أدمج تفعيل بدء المخازن وأنزّله على النظام؟», put with the three steps and with what an item that moves before its opening loses |
 | There is no staging: production alone (`docs/12-planning/offline-mode-design.md`, OM10; ADR-043, decision 11) | every measurement and rehearsal that this design and the re-details of P2 to P5 put on staging has no place until the owner names one, and the start of the stores waits for none (above). The acceptances are proposed at the first store's first real receipts (P5 re-detail §16, criterion 25), unless the owner names another place | 2026-12-02, recorded here 2026-12-28 | none quoted there: both tell the decision in their own words |
+| Delivery (Status, §18), the whole of Phase 6 | P6 starts, its re-detail first, and every slice of it is built and merged one after another; the work then stops, and P7 is not started. Still owed as it starts: Phase 1's criterion 9, P2's criteria 8 and 15, P3's 15, P4's 17 and P5's acceptance; the list of who holds the ready-made roles; and answers to P4Q-1 to P4Q-9 and to P5Q-3 to P5Q-8, whose working defaults stand as built | 2027-01-01 | «ايوة كمل المرحلة السادسة كامله» |
 
 ---
 
@@ -7863,6 +7864,37 @@ Repository-wide findings outside this module are listed for the owner in
     leaves what was posted. The stores that have begun can then receive nothing, which is §15's lasting way to stop them
     all; so once a store has begun, a fault is mended forward. To stop the stores of one branch, with no deploy, the
     storekeeper's role is taken off whoever holds it there.
+- **P6 re-detailed** (2027-01-01). Phase 6, material requests, stock issues and stock returns, is re-detailed in
+  [administration-module-phase-6.md](administration-module-phase-6.md), as §18 and §21 ask, under the owner's adoption
+  of every recommended default (§16.12) and their word to start it, «ايوة كمل المرحلة السادسة كامله». Its drift check
+  read `main` at `e48831991`. It plans nineteen code pull requests, ten of the API and nine of the screens. The first,
+  P6.0, moves what a purchase request and a material request share, and adds nothing. What corrects a posted document is
+  built before what posts it, and the ten new keys join the ready-made roles in the last slice, P6.8. It raised seven
+  business questions, P6Q-1 to P6Q-7; each is built as a working default, its own recommendation, and none holds a slice
+  up. The owner is told of all seven as the re-detail merges, and again at the close.
+  - *The design review*, Full preset, on 2027-01-01, had two rounds and a second run of its last stage: 152
+    findings, one of them a Blocker, a department that the movements' file was to name and nothing kept. Every one that
+    was valid is fixed; one is accepted, two nits are declined, and none is contested or left open (the re-detail's
+    §18).
+  - *Departures from the plan of record*, each with its rejected alternative in the re-detail's §1.3 or §1.5: a request
+    has no reason and no needed-by date, and no paper; the recipient is checked at the draft and at the posting; the
+    keeper's list is the requests' own register; consumption is counted by the department that asked, whoever took the
+    goods; none of the three registers has a file; and no pair separates whoever approves a request from whoever issues
+    it.
+  - *Corrections to the frozen text.* P6 reads these as shown, and the re-detail cites them as C1 to C10; the design
+    files are not edited:
+    - C1: §5.8 lets a remainder cancel pass whatever drafts stand; one that would close the request waits for a draft
+      issue on it.
+    - C2 and C3: §2.6 gives a material request four indexes; it has a fifth, by its state and its issue state, and the
+      register's ends in the day of creation.
+    - C4: §15.4 reads a leaver with their exit's date; the state `exited` is the whole test.
+    - C5: §14.5 puts a report of issues in P6; it comes with the other reports, in P9.
+    - C6: §2.6 and §8.2 give an issue, its event and its index the recipient's department; they carry the asking
+      department too, and the index is on that one.
+    - C7: §5.8 tells the approvers alone of a cancel; the requester is told when somebody else ended their request.
+    - C8: §18.3 names no route for the store list, a request's issues or a return's files; there are three.
+    - C9: §7.8 adds up the keys of the people's list; each document asks it within its own key.
+    - C10: §9.3 signals a request from a posted issue alone; a draft issue and a posted return signal it too.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

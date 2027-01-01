@@ -11,6 +11,18 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: material requests, as drafts.** P6.1 of Phase 6
+  ([plan](docs/12-planning/administration-module-phase-6.md) §4.1, §7.2): what a department asks a warehouse of its own
+  branch for, «طلب صرف». It has no screen yet, and none of the module's ready-made roles holds it before Phase 6 is
+  complete.
+  - A request names its warehouse and the items it needs, each with a quantity in the item's unit. It is filed in the
+    branch and the department where its requester works, and only they edit it or file papers on it, up to 20, PDF or
+    images.
+  - A draft moves no stock and is not submitted yet. Its requester withdraws it, and whoever may cancel requests in
+    its department cancels it.
+  - Four new permissions: «عرض طلبات الصرف», «إنشاء طلبات الصرف وتقديمها», «تعديل مسودات طلبات الصرف» and «إلغاء طلبات
+    الصرف والمتبقي منها».
+  - A warehouse with a request that has not ended cannot be retired, and an item on a request keeps its unit.
 - **«تبديل الوجه والظهر» on an applicant's ID card** (the owner, 2026-12-31: «أوقات بيرفعوا صورة الظهر الأول ثم الوجه ..
   عايز إمكانية عمل Swap بين الأتنين»). One button on the card «بطاقة الرقم القومي» trades the front and the back that
   were uploaded in each other's place.

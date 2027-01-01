@@ -7913,6 +7913,26 @@ Repository-wide findings outside this module are listed for the owner in
     of each feature that it hands the file its own keys and states. `line-cuts`, `withdrawal` and `decision-steps` have
     specs over a document that is none of the three, so nothing there can come to know one of them by name.
   - *Rollback* (RK-30): a revert changes nothing that runs, until P6.1 stands on it.
+- **P6.1 built** (2027-01-02). The material request as a draft, as the P6 re-detail's §4.1 to §4.4, §6.1, §6.2, §7.2,
+  §7.3 and §9.1 say: written on a store of its requester's own branch, edited by them alone, given its files, and
+  cancelled or withdrawn; its register, its record and the acts it offers; the stores its form may offer, and the item
+  list, which its key opens; the keys `administrationMaterialRequest.view`, `.create`, `.edit` and `.cancel`, with
+  their page; the topic; the unit an item keeps while a request names it, and the store a request holds from retiring.
+  Nothing is submitted before P6.2. Where the code had to choose, or does other than the re-detail says:
+  - *The collection has every field of §6.1 at once,* the approval's, the issue's and the remainder's among them, so no
+    later slice adds a field to a request already written. The same goes for the state table, whose nine rows ship whole.
+  - *An edit asks the store again,* as a create does (§4.2), and copies its name afresh: a draft on a store that has
+    retired since is not saved until it names another.
+  - *A line keeps its id, and its counters with it,* when an edit sends the id back; a line sent without one is new.
+  - *A cancel's write is the draft's own,* under the draft's condition, and its miss is read again in the cancel's words.
+    P6.2 gives the cancels of a submitted and an approved request a write of their own.
+  - *None of the module's ready-made roles holds the keys* until P6.8 (§9.1). Three checks that want every key in a role
+    name these four as waiting, and fail for any other key that no role has.
+  - *Files §13 did not give this slice,* changed there: `shared/refusals.ts`, where the refusal of a line that is not a
+    stock item or names a stored line twice now stands for two documents, and the adjustment's rules, which ask it there.
+  - *Rollback* (RK-30): revert the change. The drafts stay in a collection that nothing reads, and hold no number and no
+    stock; an item they name may change its unit again, a store they ask may retire, and the four keys leave the
+    managed roles at the next boot.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

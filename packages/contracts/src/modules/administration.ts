@@ -81,7 +81,7 @@ export const parseAdministrationMasterCode = (
 
 /**
  * Each document that takes a yearly number: the purchase request (P2), the RFQ (P3), the order (P4),
- * and the documents that move stock, each with its slice of P5.
+ * the documents that move stock, each with its slice of P5, and the material request (P6.1).
  */
 export const ADMINISTRATION_DOCUMENT_KINDS = [
   'purchaseRequest',
@@ -91,6 +91,7 @@ export const ADMINISTRATION_DOCUMENT_KINDS = [
   'openingBalance',
   'goodsReceipt',
   'supplierReturn',
+  'materialRequest',
 ] as const;
 export type AdministrationDocumentKind = (typeof ADMINISTRATION_DOCUMENT_KINDS)[number];
 
@@ -103,6 +104,7 @@ export const ADMINISTRATION_DOCUMENT_PREFIXES = {
   openingBalance: 'OB',
   goodsReceipt: 'GRN',
   supplierReturn: 'SRN',
+  materialRequest: 'MR',
 } as const satisfies Record<AdministrationDocumentKind, string>;
 
 /**
@@ -320,14 +322,15 @@ export interface AdministrationAvailableActionDto {
 /**
  * Why an item's base unit may not change now (`ADMINISTRATION_ITEM_UNIT_LOCKED`'s detail `code`,
  * design §2.3.4): a document line names the item in that unit, or stock moved in it. A purchase
- * request's line from P2.2, an RFQ's from P3.2, a purchase order's from P4.4, and from P5.2 a stock
- * movement, whatever document wrote it. The last also keeps whether the item is a stock item
- * (`ADMINISTRATION_ITEM_KIND_LOCKED`).
+ * request's line from P2.2, an RFQ's from P3.2, a purchase order's from P4.4, a material request's from
+ * P6.1, and from P5.2 a stock movement, whatever document wrote it. The last also keeps whether the item
+ * is a stock item (`ADMINISTRATION_ITEM_KIND_LOCKED`).
  */
 export const ADMINISTRATION_ITEM_UNIT_LOCKS = [
   'purchaseRequestLine',
   'rfqLine',
   'purchaseOrderLine',
+  'materialRequestLine',
   'stockMovement',
 ] as const;
 export type AdministrationItemUnitLock = (typeof ADMINISTRATION_ITEM_UNIT_LOCKS)[number];

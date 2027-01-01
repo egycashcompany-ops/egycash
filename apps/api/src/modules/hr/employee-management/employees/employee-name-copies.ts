@@ -138,6 +138,12 @@ const CLASSIFICATION: Record<string, NameCopy> = {
     by: { path: 'requesterEmployeeId', kind: 'employee' },
     why: 'who raised the purchase request, as the request recorded them',
   },
+  // A material request's requester (P6 plan §6.5), the same.
+  'administration_material_requests.requesterName': {
+    action: 'scrub',
+    by: { path: 'requesterEmployeeId', kind: 'employee' },
+    why: 'who asked the store for the goods, as the material request recorded them',
+  },
   // A stock adjustment's two (P5 plan §6.9): the store's keeper and whoever submitted it, as its paper
   // prints them.
   'administration_stock_adjustments.keeperName': {
@@ -223,6 +229,14 @@ const CLASSIFICATION: Record<string, NameCopy> = {
     action: 'leave',
     why: 'who decided a rung of an archived round, inside the array — RK-34’s recorded gap',
   },
+  'administration_material_requests.approvalSteps.deciderName': {
+    action: 'leave',
+    why: 'who decided a rung, inside the trail’s array — RK-34’s recorded gap',
+  },
+  'administration_material_requests.approvalRounds.steps.deciderName': {
+    action: 'leave',
+    why: 'who decided a rung of an archived round, inside the array — RK-34’s recorded gap',
+  },
   'administration_stock_adjustments.approvalSteps.deciderName': {
     action: 'leave',
     why: 'who decided a rung, inside the trail’s array — RK-34’s recorded gap',
@@ -275,6 +289,10 @@ const CLASSIFICATION: Record<string, NameCopy> = {
     why: 'the person or body on a negative list, not who entered the row',
   },
   'administration_purchase_requests.attachments.fileName': {
+    action: 'leave',
+    why: 'an uploaded file’s name',
+  },
+  'administration_material_requests.attachments.fileName': {
     action: 'leave',
     why: 'an uploaded file’s name',
   },

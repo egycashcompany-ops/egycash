@@ -1,0 +1,112 @@
+// Material requests (P6 plan §4.1): `administrationMaterialRequest.view` reads the register and a request;
+// `.create` raises a draft, and `.edit` edits one — the requester's own, checked in the service, since the
+// gate here knows the key and not the request. `.view` gates the cancel: the service admits a holder of
+// `.cancel` over the request's department, or its requester's own withdrawal. Whoever may write a request
+// reads the stores it may ask, with no key to the stores themselves. There is no delete of a request: it
+// ends in a terminal status; the one DELETE removes a file's link.
+import { Router } from 'express';
+import { z } from 'zod';
+import {
+  ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB,
+  AddAdministrationStockDocumentFileSchema,
+  AdministrationStockDocumentFileVersionSchema,
+  CancelAdministrationMaterialRequestSchema,
+  CreateAdministrationMaterialRequestSchema,
+  ListAdministrationMaterialRequestsQuerySchema,
+  ListAdministrationRequestableWarehousesQuerySchema,
+  UpdateAdministrationMaterialRequestSchema,
+  objectId,
+} from '@ecms/contracts';
+import { authenticate } from '../../../../platform/auth';
+import { authorize, authorizeAny } from '../../../../platform/rbac';
+import { asyncHandler, validate } from '../../../../platform/web';
+import { multipartUpload } from '../../shared/file-upload';
+import {
+  addAdministrationMaterialRequestAttachment,
+  cancelAdministrationMaterialRequest,
+  createAdministrationMaterialRequest,
+  getAdministrationMaterialRequest,
+  getAdministrationMaterialRequestAttachment,
+  listAdministrationMaterialRequests,
+  listAdministrationRequestableWarehouses,
+  removeAdministrationMaterialRequestAttachment,
+  updateAdministrationMaterialRequest,
+} from './material-request.controller';
+
+const IdParamSchema = z.object({ id: objectId() }).strict();
+const AttachmentParamSchema = z.object({ id: objectId(), attachmentId: objectId() }).strict();
+
+export const buildAdministrationMaterialRequestsRouter = (): Router => {
+  const router = Router();
+  router.get(
+    '/',
+    authenticate,
+    authorize('administrationMaterialRequest.view'),
+    validate({ query: ListAdministrationMaterialRequestsQuerySchema }),
+    asyncHandler(listAdministrationMaterialRequests),
+  );
+  // A literal segment, before `/:id`.
+  router.get(
+    '/warehouses',
+    authenticate,
+    authorizeAny('administrationMaterialRequest.create', 'administrationMaterialRequest.edit'),
+    validate({ query: ListAdministrationRequestableWarehousesQuerySchema }),
+    asyncHandler(listAdministrationRequestableWarehouses),
+  );
+  router.get(
+    '/:id',
+    authenticate,
+    authorize('administrationMaterialRequest.view'),
+    validate({ params: IdParamSchema }),
+    asyncHandler(getAdministrationMaterialRequest),
+  );
+  router.post(
+    '/',
+    authenticate,
+    authorize('administrationMaterialRequest.create'),
+    validate({ body: CreateAdministrationMaterialRequestSchema }),
+    asyncHandler(createAdministrationMaterialRequest),
+  );
+  router.patch(
+    '/:id',
+    authenticate,
+    authorize('administrationMaterialRequest.edit'),
+    validate({ params: IdParamSchema, body: UpdateAdministrationMaterialRequestSchema }),
+    asyncHandler(updateAdministrationMaterialRequest),
+  );
+  // A cancel, or the requester's own withdrawal: the service tells the two apart.
+  router.post(
+    '/:id/cancel',
+    authenticate,
+    authorize('administrationMaterialRequest.view'),
+    validate({ params: IdParamSchema, body: CancelAdministrationMaterialRequestSchema }),
+    asyncHandler(cancelAdministrationMaterialRequest),
+  );
+  // Its files. The multipart part comes first, so its text fields are the body the schema reads.
+  router.post(
+    '/:id/attachments',
+    authenticate,
+    authorizeAny('administrationMaterialRequest.create', 'administrationMaterialRequest.edit'),
+    multipartUpload(ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB),
+    validate({ params: IdParamSchema, body: AddAdministrationStockDocumentFileSchema }),
+    asyncHandler(addAdministrationMaterialRequestAttachment),
+  );
+  router.get(
+    '/:id/attachments/:attachmentId',
+    authenticate,
+    authorize('administrationMaterialRequest.view'),
+    validate({ params: AttachmentParamSchema }),
+    asyncHandler(getAdministrationMaterialRequestAttachment),
+  );
+  router.delete(
+    '/:id/attachments/:attachmentId',
+    authenticate,
+    authorizeAny('administrationMaterialRequest.create', 'administrationMaterialRequest.edit'),
+    validate({
+      params: AttachmentParamSchema,
+      query: AdministrationStockDocumentFileVersionSchema,
+    }),
+    asyncHandler(removeAdministrationMaterialRequestAttachment),
+  );
+  return router;
+};

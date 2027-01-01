@@ -34,6 +34,7 @@ const ITEM_READ_KEYS = [
   'administrationPurchaseRequest.create',
   'administrationStockAdjustment.create',
   'administrationStock.openBalance',
+  'administrationMaterialRequest.create',
 ] as const;
 
 export const buildAdministrationItemsRouter = (): Router => {

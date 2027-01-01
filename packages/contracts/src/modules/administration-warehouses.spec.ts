@@ -15,6 +15,11 @@ import {
   ADMINISTRATION_GOODS_RECEIPT_ACTIONS,
   ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
   ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS,
+  ADMINISTRATION_MATERIAL_REQUEST_ACTIONS,
+  ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS,
+  ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS,
+  ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES,
+  ADMINISTRATION_MATERIAL_REQUEST_STATUSES,
   ADMINISTRATION_MOVEMENT_LEGS,
   ADMINISTRATION_OPENING_BALANCE_ACTIONS,
   ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS,
@@ -53,9 +58,11 @@ import {
   AdministrationStockDocumentFileVersionSchema,
   AdministrationStockIntegrityQuerySchema,
   AdministrationWarehouseCardQuerySchema,
+  CancelAdministrationMaterialRequestSchema,
   CancelAdministrationStockAdjustmentSchema,
   CancelAdministrationStockDocumentSchema,
   CreateAdministrationGoodsReceiptSchema,
+  CreateAdministrationMaterialRequestSchema,
   CreateAdministrationOpeningBalanceSchema,
   CreateAdministrationStockAdjustmentSchema,
   CreateAdministrationSupplierReturnSchema,
@@ -67,8 +74,10 @@ import {
   ExportAdministrationStockMovementsQuerySchema,
   ExportAdministrationWarehouseCardQuerySchema,
   ListAdministrationGoodsReceiptsQuerySchema,
+  ListAdministrationMaterialRequestsQuerySchema,
   ListAdministrationOpeningBalancesQuerySchema,
   ListAdministrationReceivableQuerySchema,
+  ListAdministrationRequestableWarehousesQuerySchema,
   ListAdministrationStockAdjustmentsAwaitingDecisionQuerySchema,
   ListAdministrationStockAdjustmentsQuerySchema,
   ListAdministrationStockBalancesQuerySchema,
@@ -76,6 +85,11 @@ import {
   ListAdministrationSupplierReturnsQuerySchema,
   ListAdministrationWarehousesQuerySchema,
   ListAdministrationWritableWarehousesQuerySchema,
+  MR_APPROVAL_PENDING,
+  MR_CANCELLABLE,
+  MR_CONTENT_EDITABLE,
+  MR_HOLDS_WAREHOUSE,
+  MR_ISSUABLE,
   POSTING_CONTENT_EDITABLE,
   POSTING_HOLDS_WAREHOUSE,
   POSTING_IS_POSTED,
@@ -85,6 +99,7 @@ import {
   ReturnAdministrationStockAdjustmentSchema,
   SubmitAdministrationStockAdjustmentSchema,
   UpdateAdministrationGoodsReceiptSchema,
+  UpdateAdministrationMaterialRequestSchema,
   UpdateAdministrationOpeningBalanceSchema,
   UpdateAdministrationStockAdjustmentSchema,
   UpdateAdministrationSupplierReturnSchema,
@@ -1604,6 +1619,216 @@ describe('a supplier return (P5 plan §4.1, §6.5; P5.7)', () => {
       { goodsReceiptId: oid(1), page: 1 },
       { goodsReceiptId: oid(1), branchId: oid(2) },
     ]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+});
+
+describe('a material request (P6 plan §4.1, §6.1, §7.2; P6.1)', () => {
+  const line = { itemId: oid(5), unitId: oid(6), qty: 3 };
+  const body = { warehouseId: oid(1), lines: [line] };
+  const create = CreateAdministrationMaterialRequestSchema;
+  const update = UpdateAdministrationMaterialRequestSchema;
+
+  it('is a draft, awaits a decision, then is approved, and ends rejected, cancelled or closed', () => {
+    expect(ADMINISTRATION_MATERIAL_REQUEST_STATUSES).toEqual([
+      'draft',
+      'pendingApproval',
+      'approved',
+      'rejected',
+      'cancelled',
+      'closed',
+    ]);
+    // What the store gave out of it, beside its status: a closed one may have been given all or some.
+    expect(ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES).toEqual([
+      'notIssued',
+      'partiallyIssued',
+      'fullyIssued',
+    ]);
+  });
+
+  it('has a guard set for each act and for its store, which answers for every status', () => {
+    const sets = [
+      MR_CONTENT_EDITABLE,
+      MR_APPROVAL_PENDING,
+      MR_CANCELLABLE,
+      MR_ISSUABLE,
+      MR_HOLDS_WAREHOUSE,
+    ];
+    for (const set of sets) {
+      expect(Object.keys(set)).toEqual([...ADMINISTRATION_MATERIAL_REQUEST_STATUSES]);
+    }
+    expect(
+      sets.map((set) => ADMINISTRATION_MATERIAL_REQUEST_STATUSES.filter((status) => set[status])),
+    ).toEqual([
+      ['draft'],
+      ['pendingApproval'],
+      ['draft', 'pendingApproval', 'approved'],
+      ['approved'],
+      ['draft', 'pendingApproval', 'approved'],
+    ]);
+  });
+
+  it('names its acts, why one is held back, and why its draft is refused', () => {
+    expect(ADMINISTRATION_MATERIAL_REQUEST_ACTIONS).toEqual(['edit', 'cancel', 'withdraw']);
+    expect(ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS).toEqual(['outOfReach', 'notRequester']);
+    expect(ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS).toEqual([
+      'otherBranch',
+      'notStocked',
+      'unknownLine',
+      'duplicateLine',
+    ]);
+  });
+
+  it('takes a store, notes and lines, trimmed; a draft may hold no line yet, and null is no note', () => {
+    expect(create.parse(body)).toEqual(body);
+    expect(create.parse({ warehouseId: oid(1), notes: null, lines: [] })).toEqual({
+      warehouseId: oid(1),
+      notes: null,
+      lines: [],
+    });
+    expect(
+      create.parse({ ...body, notes: ' للوردية ', lines: [{ ...line, notes: ' مقاس كبير ' }] }),
+    ).toEqual({ ...body, notes: 'للوردية', lines: [{ ...line, notes: 'مقاس كبير' }] });
+    for (const refused of [{ warehouseId: oid(1) }, { lines: [line] }]) {
+      expect(create.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('refuses what the server sets, and what a material request does not say', () => {
+    for (const extra of [
+      { branchId: oid(2) },
+      { departmentId: oid(2) },
+      { requesterUserId: oid(2) },
+      { number: 'MR-2026-000001' },
+      { status: 'approved' },
+      { issueStatus: 'fullyIssued' },
+      // Of a purchase request alone.
+      { neededBy: '2026-12-31' },
+      { justification: 'نفد المخزون' },
+    ]) {
+      expect(create.safeParse({ ...body, ...extra }).success, JSON.stringify(extra)).toBe(false);
+      expect(
+        update.safeParse({ version: 0, ...extra }).success,
+        `edit ${JSON.stringify(extra)}`,
+      ).toBe(false);
+    }
+    for (const extra of [{ issuedQty: 1 }, { cancelledQty: 1 }, { itemName: tools }]) {
+      const lines = [{ ...line, ...extra }];
+      expect(create.safeParse({ ...body, lines }).success, JSON.stringify(extra)).toBe(false);
+      expect(update.safeParse({ version: 0, lines }).success, JSON.stringify(extra)).toBe(false);
+    }
+  });
+
+  it('says of each line the unit its quantity was written in, and a whole number from 1 to a million', () => {
+    for (const unitId of [undefined, null, 'box']) {
+      const lines = [{ ...line, unitId }];
+      expect(create.safeParse({ ...body, lines }).success, String(unitId)).toBe(false);
+      expect(update.safeParse({ version: 0, lines }).success, String(unitId)).toBe(false);
+    }
+    for (const [qty, taken] of [
+      [0, false],
+      [-1, false],
+      [1.5, false],
+      ['3', false],
+      [1, true],
+      [1_000_000, true],
+      [1_000_001, false],
+    ] as const) {
+      expect(create.safeParse({ ...body, lines: [{ ...line, qty }] }).success, String(qty)).toBe(
+        taken,
+      );
+    }
+    // A create keeps no line; an item may stand on two.
+    expect(create.safeParse({ ...body, lines: [{ ...line, lineId: oid(9) }] }).success).toBe(false);
+    expect(create.safeParse({ ...body, lines: [line, line] }).success).toBe(true);
+  });
+
+  it('holds a hundred lines, and leaves a line named twice to the server, which says which one', () => {
+    const lines = (count: number) => Array.from({ length: count }, () => line);
+    expect(create.safeParse({ ...body, lines: lines(100) }).success).toBe(true);
+    expect(create.safeParse({ ...body, lines: lines(101) }).success).toBe(false);
+    expect(update.safeParse({ version: 0, lines: lines(101) }).success).toBe(false);
+    const kept = { ...line, lineId: oid(9) };
+    expect(update.safeParse({ version: 0, lines: [kept, kept] }).success).toBe(true);
+  });
+
+  it('edits under a version: what is left out is kept, null clears the notes, and the store may change', () => {
+    expect(update.parse({ version: 4 })).toEqual({ version: 4 });
+    const edit = {
+      version: 4,
+      warehouseId: oid(2),
+      notes: null,
+      lines: [{ ...line, lineId: oid(9) }, line],
+    };
+    expect(update.parse(edit)).toEqual(edit);
+    for (const refused of [
+      { lines: [] },
+      { version: -1 },
+      { version: '4' },
+      { version: 4, warehouseId: null },
+    ]) {
+      expect(update.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('cancels under a version, with a reason that says something when it is given', () => {
+    const cancel = CancelAdministrationMaterialRequestSchema;
+    expect(cancel.parse({ version: 0 })).toEqual({ version: 0 });
+    expect(cancel.parse({ version: 0, reason: ' طُلب مرتين ' })).toEqual({
+      version: 0,
+      reason: 'طُلب مرتين',
+    });
+    for (const refused of [{}, { version: 0, reason: ' ' }, { version: 0, status: 'draft' }]) {
+      expect(cancel.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('is listed by both its statuses, store, department, its reader’s own, days of creation and number, and in no other order', () => {
+    const query = ListAdministrationMaterialRequestsQuerySchema;
+    expect(query.parse({})).toEqual({ page: 1, pageSize: 25 });
+    expect(
+      query.parse({
+        status: 'draft,approved',
+        issueStatus: 'notIssued,partiallyIssued',
+        warehouseId: oid(1),
+        departmentId: oid(2),
+        mine: 'true',
+        from: '2026-01-01',
+        to: '2026-01-31',
+        search: ' mr-2026 ',
+        pageSize: '50',
+      }),
+    ).toEqual({
+      status: ['draft', 'approved'],
+      issueStatus: ['notIssued', 'partiallyIssued'],
+      warehouseId: oid(1),
+      departmentId: oid(2),
+      mine: true,
+      from: '2026-01-01',
+      to: '2026-01-31',
+      search: 'mr-2026',
+      page: 1,
+      pageSize: 50,
+    });
+    for (const refused of [
+      { status: 'posted' },
+      { issueStatus: 'issued' },
+      { mine: 'perhaps' },
+      { from: '2026-02-30' },
+      { sortBy: 'number' },
+      { branchId: oid(2) },
+      { pageSize: '101' },
+    ]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('asks for the stores a request may name by the draft that is edited, or by nothing', () => {
+    const query = ListAdministrationRequestableWarehousesQuerySchema;
+    expect(query.parse({})).toEqual({});
+    expect(query.parse({ materialRequestId: oid(3) })).toEqual({ materialRequestId: oid(3) });
+    for (const refused of [{ materialRequestId: 'x' }, { branchId: oid(2) }, { page: 1 }]) {
       expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
     }
   });

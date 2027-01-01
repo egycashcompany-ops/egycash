@@ -118,6 +118,7 @@ describe('the item box', () => {
       'administrationPurchaseRequest.create',
       'administrationStockAdjustment.create',
       'administrationStock.openBalance',
+      'administrationMaterialRequest.create',
     ]);
     for (const key of ITEM_PICKER_GRANTS) {
       const keys = [key];

@@ -43,6 +43,7 @@ describe('the names a permanent delete rewrites', () => {
     expect(resolved).toEqual([
       'administration_goods_receipts.keeperName <- keeperEmployeeId',
       'administration_goods_receipts.postedByName <- postedByUserId',
+      'administration_material_requests.requesterName <- requesterEmployeeId',
       'administration_purchase_requests.requesterName <- requesterEmployeeId',
       'administration_stock_adjustments.keeperName <- keeperEmployeeId',
       'administration_stock_adjustments.submittedByName <- submittedBy',

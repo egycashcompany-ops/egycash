@@ -823,6 +823,14 @@ describe('what its form offers', () => {
       403,
       'FORBIDDEN',
     );
+    const editor = await requester(
+      'editor',
+      { branchId: world.branchAId, departmentId: wh.departmentAId },
+      { keys: [VIEW, EDIT] },
+    );
+    expect(
+      (await offered(editor, `?materialRequestId=${filed.id}`)).map(({ code }) => code),
+    ).toContain(cairo.code);
   });
 
   it('the items, by its requester’s own key and no key to the items', async () => {

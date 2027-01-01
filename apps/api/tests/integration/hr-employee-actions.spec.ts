@@ -230,8 +230,9 @@ const hire = async (termsOver: Record<string, unknown> = {}): Promise<EmployeeDt
   return res.body.data as EmployeeDto;
 };
 
+/** Counted on the Cairo calendar, as the server counts it: it is tomorrow there before it is in UTC. */
 const dayFromNow = (days: number): string =>
-  new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  new Date(cairoToday().getTime() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 const reread = async (id: string): Promise<EmployeeDto> =>
   (await request(app).get(`/api/v1/hr/employees/${id}`).set('Authorization', `Bearer ${adminToken}`)).body

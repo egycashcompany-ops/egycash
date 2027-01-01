@@ -70,7 +70,11 @@ describe('armedEmployeeIds', () => {
       lapsed: licence('2020-01-01'),
     });
 
-    const armed = await armedEmployeeIds(['live', 'undated', 'lapsed', 'noLicence']);
+    // On a day of its own: read on the real clock, the live licence lapsed with the year 2027.
+    const armed = await armedEmployeeIds(
+      ['live', 'undated', 'lapsed', 'noLicence'],
+      new Date('2026-11-30T12:00:00Z'),
+    );
 
     expect([...armed].sort()).toEqual(['live', 'undated']);
   });

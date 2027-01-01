@@ -7909,7 +7909,7 @@ Repository-wide findings outside this module are listed for the owner in
     `people/requester.ts`; the two steps of a decision are given each document's loader, notices and states.
   - *A retired store is refused in one place,* which names the document. The adjustment and the opening balance each
     had the words.
-  - *The guards follow the text.* Five specs that read a feature's source for a rule now ask it of the shared file, and
+  - *The guards follow the text.* Four specs that read a feature's source for a rule now ask it of the shared file, and
     of each feature that it hands the file its own keys and states. `line-cuts`, `withdrawal` and `decision-steps` have
     specs over a document that is none of the three, so nothing there can come to know one of them by name.
   - *Rollback* (RK-30): a revert changes nothing that runs, until P6.1 stands on it.

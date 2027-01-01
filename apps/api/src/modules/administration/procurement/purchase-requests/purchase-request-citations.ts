@@ -2,10 +2,10 @@
 // awaiting-sourcing queue, for the hint beside each line, and by the cancel of an approved request or
 // of what is left of it, which an RFQ still holding it refuses.
 //
-// The question runs against the import direction: the RFQ feature imports this one (its sources, the
-// branch snapshot), so this one never imports it back. It is inverted, as the item's unit lock and
-// the warehouse's holds are (`item-unit-lock.ts`, `warehouse-holds.ts`): this file owns a small
-// registry, and the RFQ feature registers its reader at module load.
+// The question runs against the import direction: the RFQ feature imports this one (its sources), so
+// this one never imports it back. It is inverted, as the item's unit lock and the warehouse's holds are
+// (`item-unit-lock.ts`, `warehouse-holds.ts`): this file owns a small registry, and the RFQ feature
+// registers its reader at module load.
 //
 // A CHECK BEFORE THE WRITE, NOT PART OF IT. An RFQ drafted between the cancel's check and its write
 // cites a cancelled request; its issue then refuses that source, and P4's claim is the binding

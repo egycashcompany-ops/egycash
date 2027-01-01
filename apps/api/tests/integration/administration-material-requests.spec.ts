@@ -90,6 +90,20 @@ let departmentA2Id: string;
 let cairo: AdministrationWarehouseDto;
 let giza: AdministrationWarehouseDto;
 
+/** The same person, with a second role of these keys at another scope. */
+const withRole = async (
+  who: Person,
+  permissionKeys: string[],
+  scope: 'branch' | 'organization',
+): Promise<Person> => {
+  const role = await rbacService.createRole(
+    { name: { en: `Second of ${who.email}`, ar: `دور ثانٍ ${who.email}` }, permissionKeys },
+    world.adminId,
+  );
+  await rbacService.ensureAssignment(who.id, String(role._id), scope);
+  return { ...who, token: await world.login(who.email) };
+};
+
 const nowhere = () => ({ id: String(new Types.ObjectId()) });
 
 beforeAll(async () => {
@@ -295,7 +309,11 @@ describe('an edit', () => {
     const edited = answered<Detail>(
       await edit(asker, noted, {
         warehouseId: other.id,
-        lines: [line(pen, 5, { lineId: first?.lineId }), line(paper, 1)],
+        // A client may write an id in capitals.
+        lines: [
+          line({ ...pen, id: pen.id.toUpperCase() }, 5, { lineId: first?.lineId.toUpperCase() }),
+          line(paper, 1),
+        ],
       }),
     );
     expect(edited.warehouse).toMatchObject({ warehouseId: other.id, code: other.code });
@@ -320,6 +338,28 @@ describe('an edit', () => {
     expect(
       (await trail(created)).slice(1).map(({ changes }) => changes.map(({ field }) => field)),
     ).toEqual([['notes'], ['warehouse', 'lines'], ['notes', 'lines']]);
+  });
+
+  it('takes its requester’s name, its store’s and its branch’s as they are now, and no row says so', async () => {
+    const renamed = await requester('renamed', {
+      branchId: world.branchAId,
+      departmentId: wh.departmentAId,
+    });
+    const other = await store();
+    const created = await draft(other, [], renamed);
+    await EmployeeModel.collection.updateOne(
+      { _id: new Types.ObjectId(renamed.employeeId) },
+      { $set: { 'personal.fullNameAr': 'اسم جديد للموظف' } },
+    );
+    const name = { ar: 'المخزن بعد تسميته', en: 'The store, renamed' };
+    await change('/warehouses', other, { name });
+    await plant(created, { 'branch.name': { ar: 'اسم قديم', en: 'An old name' } });
+    expect(answered<Detail>(await edit(renamed, created, {}))).toMatchObject({
+      requesterName: 'اسم جديد للموظف',
+      warehouse: { code: other.code, name },
+      branchName: { ar: 'فرع أ', en: 'Branch A' },
+    });
+    expect((await trail(created)).map(({ action }) => action)).toEqual(['create']);
   });
 
   it('is its requester’s alone: a colleague’s is a 403, and out of the department it is a 404', async () => {
@@ -384,9 +424,16 @@ describe('an edit', () => {
       await edit(asker, shown, { lines: [line(pen, 1, { lineId: shown.lines[0]?.lineId })] }),
     );
     expect(fewer.lines).toMatchObject([{ qty: 1, itemInactive: true }]);
-    refused(await edit(asker, fewer, { lines: [line(pen, 1)] }), 422, RETIRED, [
-      'lines.0.itemId:inactive',
-    ]);
+    // Nor a kept one that is moved to it.
+    const moved = answered<Detail>(
+      await edit(asker, fewer, { lines: [line(paper, 1, { lineId: fewer.lines[0]?.lineId })] }),
+    );
+    for (const lineId of [undefined, moved.lines[0]?.lineId]) {
+      const again = line(pen, 1, lineId === undefined ? {} : { lineId });
+      refused(await edit(asker, moved, { lines: [again] }), 422, RETIRED, [
+        'lines.0.itemId:inactive',
+      ]);
+    }
     // Nothing is asked of a request that left draft: what its items became is not its matter any more.
     await plantNumbered(created, { status: 'rejected' });
     expect((await record(created)).lines).toMatchObject([{ unitNow: null, itemInactive: false }]);
@@ -437,6 +484,18 @@ describe('a cancel, or its requester’s own withdrawal', () => {
     refused(await cancel(colleague, created), 403, 'FORBIDDEN');
     refused(await cancel(reader, created), 403, 'FORBIDDEN');
     for (const who of [neighbour, away]) refused(await cancel(who, created), 404, 'NOT_FOUND');
+    // Nor of one who reads the whole branch and cancels another of its departments'.
+    const narrow = await withRole(
+      await person('request-narrow', [CANCEL], 'department', {
+        branchId: world.branchAId,
+        departmentId: departmentA2Id,
+      }),
+      [VIEW],
+      'branch',
+    );
+    expect(actsOf(await record(created, narrow))).toEqual(['cancel:outOfReach']);
+    refused(await cancel(narrow, created), 403, 'FORBIDDEN');
+    expect(await stored(created)).toMatchObject({ status: 'draft', __v: 0 });
     for (const status of ['rejected', 'closed'] as const) {
       await plantNumbered(created, { status });
       refused(await cancel(keeper, created, 'x'), 422, NOT_IN_STATUS, [`status:${status}`]);
@@ -501,6 +560,7 @@ describe('who reads it', () => {
     const theirs = await draft(other, [], neighbour);
     const number = await plantNumbered(old, {
       ...{ status: 'approved', issueStatus: 'partiallyIssued' },
+      submittedAt: new Date('2024-05-01T09:00:00.000Z'),
       // A minute before a Cairo day began.
       createdAt: new Date(cairoDayStart('2024-05-02').getTime() - 60_000),
     });
@@ -521,15 +581,12 @@ describe('who reads it', () => {
     const [, , row] = answered<AdministrationMaterialRequestDto[]>(
       await as(reader).get(`${BASE}?warehouseId=${other.id}`),
     );
-    const { id, requesterName, departmentName, lineCount, status, issueStatus } = await record(old);
     expect(row).toMatchObject({
-      id,
-      requesterName,
-      departmentName,
-      lineCount,
-      status,
-      issueStatus,
+      ...{ id: old.id, number, status: 'approved', issueStatus: 'partiallyIssued' },
+      ...{ requesterName: 'موظف asker', lineCount: 0, submittedAt: '2024-05-01T09:00:00.000Z' },
+      departmentName: { ar: 'المخازن والمشتريات', en: 'Stores and purchasing' },
     });
+    expect(await record(old)).toMatchObject({ ...row, businessDate: '2024-05-01' });
     expect(row).not.toHaveProperty('lines');
     expect(row).not.toHaveProperty('requester');
   });
@@ -542,19 +599,35 @@ describe('who reads it', () => {
     expect(await acts(keeper)).toEqual(['cancel:on']);
     expect(await acts(reader)).toEqual([]);
     // A branch's reader whose other keys are one department's: its acts are out of their reach.
-    const both = await requester('both', {
-      branchId: world.branchAId,
-      departmentId: departmentA2Id,
-    });
-    const role = await rbacService.createRole(
-      { name: { en: 'Branch requests', ar: 'طلبات الفرع' }, permissionKeys: [VIEW, CANCEL] },
-      world.adminId,
+    const broad = await withRole(
+      await requester('both', { branchId: world.branchAId, departmentId: departmentA2Id }),
+      [VIEW, CANCEL],
+      'branch',
     );
-    await rbacService.ensureAssignment(both.id, String(role._id), 'branch');
-    const broad = { ...both, token: await world.login(both.email) };
     expect(actsOf(await record(created, broad))).toEqual(['edit:outOfReach', 'cancel:on']);
     await plantNumbered(created, { status: 'closed' });
     for (const who of [asker, keeper]) expect(await acts(who)).toEqual([]);
+  });
+
+  it('lists an edit as out of reach while the top bar stands on another branch, as the edit itself answers', async () => {
+    const wide = await withRole(
+      await requester(
+        'org-editor',
+        { branchId: world.branchAId, departmentId: wh.departmentAId },
+        { keys: [VIEW] },
+      ),
+      [CREATE, EDIT],
+      'organization',
+    );
+    const created = await draft(cairo, [], wide);
+    expect(actsOf(await record(created, wide))).toEqual(['edit:on', 'withdraw:on']);
+    // A grant of their own department still reads it there; one of the company reads the branch chosen.
+    expect(actsOf(await record(created, wide, world.branchBId))).toEqual([
+      'edit:outOfReach',
+      'withdraw:on',
+    ]);
+    refused(await edit(wide, created, { notes: 'x' }, world.branchBId), 404, 'NOT_FOUND');
+    answered(await edit(wide, created, { notes: 'x' }));
   });
 
   it('a requester who may not read is answered with no body, and reads nothing', async () => {
@@ -666,9 +739,9 @@ describe('its files (P6 plan §4.3; OD-76 A)', () => {
 });
 
 describe('what its form offers', () => {
-  const offered = async (who: Person, query = '', activeBranchId?: string) =>
+  const offered = async (who: Person, query = '') =>
     answered<AdministrationRequestableWarehouseDto[]>(
-      await as(who, activeBranchId).get(`${BASE}/warehouses${query}`),
+      await as(who).get(`${BASE}/warehouses${query}`),
     );
 
   it('the stores in use of the branch its requester works in, whoever keeps them, by code', async () => {
@@ -692,6 +765,14 @@ describe('what its form offers', () => {
       { employee: null },
     );
     refused(await as(lost).get(`${BASE}/warehouses`), 422, BLOCKED, ['requester:noEmployee']);
+    const chosen = await requester(
+      'chosen',
+      { branchId: world.branchAId, departmentId: wh.departmentAId },
+      { scope: 'organization' },
+    );
+    refused(await as(chosen, world.branchBId).get(`${BASE}/warehouses`), 400, 'VALIDATION_FAILED', [
+      'branchId:OUT_OF_REACH',
+    ]);
   });
 
   it('for a draft, the stores of the branch it was filed in, though its requester has moved', async () => {
@@ -729,6 +810,18 @@ describe('what its form offers', () => {
       await as(away).get(`${BASE}/warehouses?materialRequestId=${created.id}`),
       404,
       'NOT_FOUND',
+    );
+    // It is the key that edits which asks for a draft, even of its own.
+    const filer = await requester(
+      'filer',
+      { branchId: world.branchAId, departmentId: wh.departmentAId },
+      { keys: [VIEW, CREATE] },
+    );
+    const filed = await draft(cairo, [], filer);
+    refused(
+      await as(filer).get(`${BASE}/warehouses?materialRequestId=${filed.id}`),
+      403,
+      'FORBIDDEN',
     );
   });
 

@@ -296,7 +296,7 @@ describe('the model list the seed syncs covers the whole module', () => {
     });
   });
 
-  it('a material request’s register and the stores’ queues have their indexes (P6 plan §6.1)', () => {
+  it('a material request’s register and the stores’ queues have their indexes (P6 plan §6.4)', () => {
     const indexes =
       administrationModels
         .find((model) => model.modelName === 'AdministrationMaterialRequest')

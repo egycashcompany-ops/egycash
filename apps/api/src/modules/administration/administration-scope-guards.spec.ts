@@ -16,8 +16,8 @@
 // here, with the service that must read through it and the department the row names but never
 // narrows by (§7.7).
 //
-// Documents filed on a department copy (the purchase request, P2.2) are read by the base
-// repository over three fields — the branch, the department copy and the requester (§7.1) — with
+// Documents filed on a department copy (the purchase request, P2.2; the material request, P6.1) are
+// read by the base repository over three fields — the branch, the department copy and the requester (§7.1) — with
 // one override: a `section` grant reads as `own`, since a request carries no section and the base
 // would answer that grant with the whole organization (§7.3, RK-15).
 //

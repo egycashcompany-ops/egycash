@@ -1,4 +1,4 @@
-// A material request's trail (P6 plan §10.1): the literal ref the realtime registry scans for; a `create`
+// A material request's trail (P6 plan §10.1, §10.2): the literal ref the realtime registry scans for; a `create`
 // row of its facts, its lines summarized; an `update` row of what an edit changed, and nothing at all (no
 // row, no signal) for a save that changed none; an `update` row of a file linked or taken off; a `cancel`
 // row with its reason where there is one; and after each row one `update` signal carrying the request's
@@ -29,6 +29,8 @@ const REQUEST = '64a0000000000000000000d9';
 const BRANCH = '64a0000000000000000000b1';
 const COPY = '64a0000000000000000000d1';
 const PIECE = '64a0000000000000000000e1';
+const ASKER = '64a0000000000000000000a1';
+const EMPLOYEE = '64a0000000000000000000a2';
 
 const line = (over: object = {}) => ({
   _id: new Types.ObjectId(),
@@ -50,8 +52,11 @@ const request = (over: object = {}): AdministrationMaterialRequestDoc =>
     _id: new Types.ObjectId(REQUEST),
     number: null,
     status: 'draft',
+    issueStatus: 'notIssued',
     branchId: new Types.ObjectId(BRANCH),
     departmentId: new Types.ObjectId(COPY),
+    requesterUserId: new Types.ObjectId(ASKER),
+    requesterEmployeeId: new Types.ObjectId(EMPLOYEE),
     requesterName: 'صاحب الطلب',
     warehouse: { code: 'WH-01', name: { ar: 'الرئيسي', en: 'Main' } },
     notes: null,
@@ -91,8 +96,11 @@ it('compares the request’s facts, its lines summarized and no name among them'
   expect(materialRequestSnapshot(request())).toEqual({
     number: null,
     status: 'draft',
+    issueStatus: 'notIssued',
     branchId: BRANCH,
     departmentId: COPY,
+    requesterUserId: ASKER,
+    requesterEmployeeId: EMPLOYEE,
     warehouse: 'WH-01',
     notes: null,
     lines: [LINE_FACTS],
@@ -110,7 +118,10 @@ describe('the rows', () => {
         now,
       ]),
     );
-    expect(said).toMatchObject({ status: 'draft', warehouse: 'WH-01', notes: 'للوردية' });
+    expect(said).toMatchObject({
+      ...{ status: 'draft', warehouse: 'WH-01', notes: 'للوردية' },
+      ...{ requesterUserId: ASKER, requesterEmployeeId: EMPLOYEE },
+    });
     expect(said.lines).toEqual([LINE_FACTS]);
     expect(mocks.publish).toHaveBeenCalledTimes(1);
   });

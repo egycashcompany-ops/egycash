@@ -1,6 +1,6 @@
-// What a material request's writes leave behind, after the write (design §10.1–§10.2; P6 plan §10.1): one
-// audit row per act, then one `update` signal WITH its branch. The audit row announces itself to the
-// organization-wide room only, since it names no branch, and a requester or a keeper whose key is a
+// What a material request's writes leave behind, after the write (design §10.1–§10.2; P6 plan §10.1,
+// §10.2): one audit row per act, then one `update` signal WITH its branch. The audit row announces itself to
+// the organization-wide room only, since it names no branch, and a requester or a keeper whose key is a
 // branch's joins that branch's room. The purchase request's shape.
 import { type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
@@ -16,17 +16,21 @@ export const materialRequestEntityRef = (id: string) => ({
 });
 
 /**
- * The request's facts as the trail compares them (design §10.1: lines summarized): the store it asks, and
- * each line as its item's code, the unit it is counted in, by its id, its quantity and its note. The
- * snapshots' names are left out: they are the item's, the store's, the branch's and HR's.
+ * The request's facts as the trail compares them (design §10.1: lines summarized): whom it is for, by
+ * their ids, the store it asks, and each line as its item's code, the unit it is counted in, by its id,
+ * its quantity and its note. The snapshots' names are left out: they are the item's, the store's, the
+ * branch's and HR's, whose permanent delete never rewrites the trail.
  */
 export const materialRequestSnapshot = (
   doc: AdministrationMaterialRequestDoc,
 ): Record<string, unknown> => ({
   number: doc.number,
   status: doc.status,
+  issueStatus: doc.issueStatus,
   branchId: String(doc.branchId),
   departmentId: String(doc.departmentId),
+  requesterUserId: String(doc.requesterUserId),
+  requesterEmployeeId: String(doc.requesterEmployeeId),
   warehouse: doc.warehouse.code,
   notes: doc.notes,
   lines: doc.lines.map(({ itemCode, unitId, qty, notes }) => ({

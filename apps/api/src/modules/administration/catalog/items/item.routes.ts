@@ -4,10 +4,11 @@
 //
 // The two reads also open to the keys that write a document of items,
 // `administrationPurchaseRequest.create` (P2.2; design §13.6 D), `administrationStockAdjustment.create`
-// (P5.3a; P5 plan §4.1) and `administrationStock.openBalance` (P5.4): its writer picks items without the
-// item register's key, as a supplier editor picks categories (§7.1: a picker's gate grows with the keys
-// that need it). It widens nothing: master data is read whole, and the rows are what every such
-// document's line already names.
+// (P5.3a; P5 plan §4.1), `administrationStock.openBalance` (P5.4) and
+// `administrationMaterialRequest.create` (P6.1; P6 plan §4.1): its writer picks items without the item
+// register's key, as a supplier editor picks categories (§7.1: a picker's gate grows with the keys that
+// need it). It widens nothing: master data is read whole, and the rows are what every such document's
+// line already names.
 import { Router } from 'express';
 import { z } from 'zod';
 import {

@@ -196,6 +196,8 @@ describe('every write is version-checked, and answers in one order (spec 10; P6 
     ]);
     // The box reads the same place, so it offers no store that the create would refuse.
     expect(fn(stores, 'requestableWarehouses')).toContain('(await filingPlaceOf(ctx)).branchId');
+    // And of a draft, only what its holder may edit.
+    expect(fn(stores, 'branchOfDraft')).toContain('findById(id, scopeSelector(ctx, EDIT))');
   });
 
   it('an edit answers reach, whose draft it is, its status, its version, then its rules, and then writes', () => {
@@ -228,6 +230,8 @@ describe('every write is version-checked, and answers in one order (spec 10; P6 
       'this.cancelDraft(',
       'auditMaterialRequestCancelled(',
     ]);
+    // The key's own cover of the request's department, and not that it is held at all.
+    expect(method('cancel')).toMatch(/coversCancel: keyCoversUnit\(\s*ctx,\s*CANCEL,/u);
     // A miss of the draft's write is read again in the cancel's words.
     inOrder(body(service, 'private async cancelDraft'), [
       'repository.updateById(',

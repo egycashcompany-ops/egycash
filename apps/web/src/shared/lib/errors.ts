@@ -256,7 +256,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_TRANSITION_BLOCKED:
       'This cannot be done as the document stands — a rule of the document refuses it.',
     ADMINISTRATION_ITEM_UNIT_LOCKED:
-      'This item’s unit cannot change: a purchase request, a request for quotation or a purchase order already names it in that unit, or stock of it has moved.',
+      'This item’s unit cannot change: a purchase request, a request for quotation, a purchase order or a material request already names it in that unit, or stock of it has moved.',
     ADMINISTRATION_ITEM_KIND_LOCKED:
       'Stock of this item has moved, so it cannot change between a stock item and a non-stock one.',
     // What a posting refuses of a store's stock (P5.1), and an opening balance's save of an item that
@@ -531,7 +531,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_TRANSITION_BLOCKED:
       'لا يمكن تنفيذ هذا الإجراء على المستند في وضعه الحالي، لأن إحدى قواعده تمنعه.',
     ADMINISTRATION_ITEM_UNIT_LOCKED:
-      'لا يمكن تغيير وحدة هذا الصنف، لأن بندًا في طلب شراء أو طلب عروض أسعار أو أمر شراء يذكره بهذه الوحدة، أو لأن له حركة في المخزون.',
+      'لا يمكن تغيير وحدة هذا الصنف، لأن بندًا في طلب شراء أو طلب عروض أسعار أو أمر شراء أو طلب صرف يذكره بهذه الوحدة، أو لأن له حركة في المخزون.',
     ADMINISTRATION_ITEM_KIND_LOCKED:
       'لا يمكن تغيير نوع هذا الصنف بين مخزني وغير مخزني، لأن له حركة في المخزون.',
     ADMINISTRATION_INSUFFICIENT_STOCK:

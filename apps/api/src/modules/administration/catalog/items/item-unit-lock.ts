@@ -5,9 +5,9 @@
 // feature (its picker, its snapshots), so this feature cannot import them back without closing a
 // cycle. It is inverted, as the warehouse's holds are (`warehouse-holds.ts`): this file owns a
 // small registry, and each answering feature registers its checker at module load. The purchase
-// request is the first registrant (P2.2), then the RFQ and the purchase order. The stock ledger is the
-// last (P5.2): every document that moves stock is answered for by the movement it wrote, so none of
-// them registers.
+// request is the first registrant (P2.2), then the RFQ and the purchase order. The stock ledger answers
+// for every document that moves stock, by the movement it wrote (P5.2), so none of them registers; the
+// material request does (P6.1), since it moves none.
 //
 // The ledger's answer also keeps whether the item is a stock item at all (D3 of 2026-11-29): the same
 // registry is asked, and `kindLockRefusal` reads that one word of it.

@@ -26,6 +26,7 @@ import {
 import { AppError } from '../../../../shared/errors';
 import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
 import { type ActDef, type TransitionDef, type TransitionTable } from '../../shared/lifecycle';
+import { leftOf, nothingLeft, progressOf, type RequestLineCounters } from '../../shared/line-cuts';
 
 /** The table's actions: the dispatch keys, the audit mapping (design §10.2). */
 export type PurchaseRequestAction = 'create' | 'submit' | 'decide' | 'return' | 'cancel' | 'close';
@@ -181,15 +182,6 @@ export const decisionTransition = (outcome: DecisionOutcome): Row | null => {
   );
 };
 
-/**
- * Whether the act on this row needs a reason (design §5.1.2 item 5): every row that always does,
- * and a draft's cancel once the draft carries a number — a returned request, whose number the
- * register still lists. An unnumbered draft's cancel ended nothing anybody saw.
- */
-export const reasonRequired = (row: Row, request: { number: string | null }): boolean =>
-  row.requiresReason === true ||
-  (row.action === 'cancel' && row.from === 'draft' && request.number !== null);
-
 /** What `submitProblem` reads of one line: its quantity, and its item as the catalog answers. */
 export interface SubmitLineFacts {
   qty: number;
@@ -220,12 +212,12 @@ export const submitProblem = (lines: readonly SubmitLineFacts[]): AppError | nul
   });
 };
 
-/** A line's counters, as the guards below read them. */
-export interface LineCounters {
-  qty: number;
+/** A line's counters, as the guards below read them: every request's, and what orders took of it. */
+export interface LineCounters extends RequestLineCounters {
   orderedQty: number;
-  cancelledQty: number;
 }
+
+const orderedOf = (line: LineCounters): number => line.orderedQty;
 
 /**
  * Why an approved request may not be cancelled (design §5.4 row 8; OD-28 A): something on it is
@@ -252,15 +244,12 @@ export const cancelProblem = <L extends LineCounters>(
   });
 };
 
-/** What a line still asks for, once what was cut or cancelled of it is taken off. */
-export const openQty = (line: LineCounters): number => line.qty - line.cancelledQty;
-
 /**
  * A line's sourceable quantity: what is still to buy, what it asks for less what is ordered (P3
  * plan §7.7) — P4's plan calls it the line's open quantity. `openQty` alone would offer again what
  * an order already claimed.
  */
-export const sourceableQty = (line: LineCounters): number => openQty(line) - line.orderedQty;
+export const sourceableQty = (line: LineCounters): number => leftOf(line, orderedOf);
 
 /**
  * Whether an approved request closes (design §5.4 row 9): every line ordered or cancelled in
@@ -269,19 +258,19 @@ export const sourceableQty = (line: LineCounters): number => openQty(line) - lin
 export const closeCondition = (facts: {
   lines: readonly LineCounters[];
   hasOpenClaim: boolean;
-}): boolean => !facts.hasOpenClaim && facts.lines.every((line) => line.orderedQty >= openQty(line));
+}): boolean => !facts.hasOpenClaim && nothingLeft(facts.lines, orderedOf);
 
-/**
- * The physical status (design §5.12), against qty − cancelled: nothing ordered, every line ordered
- * up to its open quantity, or between. A request with no line, or whose lines are all cut to
- * nothing and unordered, reads `notOrdered`.
- */
+/** What each step of a request's progress is called here. */
+const ORDER_STATUS = {
+  none: 'notOrdered',
+  some: 'partiallyOrdered',
+  all: 'fullyOrdered',
+} as const satisfies Record<
+  ReturnType<typeof progressOf>,
+  AdministrationPurchaseRequestOrderStatus
+>;
+
+/** The physical status (design §5.12): how far orders have come of what each line still asks for. */
 export const orderStatusOf = (
   lines: readonly LineCounters[],
-): AdministrationPurchaseRequestOrderStatus => {
-  const ordered = lines.reduce((sum, line) => sum + line.orderedQty, 0);
-  if (ordered === 0) return 'notOrdered';
-  return lines.every((line) => line.orderedQty >= openQty(line))
-    ? 'fullyOrdered'
-    : 'partiallyOrdered';
-};
+): AdministrationPurchaseRequestOrderStatus => ORDER_STATUS[progressOf(lines, orderedOf)];

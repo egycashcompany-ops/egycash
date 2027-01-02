@@ -28,9 +28,7 @@ import {
 } from '../../../../shared/base/base.model';
 import { fileLinkSchema, type AdministrationFileLinkSub } from '../../shared/file-link';
 import { signatorySchema, type AdministrationSignatorySub } from '../../shared/signatory-snapshot';
-// `import type`: the mappers read this model's document, so a runtime import here would load the
-// purchase requests' whole feature under everything that maps a document.
-import type { AdministrationPurchaseRequestBranchSnap } from '../purchase-requests/index';
+import { type AdministrationBranchSnap } from '../../shared/snapshot-schemas';
 import type { RfqInvalidity } from './rfq-comparison';
 
 /** Where part of a line's quantity came from: one line of one purchase request. */
@@ -92,7 +90,7 @@ export interface AdministrationRfqDoc extends BaseDocFields {
   status: AdministrationRfqStatus;
   /** The buyer's branch: the scope anchor. */
   branchId: Types.ObjectId;
-  branch: AdministrationPurchaseRequestBranchSnap;
+  branch: AdministrationBranchSnap;
   subject: string | null;
   notes: string | null;
   /** The instant offers are due by. */

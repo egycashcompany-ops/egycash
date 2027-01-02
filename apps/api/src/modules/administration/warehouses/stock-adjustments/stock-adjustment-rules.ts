@@ -1,7 +1,8 @@
-// A stock adjustment's pure rules (P5 plan §4.2, §4.4): what its lines may name, which store it may be
-// written on, what a draft still lacks when it is submitted, when its cancel needs a reason, that it has no
-// paper, which of its lines take stock out, what it hands the ledger, and what its record says and offers
-// each reader. No database and no clock: the service reads the facts, and these decide.
+// A stock adjustment's pure rules (P5 plan §4.2, §4.4): what its lines may name, what a draft still lacks
+// when it is submitted, when its cancel needs a reason, that it has no paper, which of its lines take stock
+// out, what it hands the ledger, and what its record says and offers each reader. No database and no clock:
+// the service reads the facts, and these decide. A retired store is refused as every document's is
+// (`shared/refusals.ts`).
 import {
   ErrorCodes,
   directionOf,
@@ -36,15 +37,6 @@ export const invalidTransition = (status: AdministrationStockAdjustmentStatus): 
   const message = `a stock adjustment in ${status} cannot be changed this way`;
   return new AppError(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 422, message, {
     details: [{ field: 'status', code: status, message }],
-  });
-};
-
-/** 422 `ADMINISTRATION_REFERENCE_INACTIVE`, or null: no stock is put right in a retired store. */
-export const retiredStoreRefusal = ({ isActive }: { isActive: boolean }): AppError | null => {
-  if (isActive) return null;
-  const message = 'a stock adjustment is not written on a retired store';
-  return new AppError(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, 422, message, {
-    details: [{ field: 'warehouseId', code: 'inactive', message }],
   });
 };
 

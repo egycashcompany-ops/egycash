@@ -1,7 +1,8 @@
-// An opening balance's pure rules (P5 plan §4.2, §4.4): which store and which items it may be written on,
-// what a draft may say, what it still lacks when it is posted, who has prepared it, what it hands the
-// ledger, and what its record offers each reader. No database and no clock: the service reads the facts,
-// and these decide. What the ledger refuses of an item or a store is said there, once.
+// An opening balance's pure rules (P5 plan §4.2, §4.4): which items it may name, what a draft may say,
+// what it still lacks when it is posted, who has prepared it, what it hands the ledger, and what its
+// record offers each reader. No database and no clock: the service reads the facts, and these decide. A
+// retired store is refused as every document's is (`shared/refusals.ts`), and what the ledger refuses of
+// an item or a store is said there, once.
 import {
   ErrorCodes,
   type AdministrationAvailableActionDto,
@@ -27,15 +28,6 @@ export const invalidTransition = (status: AdministrationPostingStatus): AppError
   const message = `an opening balance in ${status} cannot be changed this way`;
   return new AppError(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 422, message, {
     details: [{ field: 'status', code: status, message }],
-  });
-};
-
-/** 422 `ADMINISTRATION_REFERENCE_INACTIVE`, or null: a retired store takes nothing in (OD-70 B). */
-export const retiredStoreRefusal = ({ isActive }: { isActive: boolean }): AppError | null => {
-  if (isActive) return null;
-  const message = 'an opening balance is not written on a retired store';
-  return new AppError(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, 422, message, {
-    details: [{ field: 'warehouseId', code: 'inactive', message }],
   });
 };
 

@@ -3,7 +3,7 @@
 import { ErrorCodes } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { AppError } from '../../../shared/errors';
-import { refuseIf, rejectionReasonRefusal } from './refusals';
+import { refuseIf, rejectionReasonRefusal, retiredStoreRefusal } from './refusals';
 
 const answer = (refusal: AppError | null) =>
   refusal === null
@@ -40,4 +40,15 @@ describe('a rejection’s reason (P2 plan §7.2)', () => {
     expect(rejectionReasonRefusal({ decision: 'approved', comment: null })).toBeNull();
     expect(rejectionReasonRefusal({ decision: 'approved', comment: '' })).toBeNull();
   });
+});
+
+it('nothing new is written on a retired store, and the refusal says of what (OD-70 B)', () => {
+  expect(retiredStoreRefusal({ isActive: true }, 'a stock adjustment')).toBeNull();
+  const refusal = retiredStoreRefusal({ isActive: false }, 'an opening balance');
+  expect(answer(refusal)).toEqual({
+    code: ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+    status: 422,
+    details: ['warehouseId:inactive'],
+  });
+  expect(refusal?.message).toBe('an opening balance is not written on a retired store');
 });

@@ -74,6 +74,7 @@ import { toAdministrationRfqComparisonDto } from '../../administration.mappers';
 import { itemActiveFor, itemSnapsOf } from '../../catalog/items/index';
 import { creatorPlacement } from '../../people/index';
 import { grantsOver } from '../../shared/branch-scope';
+import { branchSnap } from '../../shared/branch-snap';
 import { nextNumber } from '../../shared/counter.model';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { refuseIf } from '../../shared/refusals';
@@ -87,7 +88,7 @@ import {
 import { signatoriesInForce } from '../../shared/signatories';
 import { runAdministrationHook } from '../../shared/test-hooks';
 import { administrationProcurementPolicyService as policy } from '../procurement-policy/index';
-import { branchSnap, sourceableLines, type SourceableLine } from '../purchase-requests/index';
+import { sourceableLines, type SourceableLine } from '../purchase-requests/index';
 import {
   administrationQuotationService as quotations,
   auditQuotationEdited,

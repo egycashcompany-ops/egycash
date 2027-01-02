@@ -108,6 +108,7 @@ export * from './modules/atm-crew-lists.js';
 export * from './modules/atm-work-day.js';
 export * from './modules/administration.js';
 export * from './modules/administration-catalog.js';
+export * from './modules/administration-requests.js';
 export * from './modules/administration-warehouses.js';
 export * from './modules/administration-procurement.js';
 export * from './modules/compliance.js';

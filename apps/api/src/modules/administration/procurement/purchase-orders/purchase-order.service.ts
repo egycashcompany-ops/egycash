@@ -70,6 +70,7 @@ import {
 } from '../../../../shared/types';
 import { itemActiveFor, itemSnapsOf } from '../../catalog/items/index';
 import { creatorPlacement } from '../../people/index';
+import { loadOnChain, tellNextRung, type ChainDoor } from '../../shared/decision-steps';
 import { deciderNameOf, storedEntriesOf } from '../../shared/approval-trail';
 import {
   approvalNotPending,
@@ -77,13 +78,12 @@ import {
   approvalUnitOf,
   chainForSubmission,
   decideOnChain,
-  firstUnsettledRung,
   purchaseOrderApprovalType,
   trailOnChain,
 } from '../../shared/approvals';
 import { findsBranchOf, grantsOver } from '../../shared/branch-scope';
+import { branchSnap } from '../../shared/branch-snap';
 import { addDaysYmd, cairoDayStart, isExpired } from '../../shared/cairo-day';
-import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
 import { nextNumber } from '../../shared/counter.model';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { statusesWhere } from '../../shared/lifecycle';
@@ -102,7 +102,6 @@ import {
   administrationPurchaseRequestService,
   announcePurchaseRequestClosed,
   auditPurchaseRequestClosed,
-  branchSnap,
   claimPurchaseRequestLines,
   closedRequestNumbers,
   giveBackPurchaseRequestLines,
@@ -216,6 +215,17 @@ const EXPORT = 'administrationPurchaseOrder.export';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
+
+/** How a decision and a return reach it. */
+const ON_CHAIN: ChainDoor<
+  AdministrationPurchaseOrderDoc['status'],
+  AdministrationPurchaseOrderDoc
+> = {
+  name: 'purchase order',
+  approve: APPROVE,
+  pending: PO_APPROVAL_PENDING,
+  find: (id, scope) => repository.findById(id, scope),
+};
 
 /** A source by what it cites — the request and its line — however the ids were typed. */
 const sourceKey = (source: { purchaseRequestId: unknown; prLineId: unknown }): string =>
@@ -708,7 +718,7 @@ class AdministrationPurchaseOrderService {
     input: DecideAdministrationPurchaseOrder,
     ctx: AuthContext,
   ): Promise<AdministrationPurchaseOrderDoc> {
-    const { before, scope } = await this.loadOnChain(id, input, ctx);
+    const { before, scope } = await loadOnChain(ON_CHAIN, id, input, ctx);
     refuseIf(separationOfDutiesRefusal(before, ctx.userId, 'decide'));
     refuseIf(rejectionReasonRefusal(input));
     const { decision: word, comment } = input;
@@ -762,14 +772,11 @@ class AdministrationPurchaseOrderService {
       await announcePurchaseOrderRejected(doc);
       return;
     }
-    const approvers = await purchaseOrderApprovers(doc).catch(() => null);
-    if (approvers === null) return;
-    if (approvers.length > 0) {
-      await notifyAwaitingDecision(doc, approvers);
-      return;
-    }
-    const firstUnsettled = firstUnsettledRung(doc.approvalSteps);
-    await notifyStuck(doc, { firstUnsettled, cairoDay: cairoYmd(new Date()) });
+    await tellNextRung(doc, {
+      approversOf: purchaseOrderApprovers,
+      awaiting: notifyAwaitingDecision,
+      stuck: notifyStuck,
+    });
   }
 
   /**
@@ -782,7 +789,7 @@ class AdministrationPurchaseOrderService {
     input: ReturnAdministrationPurchaseOrder,
     ctx: AuthContext,
   ): Promise<AdministrationPurchaseOrderDoc> {
-    const { before, scope } = await this.loadOnChain(id, input, ctx);
+    const { before, scope } = await loadOnChain(ON_CHAIN, id, input, ctx);
     refuseIf(separationOfDutiesRefusal(before, ctx.userId, 'return'));
     const trail = await trailOnChain(await purchaseOrderSubject(before), ctx);
     if (!trail.viewerMayDecide && !trail.viewerMayOverride) throw approvalNotYourStep();
@@ -1073,28 +1080,6 @@ class AdministrationPurchaseOrderService {
         given: { held, requests: await giveBackPurchaseRequestLines(held, session) },
       };
     });
-  }
-
-  /**
-   * The order a decision or a return is asked of: under `.approve`'s scope, then the override's, for
-   * a rung may be held below the branch, so neither key is asked to write to it (P4 plan §4.2). Then
-   * whether it waits on a decision, and its version.
-   */
-  private async loadOnChain(
-    id: string,
-    { version }: { version: number },
-    ctx: AuthContext,
-  ): Promise<{ before: AdministrationPurchaseOrderDoc; scope: ScopeSelector }> {
-    for (const key of [APPROVE, APPROVAL_OVERRIDE]) {
-      if (!hasPermission(ctx, key)) continue;
-      const scope = scopeSelector(ctx, key);
-      const before = await repository.findById(id, scope);
-      if (before === null) continue;
-      if (!PO_APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);
-      assertCurrentVersion(before, version);
-      return { before, scope };
-    }
-    throw new NotFoundError('purchase order not found');
   }
 
   /** The order `key` writes to, and the scope that found it: 404, then 403 (P4 plan §4.2, step 2). */

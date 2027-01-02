@@ -7895,6 +7895,24 @@ Repository-wide findings outside this module are listed for the owner in
     - C8: §18.3 names no route for the store list, a request's issues or a return's files; there are three.
     - C9: §7.8 adds up the keys of the people's list; each document asks it within its own key.
     - C10: §9.3 signals a request from a posted issue alone; a draft issue and a posted return signal it too.
+- **P6.0 built** (2027-01-02). What a purchase request and a material request share has one place, as the P6
+  re-detail's §3.1 lists it, before the second of them is written: the rules of a request's lines over the counter that
+  served them, who may cancel or withdraw, a request's attachments and its requester; and in the contracts a line, a cut
+  and a remainder. So have the two steps that the decisions of a purchase request, an order and a stock adjustment each
+  held a copy of: loading what somebody decides, and telling whoever decides next. No route, key, page, word or answer
+  changes. The code is some 270 lines longer for it, comments and what each document hands in; what it saves comes with
+  the material request. Where the code had to choose:
+  - *A decision of a request meets its state and its version inside the load now,* where the order's and the
+    adjustment's always did. The answers and their order are the ones they were: the integration specs of the three
+    features pass unchanged.
+  - *What `shared/` may not import is handed in.* The requester is read through the directory, so they are in
+    `people/requester.ts`; the two steps of a decision are given each document's loader, notices and states.
+  - *A retired store is refused in one place,* which names the document. The adjustment and the opening balance each
+    had the words.
+  - *The guards follow the text.* Four specs that read a feature's source for a rule now ask it of the shared file, and
+    of each feature that it hands the file its own keys and states. `line-cuts`, `withdrawal` and `decision-steps` have
+    specs over a document that is none of the three, so nothing there can come to know one of them by name.
+  - *Rollback* (RK-30): a revert changes nothing that runs, until P6.1 stands on it.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

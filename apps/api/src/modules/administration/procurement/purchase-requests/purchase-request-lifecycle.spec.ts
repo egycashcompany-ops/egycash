@@ -14,6 +14,8 @@ import {
 import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../../shared/errors';
 import { findTransition, reachableFrom, transitionsFrom } from '../../shared/lifecycle';
+import { openQty } from '../../shared/line-cuts';
+import { reasonRequired } from '../../shared/withdrawal';
 import {
   PURCHASE_REQUEST_ACTS,
   PURCHASE_REQUEST_ACT_KEYS,
@@ -21,9 +23,7 @@ import {
   cancelProblem,
   closeCondition,
   decisionTransition,
-  openQty,
   orderStatusOf,
-  reasonRequired,
   sourceableQty,
   submitProblem,
 } from './purchase-request-lifecycle';
@@ -303,7 +303,7 @@ describe('spec 7: orderStatusOf and closeCondition (design §5.12, §5.4 row 9)'
   });
 
   it('reads against qty − cancelled: a line cut by the approvers is full once its rest is ordered', () => {
-    expect(openQty({ qty: 10, orderedQty: 0, cancelledQty: 3 })).toBe(7);
+    expect(openQty({ qty: 10, cancelledQty: 3 })).toBe(7);
     expect(orderStatusOf([{ qty: 10, orderedQty: 7, cancelledQty: 3 }])).toBe('fullyOrdered');
     expect(orderStatusOf([{ qty: 10, orderedQty: 6, cancelledQty: 3 }])).toBe('partiallyOrdered');
   });

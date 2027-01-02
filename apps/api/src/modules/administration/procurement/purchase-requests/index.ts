@@ -15,7 +15,7 @@ export {
   type SourceableLine,
 } from './purchase-request.service';
 // What the RFQ feature registers at module load, so the queue and the cancel ask it who cites a
-// request (P3 plan §7.8, P3.2); and the branch snapshot all three documents copy.
+// request (P3 plan §7.8, P3.2).
 export {
   registerRfqCitationReader,
   type RfqCitation,
@@ -55,16 +55,9 @@ export {
 } from './purchase-request-notices';
 // And what the integrity report asks: what was ordered of each line, and which should have closed (P5.10b).
 export { approvedRequests, orderedCounters, requestsLeftOpen } from './purchase-request-reports';
-export { branchSnap } from './purchase-request-snapshots';
-export {
-  type AdministrationPurchaseRequestBranchSnap,
-  type AdministrationPurchaseRequestDoc,
-} from './purchase-request.model';
-// The seed ensures the request files' category; the manifest registers their authorizer (P2.6).
-export {
-  ensureRequestAttachmentsCategory,
-  purchaseRequestFileAuthorizer,
-} from './purchase-request-files';
+export { type AdministrationPurchaseRequestDoc } from './purchase-request.model';
+// The manifest registers the authorizer of a request's files (P2.6).
+export { purchaseRequestFileAuthorizer } from './purchase-request-files';
 // The daily sweep the manifest schedules (P2 plan §11.2, P2.7).
 export { purchaseRequestSweeps } from './purchase-request-sweeps';
 // Management's desk, which the manifest registers.

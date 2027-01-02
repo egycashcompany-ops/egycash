@@ -1,7 +1,8 @@
 // Where a document's creator works (design §7.5): the department copy their employee is placed in,
 // and the branch that copy lies in. A purchase request is filed on that copy, an RFQ on its branch
 // (P3.2), and a purchase order on both (P4.4), so the read is written once here and the three creates
-// share it; each words its own refusal, since each names its own document.
+// share it. An RFQ and an order word their own refusal; a request's is worded here, and the document
+// hands in its name (P6.0).
 import { ErrorCodes, type AdministrationPersonStatus, type LocalizedString } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { type DirectoryEmployee } from '../../../platform/directory';
@@ -53,6 +54,21 @@ export const placementRefusal = (problem: PlacementProblem, message: string): Ap
     ? new AppError(ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED, 422, message, { details })
     : new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, { details });
 };
+
+/** What each lack of a place is said as, to whoever would raise a request. */
+const REQUESTER_WORDS: Record<PlacementProblem, (request: string) => string> = {
+  noEmployee: () => 'the login names no employee to raise a request',
+  unplaced: () => 'the employee has no branch or no department, or only a closed one',
+  exited: (request) => `a ${request} is raised by a current employee`,
+  placementMismatch: () => 'the employee’s branch is not the branch of their department',
+};
+
+/**
+ * Why the caller may not raise a request (OD-16 A; P2 plan §4.2): what their placement lacks, in the
+ * words of a requester. `request` names the document: «purchase request».
+ */
+export const requesterRefusal = (problem: PlacementProblem, request: string): AppError =>
+  placementRefusal(problem, REQUESTER_WORDS[problem](request));
 
 /**
  * A directory id that names a place. HR's directory answers `String(id)`, so a person with no

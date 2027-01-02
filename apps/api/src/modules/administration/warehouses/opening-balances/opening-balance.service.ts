@@ -47,7 +47,7 @@ import {
   assertAdministrationOrgAuthority,
   type AdministrationOrgKey,
 } from '../../shared/org-authority';
-import { refuseIf } from '../../shared/refusals';
+import { refuseIf, retiredStoreRefusal } from '../../shared/refusals';
 import { postingPairRefusal } from '../../shared/separation-of-duties';
 import { runAdministrationHook } from '../../shared/test-hooks';
 import {
@@ -74,7 +74,6 @@ import {
   postingRefusal,
   preparersWith,
   retiredItemsRefusal,
-  retiredStoreRefusal,
 } from './opening-balance-rules';
 import {
   type AdministrationOpeningBalanceDoc,
@@ -200,7 +199,7 @@ class AdministrationOpeningBalanceService {
     if (store === null) throw new NotFoundError('warehouse not found');
     const branchId = String(store.branchId);
     narrowToBranch(scopeSelector(ctx, OPEN), branchId, 'branchId');
-    refuseIf(retiredStoreRefusal(store));
+    refuseIf(retiredStoreRefusal(store, 'an opening balance'));
     const lines = await this.linesFrom(store, input, []);
 
     await repository.ensureCollection();
@@ -236,7 +235,7 @@ class AdministrationOpeningBalanceService {
     const { before, scope } = await this.loadFor(OPEN, POSTING_CONTENT_EDITABLE, id, input, ctx);
     const store = await warehouseToFileOn(String(before.warehouseId));
     if (store === null) throw new NotFoundError('warehouse not found');
-    refuseIf(retiredStoreRefusal(store));
+    refuseIf(retiredStoreRefusal(store, 'an opening balance'));
     const { asOfDate, lines } = input;
     const sent = await this.linesFrom(store, { asOfDate, lines: lines ?? [] }, before.lines);
     const set: Partial<AdministrationOpeningBalanceDoc> = {

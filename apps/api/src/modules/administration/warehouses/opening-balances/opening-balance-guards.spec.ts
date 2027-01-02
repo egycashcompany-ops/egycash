@@ -301,7 +301,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
       'warehouseToFileOn(input.warehouseId)',
       "new NotFoundError('warehouse not found')",
       'narrowToBranch(',
-      'retiredStoreRefusal(store)',
+      'retiredStoreRefusal(store, ',
       'this.linesFrom(',
       'repository.ensureCollection()',
       'repository.create(',
@@ -313,7 +313,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
     inOrder(method('update'), [
       'this.loadFor(',
       'warehouseToFileOn(',
-      'retiredStoreRefusal(store)',
+      'retiredStoreRefusal(store, ',
       'this.linesFrom(',
       'repository.ensureCollection()',
       'repository.updateById(',

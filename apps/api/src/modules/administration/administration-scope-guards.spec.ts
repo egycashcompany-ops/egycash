@@ -207,6 +207,10 @@ const repositories = (): string[] => sources().filter((file) => file.endsWith('.
 
 const read = (file: string): string => readFileSync(join(HERE, file), 'utf8');
 
+/** Whether a model stores a department: spelled in it, or in a request's requester (P6.0). */
+const stampsDepartment = (model: string): boolean =>
+  /departmentId:|\brequesterSnap\(/.test(read(model));
+
 /** The `super(Model, options); // reason` line of a repository, its parts named. */
 const superCall = (source: string) => {
   const match = /super\((\w+),\s*(\{[^}]*\})\);[ \t]*\/\/[ \t]*(\S[^\n]*)/.exec(source);
@@ -560,8 +564,8 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
   } as const;
   /**
    * What each document's service does, in its order: how it is authorized, its loads by id with the
-   * selector of each, the key of each act that writes one it loaded, and how many of its writes move a
-   * status.
+   * selector of each, the key of each act that writes one it loaded, how many of its writes move a
+   * status, and, of a document on a chain, how many acts load it through the shared door (P6.0).
    */
   const ACTS = {
     // The reads' under `.view`, the comparison's file under the export key (P3.7); then what an act
@@ -593,8 +597,8 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
         'id, scope',
         'id, scope',
         'id, scope',
-        'id, scope',
       ],
+      decided: 2,
       // A submission reads its order again when it lost to another act (P4.5b); after the cancel, the
       // short-close (P5.5) and the cancel of what is left (P4.7).
       acts: ['EDIT', 'CREATE', 'CREATE', 'ISSUE', 'CLOSE', 'CLOSE', 'CLOSE'],
@@ -612,8 +616,9 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
         'id, scopeSelector(ctx, VIEW)',
         'id, scope',
         'id, scope',
-        'id, scope',
       ],
+      // Its decision asks a second time when its posting was refused (P5.3b).
+      decided: 3,
       acts: ['CREATE', 'CREATE', 'CREATE'],
       // The submission's runs in the transaction that takes its number (P5.3b).
       moves: 2,
@@ -658,9 +663,7 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       'administration_supplier_returns',
     ]);
     for (const file of [RFQ, OPENING, RECEIPT, RETURN]) {
-      expect(read(file.replace('.repository.ts', '.model.ts')), file).not.toContain(
-        'departmentId:',
-      );
+      expect(stampsDepartment(file.replace('.repository.ts', '.model.ts')), file).toBe(false);
     }
   });
 
@@ -684,6 +687,12 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       expect(service).not.toContain('widestScopeSelector');
       const loads = [...service.matchAll(/repository\.findById\(([^;]*)\);/g)].map((m) => m[1]);
       expect(loads).toEqual(expected.loads);
+      // What a decision or a return is asked of, under `.approve`, then the override's.
+      const decided = 'decided' in expected ? expected.decided : 0;
+      const doors =
+        service.match(/find: \(id, scope\) => repository\.findById\(id, scope\),/g) ?? [];
+      expect(service.match(/loadOnChain\(ON_CHAIN, id, input, ctx\)/g) ?? []).toHaveLength(decided);
+      expect(doors).toHaveLength(decided === 0 ? 0 : 1);
       expect(service).toMatch(
         /const scope = scopeSelector\(ctx, key\);\s*const before = await repository\.findById\(id, scope\);/,
       );
@@ -922,10 +931,9 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     );
     // A rung may be held below the branch: the engine says whose it is, and neither key is asked to
     // write to the branch.
-    const onChain = service.slice(service.indexOf('  private async loadOnChain('));
-    const body = onChain.slice(0, onChain.indexOf('\n  }\n'));
-    expect(body).toContain('for (const key of [APPROVE, APPROVAL_OVERRIDE]) {');
-    expect(body).not.toContain('keyReachesBranch');
+    const onChain = read('shared/decision-steps.ts');
+    expect(onChain).toContain('for (const key of [door.approve, APPROVAL_OVERRIDE]) {');
+    expect(onChain).not.toContain('keyReachesBranch');
     const files = read(ADJUSTMENT.replace('.repository.ts', '-files.ts'));
     expect(files).toMatch(
       /await service\.loadFor\(\s*CREATE,\s*ADJ_TAKES_SIGNED_COPY,\s*id,\s*input,\s*ctx,\s*\)/,
@@ -1037,7 +1045,7 @@ describe('a document’s children are read under their parent (P3 plan §6.7)', 
   it('there is one — the quotation, an RFQ’s, which stores no department', () => {
     expect(children.map((row) => row.collection)).toEqual(['administration_quotations']);
     for (const row of children) {
-      expect(read(row.file.replace('.repository.ts', '.model.ts'))).not.toContain('departmentId:');
+      expect(stampsDepartment(row.file.replace('.repository.ts', '.model.ts'))).toBe(false);
     }
   });
 
@@ -1091,7 +1099,7 @@ describe('a document’s children are read under their parent (P3 plan §6.7)', 
 describe('a department a row names is reference-only unless it is a scope axis (§7.7; OD-10 department (i))', () => {
   it('lists every model of the module that stamps `departmentId`', () => {
     const models = REPOSITORIES.map((row) => row.file.replace('.repository.ts', '.model.ts'));
-    const stamping = models.filter((model) => read(model).includes('departmentId:'));
+    const stamping = models.filter(stampsDepartment);
     expect(stamping.sort()).toEqual(
       [...REFERENCE_ONLY_DEPARTMENTS, ...DEPARTMENT_AXES].map((row) => row.model).sort(),
     );
@@ -1106,7 +1114,9 @@ describe('a department a row names is reference-only unless it is a scope axis (
     expect(read(row.model)).toContain(
       'departmentId: { type: Schema.Types.ObjectId, required: true }',
     );
-    expect(read(row.model)).toContain(
+    // Every request's requester, in one sub-document (P6.0).
+    expect(read(row.model)).toContain('requester: requesterSnap(),');
+    expect(read('shared/snapshot-schemas.ts')).toContain(
       'departmentId: { type: Schema.Types.ObjectId, default: null }',
     );
   });

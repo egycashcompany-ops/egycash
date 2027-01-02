@@ -1534,6 +1534,10 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Administrative Affairs: what two kinds of request share has one place.** P6.0 of Phase 6
+  (`docs/12-planning/administration-module-phase-6.md` §3.1). Nothing changes for anybody who uses the pages. The rules
+  of a purchase request's lines, cancel, requester and attachments, and the two steps around every decision, are written
+  once, ready for «طلب صرف», the material request.
 - **The contract and the hiring papers as the owner prints them** (owner, 2026-12-31;
   [contracts-module-design.md, A27 stage 2d](docs/12-planning/contracts-module-design.md)).
   - «الراتب» replaces the contract's four boxes, as on «تسجيل موظف»: the gross is typed and the rest is counted, with

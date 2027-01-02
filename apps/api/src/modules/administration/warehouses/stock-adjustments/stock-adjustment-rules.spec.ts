@@ -20,7 +20,6 @@ import {
   draftRefusal,
   invalidTransition,
   printRefusal,
-  retiredStoreRefusal,
   signedCopyIsStale,
   stockAdjustmentActions,
   stockLegsOf,
@@ -59,14 +58,6 @@ describe('the refusals', () => {
     expect(told(printRefusal())).toEqual([
       '422 ADMINISTRATION_TRANSITION_BLOCKED',
       `status · ${word}`,
-    ]);
-  });
-
-  it('writes on no retired store', () => {
-    expect(retiredStoreRefusal({ isActive: true })).toBeNull();
-    expect(told(retiredStoreRefusal({ isActive: false }))).toEqual([
-      '422 ADMINISTRATION_REFERENCE_INACTIVE',
-      'warehouseId · inactive',
     ]);
   });
 });

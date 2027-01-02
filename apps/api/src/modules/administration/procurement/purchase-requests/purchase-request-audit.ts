@@ -12,7 +12,7 @@ import { type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
-import type { FoldedLine } from './purchase-request-rules';
+import type { FoldedLine } from '../../shared/line-cuts';
 import type { AdministrationPurchaseRequestDoc } from './purchase-request.model';
 
 /** The audited request — a LITERAL pair, so the realtime registry's scan can classify it. */

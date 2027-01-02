@@ -1098,11 +1098,11 @@ prefixed `administration_` and their indexes are built at boot
   and a cancel of its remainder write is in the collection already, zero or null, until the slices that write it.
 - `branchId` and `departmentId` are where its requester worked when they wrote it, the department as that branch's copy
   of it: the two scope fields. They and `requesterUserId` never change. The names beside them, the store's, the
-  items' and the requester's are copied again by each edit.
+  items' and the requester's are copied again by each edit and each submission.
 - A line is of an item kept in stock, and an item may stand on several lines, so a line's `_id` is what an edit keeps it
   by. `qty` is a whole number from 1, in the line's unit.
-- The first submission gives it its number and its `businessDate`, which it keeps when it is returned and sent again,
-  and pins the chain it waits on in `approvalWorkflowId` and `approvalChainShape`. A decision appends to
+- The first submission gives it its number and its `businessDate`, which it keeps when it is returned and sent again;
+  each submission pins the chain it waits on in `approvalWorkflowId` and `approvalChainShape`. A decision appends to
   `approvalSteps`, and adds what its approver cut to the lines' `cancelledQty` in the same write. A return files the
   round in `approvalRounds`, clears the chain, and folds the cuts: `qty` becomes what was left, `cancelledQty` zero, and
   a line cut to nothing goes.

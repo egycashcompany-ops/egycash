@@ -59,6 +59,7 @@ import {
   stored,
   submitted,
   trail,
+  withRole,
   writeRequestChain,
   type Detail,
   type Read,
@@ -317,12 +318,14 @@ describe('whom its acts tell (P6 plan §11.1)', () => {
 
 describe('once nobody on its chain can decide it (P6 plan §11.1)', () => {
   it('tells whoever may step in, right after the decision that left it there and once that day, and again the next morning', async () => {
-    // The stores' department of B, whose chain ends at its own head, who asked for this one.
+    // The stores' department of B, whose chain ends at its own head, who asked for this one. They may step in
+    // on any request but their own.
     const inB = { branchId: world.branchBId, departmentId: wh.departmentBId };
     const sole = await requester('sole', inB, {
       keys: [...ASKER_KEYS, APPROVE],
       reach: ofTheStores(),
     });
+    await withRole(sole, [OVERRIDE, VIEW], 'organization');
     const headB = await person('request-head-b', [APPROVE], 'branch', inB, { branchIds: [] });
     await writeRequestChain(
       { departmentCatalogId: wh.departmentCatalogId, branchId: world.branchBId },

@@ -53,6 +53,7 @@ import {
   ASKER_KEYS,
   BASE,
   BLOCKED,
+  CANCEL,
   CREATE,
   NOT_IN_STATUS,
   RETIRED,
@@ -618,13 +619,19 @@ describe('a decision (P6 plan §7.2 rows 3 and 4)', () => {
       'decide:outOfReach',
       'return:outOfReach',
     ]);
-    // `.view` misses it and `.approve` finds it; so does the answer to what they decide.
+    // `.view` misses it and `.approve` finds it; so does the answer to what they decide. A cancel reads it
+    // by `.view` alone, so the record offers none, whatever the reach of its key.
     const far = await withRole(
       await person('request-view-b', [VIEW], 'branch', { branchId: world.branchBId }),
-      [APPROVE],
+      [APPROVE, CANCEL],
       'organization',
     );
-    expect(actsOf(await record(sent, far))).toEqual(['decide:on', 'return:on']);
+    expect(actsOf(await record(sent, far))).toEqual([
+      'decide:on',
+      'return:on',
+      'cancel:outOfReach',
+    ]);
+    refused(await cancel(far, sent, 'x'), 404, 'NOT_FOUND');
     expect(answered<Detail>(await decide(far, sent, 'approved')).status).toBe('approved');
   });
 
@@ -733,6 +740,11 @@ describe('a return for amendment (P6 plan §7.2 row 5; PRQ-1)', () => {
     expect(counted(done)).toEqual([
       [3, 0, 0],
       [7, 0, 0],
+    ]);
+    expect(namesOf(sent), 'and each submission is said').toEqual([
+      ENDED.submitted,
+      ENDED.submitted,
+      ENDED.approved,
     ]);
   });
 });

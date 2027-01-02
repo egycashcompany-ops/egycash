@@ -16,9 +16,10 @@ its entry here in the same PR.
   - A submission gives the request its number, «MR-2027-000001», and sends it to the approval chain of its department.
     A branch that has no chain for requests, or whose chain has nobody to decide, is told so and nothing is submitted.
   - Each approver approves it, rejects it with a reason or returns it to be amended. Whoever approves may cut a line's
-    quantity, and not all of every line. Whoever asked for it decides nothing of it, and nobody decides it twice.
-  - Its requester withdraws it until the first decision. After that, and once it is approved, whoever may cancel
-    requests in its department cancels it, as long as nothing was given out of it.
+    quantity, and not all of every line. Whoever asked for it decides nothing of it, and nobody decides it twice in
+    one round.
+  - Its requester withdraws it until the first decision. Whoever may cancel requests in its department cancels it at
+    any time, as long as nothing was given out of it.
   - Whoever must decide is told, and again each morning while it waits; its requester is told what became of it. If
     nobody left on the chain can decide it, whoever may step in is told.
   - A request that waits on senior management is on their page of decisions and in their printed brief, and the figure

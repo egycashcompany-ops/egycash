@@ -7948,10 +7948,11 @@ Repository-wide findings outside this module are listed for the owner in
   - *The refusals of a submission keep §4.2's order:* the store before the lines, the lines all at once, then the units,
     then the chain. A number is taken only once all of them have passed, inside the transaction that submits.
   - *Its acts answer 204 to whoever may not open it,* an override's holder with no reading key, and a requester whose
-    only key is `.create`, as the purchase request's do.
-  - *Files §13 did not give this slice,* changed there: the executive module's design, which counts the decisions and
-    the figures of its page; and the test world of the stock adjustments, whose writer of a chain now takes the
-    document's type.
+    only key is `.create`, as the stock adjustment's do.
+  - *Files §13 did not give this slice,* changed there: `rfq-sweeps.spec.ts`, which counts the module's tasks too, as
+    §12.3 now says; and the test world of the stock adjustments, whose writer of a chain now takes the document's
+    type. The executive module's design changed in more than the one key §13.3 gives it, for it counts the decisions
+    and the figures of its page.
   - *Rollback* (RK-30): revert the change. A request that was submitted stays in the state it had, under its number,
     and nothing moves it until the change is back; it still holds its store and its items' units. Cancelling those
     that wait first leaves none behind. The chains written for it in Settings stay, and decide nothing.

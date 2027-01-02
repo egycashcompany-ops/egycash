@@ -2,8 +2,8 @@
 // P6.4a): the register; what may still come back of a posted issue, which a return of it starts from; what the
 // record of an issue says of its returns and offers, and what its request's page says of them; and the box that
 // whoever hands the goods back is picked from. What writes a draft, its evidence and its hold on its store are
-// `administration-stock-returns.spec.ts`'s, over the same world. No act posts an issue or a return yet, so the
-// posted ones are planted.
+// `administration-stock-returns.spec.ts`'s, over the same world. No act posts an issue yet, so the posted ones
+// are planted (P6.5).
 //
 // What a mocked spec cannot see: two keys that each open the same list, neither within the other's reach; a day
 // of posting read as Cairo's; a return named on its issue to whoever may not open it; and a leaver found by the
@@ -16,7 +16,6 @@ import {
   actsOf,
   answered,
   as,
-  heldAfterEach,
   refused,
   type Answer,
   type Person,
@@ -42,7 +41,8 @@ import {
   givenInB,
   givenOut,
   letGo,
-  plantReturned,
+  posted as postedBack,
+  returnsHeldAfterEach,
   returnable,
   write,
   type Issue,
@@ -63,6 +63,9 @@ const register = async (
       `${BASE}?${new URLSearchParams({ pageSize: '100', ...query }).toString()}`,
     ),
   );
+/** Posted, on `day` where a case names one; the number that it took. */
+const numbered = async (doc: Return, day?: Date): Promise<string> =>
+  String((await postedBack(doc, day)).number);
 const idsOf = (rows: readonly { id: string }[]): string[] => rows.map(({ id }) => id);
 
 /** Reads issues in every branch, and takes goods back into A's stores alone. */
@@ -80,8 +83,7 @@ afterAll(async () => {
   await stopAdministration();
 }, 60_000);
 
-/** Nothing here moves any stock. */
-afterEach(heldAfterEach);
+afterEach(returnsHeldAfterEach);
 
 describe('the register (P6 plan §4.1)', () => {
   let ofA: Issue;
@@ -100,7 +102,7 @@ describe('the register (P6 plan §4.1)', () => {
     drafted = await begun(ofA, [back(ofA, 0, 2)]);
     posted = await begun(ofA, [back(ofA, 1, 1, { condition: 'damaged', reasonCode: 'defective' })]);
     // Two minutes into the first of June in Cairo, which is still May by the clock the row is kept in.
-    number = await plantReturned(posted, new Date('2024-05-31T21:02:00.000Z'));
+    number = await numbered(posted, new Date('2024-05-31T21:02:00.000Z'));
     ended = answered<Return>(await letGo(taker, await begun(other, [back(other, 0, 1)])));
     inB = await begun(ofB, [back(ofB, 0, 1)], takerOfAll);
   }, 120_000);
@@ -167,7 +169,7 @@ describe('what may still come back of an issue (P6 plan §4.1, §7.7)', () => {
     const of = await givenOut([5, 4, 3]);
     await begun(of, [back(of, 0, 5)]);
     // Its second line has come back, and its third in part.
-    await plantReturned(await begun(of, [back(of, 1, 4), back(of, 2, 1)]));
+    await postedBack(await begun(of, [back(of, 1, 4), back(of, 2, 1)]));
     const told = (place: number) => {
       const { lineId, itemId, itemCode, itemName, unitId, unitName, qty } = of.lines[place] ?? {};
       return { issueLineId: lineId, itemId, itemCode, itemName, unitId, unitName, issuedQty: qty };
@@ -183,7 +185,7 @@ describe('what may still come back of an issue (P6 plan §4.1, §7.7)', () => {
       ],
     };
     expect(await returnable(of)).toEqual(shown);
-    await plantReturned(await begun(of, [back(of, 0, 5), back(of, 2, 2)]));
+    await postedBack(await begun(of, [back(of, 0, 5), back(of, 2, 2)]));
     expect(await returnable(of, taker)).toEqual({ ...shown, lines: [] });
   });
 
@@ -239,9 +241,9 @@ describe('what the record of an issue says of its returns, and offers (P6 plan �
     answered(await letGo(taker, await begun(of, [back(of, 0, 1)])));
     expect(await issueRecord(of, auditor)).toMatchObject({ returns: [], lines: of.lines });
 
-    const second = await plantReturned(later, new Date('2024-07-01T09:00:00.000Z'));
+    const second = await numbered(later, new Date('2024-07-01T09:00:00.000Z'));
     // The first of June in Cairo, and the last of May by the clock the row is kept in.
-    const first = await plantReturned(sooner, new Date('2024-05-31T21:02:00.000Z'));
+    const first = await numbered(sooner, new Date('2024-05-31T21:02:00.000Z'));
     const shown = (opens: boolean) => [
       {
         ...{ opens, id: opens ? sooner.id : null, number: first },
@@ -286,9 +288,9 @@ describe('what the record of an issue says of its returns, and offers (P6 plan �
     const drafted = await issueBegun(await askedFor([5]));
     expect(actsOf(await issueRecord(drafted, mixed))).toEqual([]);
 
-    await plantReturned(await begun(ofA, [back(ofA, 0, 4)]));
+    await postedBack(await begun(ofA, [back(ofA, 0, 4)]));
     expect(actsOf(await issueRecord(ofA, mixed))).toEqual(['return:on']);
-    await plantReturned(await begun(ofA, [back(ofA, 0, 1)]));
+    await postedBack(await begun(ofA, [back(ofA, 0, 1)]));
     expect(actsOf(await issueRecord(ofA, mixed))).toEqual([]);
     // As the act itself would answer.
     refused(await write(here.taker, ofA, [back(ofA, 0, 1)]), 422, BLOCKED, [

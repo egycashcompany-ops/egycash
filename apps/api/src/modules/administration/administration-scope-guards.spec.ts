@@ -472,6 +472,7 @@ describe('the integrity report is of the whole company (P5 plan §7.15)', () => 
     ],
     ['warehouses/opening-balances', ['postedOpeningLines']],
     ['warehouses/stock-adjustments', ['postedAdjustmentLines']],
+    ['warehouses/stock-returns', ['postedStockReturnLines']],
     ['procurement/purchase-orders', ['heldOfRequests', 'receivedCounters']],
     ['procurement/purchase-requests', ['approvedRequests', 'orderedCounters', 'requestsLeftOpen']],
   ] as const;
@@ -499,6 +500,7 @@ describe('the integrity report is of the whole company (P5 plan §7.15)', () => 
       'warehouses/goods-receipts/goods-receipt-reports.ts',
       'warehouses/opening-balances/opening-balance-reports.ts',
       'warehouses/stock-adjustments/stock-adjustment-reports.ts',
+      'warehouses/stock-returns/stock-return-reports.ts',
       'warehouses/supplier-returns/supplier-return-reports.ts',
     ]);
   });
@@ -724,13 +726,14 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       acts: ['CREATE', 'CREATE'],
       moves: 1,
     },
-    // A stock return's: its issue it loads through the issues' index (P6.4a). An edit whose lines its issue
-    // refuses loads the draft again, to say first that it no longer stands. Nothing posts it yet.
+    // A stock return's: its issue it loads through the issues' index (P6.4a). An edit or a posting that its
+    // lines or its issue refuse loads the draft again, to say first that it no longer stands.
     [HANDED_BACK]: {
       authorized: REACH,
       loads: ['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope'],
-      acts: ['CREATE', 'CREATE'],
-      moves: 1,
+      acts: ['CREATE', 'CREATE', 'CREATE'],
+      // The posting's runs in the transaction that moves its issue and its stock (P6.4b).
+      moves: 2,
     },
   } as const;
   const documents = REPOSITORIES.filter((row) => row.kind === 'branchDocument');

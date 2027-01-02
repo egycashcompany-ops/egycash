@@ -8,6 +8,7 @@ import { EventEmitter } from 'node:events';
 import {
   ADMINISTRATION_STOCK_ADJUSTMENT_REASONS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
+  ADMINISTRATION_STOCK_RETURN_REASONS,
   ADMINISTRATION_SUPPLIER_RETURN_REASONS,
   directionOf,
   type AdministrationStockMovementKind,
@@ -305,6 +306,7 @@ describe('the movements’ columns (P5 plan §8.3)', () => {
       openingBalance: 'رصيد افتتاحي',
       goodsReceipt: 'توريد',
       supplierReturn: 'مرتجع مشتريات',
+      issueReturn: 'مرتجع صرف',
       adjustmentIn: 'تسوية بالزيادة',
       adjustmentOut: 'تسوية بالنقص',
       writeOff: 'هالك',
@@ -313,6 +315,7 @@ describe('the movements’ columns (P5 plan §8.3)', () => {
       openingBalance: 'Opening balance',
       goodsReceipt: 'Receipt',
       supplierReturn: 'Supplier return',
+      issueReturn: 'Stock return',
       adjustmentIn: 'Adjustment in',
       adjustmentOut: 'Adjustment out',
       writeOff: 'Write-off',
@@ -322,6 +325,7 @@ describe('the movements’ columns (P5 plan §8.3)', () => {
   it('name every reason by the kind it stands on: a return’s «تالف» is a write-off’s «تلف» (P5 plan §5)', () => {
     const REASONS: Partial<Record<AdministrationStockMovementKind, readonly string[]>> = {
       supplierReturn: ADMINISTRATION_SUPPLIER_RETURN_REASONS,
+      issueReturn: ADMINISTRATION_STOCK_RETURN_REASONS,
       ...ADMINISTRATION_STOCK_ADJUSTMENT_REASONS,
     };
     const words = (locale: Locale, heading: string) =>
@@ -344,6 +348,12 @@ describe('the movements’ columns (P5 plan §8.3)', () => {
         entryError: 'خطأ في إدخال الاستلام',
         other: 'أخرى',
       },
+      issueReturn: {
+        surplus: 'زائد عن الحاجة',
+        issuedInError: 'صُرف خطأً',
+        defective: 'عيب في الصنف',
+        other: 'أخرى',
+      },
       adjustmentIn: {
         samples: 'عينات أو تبرعات',
         lateOpening: 'رصيد افتتاحي متأخر',
@@ -364,6 +374,12 @@ describe('the movements’ columns (P5 plan §8.3)', () => {
         offSpec: 'Off specification',
         expired: 'Expired',
         entryError: 'Receipt typed wrong',
+        other: 'Other',
+      },
+      issueReturn: {
+        surplus: 'Surplus',
+        issuedInError: 'Issued in error',
+        defective: 'Defective',
         other: 'Other',
       },
       adjustmentIn: {
@@ -392,6 +408,7 @@ describe('the movements’ columns (P5 plan §8.3)', () => {
       ['openingBalance', '12'],
       ['goodsReceipt', '12'],
       ['supplierReturn', '-12'],
+      ['issueReturn', '12'],
       ['adjustmentIn', '12'],
       ['adjustmentOut', '-12'],
       ['writeOff', '-12'],

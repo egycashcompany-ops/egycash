@@ -1,19 +1,21 @@
 // A stock return's pure rules (P6 plan §4.2, §4.4, §7.7): what it copies of the issue it cites, why a draft of
-// it is refused, what its issue is told of it, and what its record offers each reader. No database and no
-// clock: the service reads the facts, and these decide. What the issue refuses of the lines is the issues'
-// `returningProblems`, said there once.
+// it is not saved and not posted, what its posting moves, what its issue is told of it, and what its record
+// offers each reader. No database and no clock: the service reads the facts, and these decide. What the issue
+// refuses of the lines is the issues' `returningProblems`, said there once.
 import {
   ErrorCodes,
   type AdministrationAvailableActionDto,
   type AdministrationPostingStatus,
   type AdministrationStockDocumentActionReason,
   type AdministrationStockReturnLine,
+  type AdministrationStockReturnPostProblem,
   type ApiErrorDetail,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { AppError, InternalError } from '../../../../shared/errors';
 import { availableActions } from '../../shared/lifecycle';
 // `import type`: the issues' index and the model load the database, and nothing here asks it.
+import type { StockLeg, StockSource } from '../stock/index';
 import type { AdministrationStockIssueDoc, StockIssueReturnRef } from '../stock-issues/index';
 import { CREATE, STOCK_RETURN_ACTS } from './stock-return-lifecycle';
 import type {
@@ -33,16 +35,41 @@ export const invalidTransition = (status: AdministrationPostingStatus): AppError
   });
 };
 
+const blockedBy = (details: ApiErrorDetail[], message: string): AppError | null =>
+  details.length === 0
+    ? null
+    : new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, { details });
+
 /** 422 `ADMINISTRATION_TRANSITION_BLOCKED`, everything the issue refuses of a save at once, or null. */
 export const draftRefusal = (ofIssue: readonly ApiErrorDetail[]): AppError | null =>
-  ofIssue.length === 0
-    ? null
-    : new AppError(
-        ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
-        422,
-        'this stock return cannot be saved as it is',
-        { details: [...ofIssue] },
-      );
+  blockedBy([...ofIssue], 'this stock return cannot be saved as it is');
+
+/**
+ * 422 `ADMINISTRATION_TRANSITION_BLOCKED`, every rule a posting fails at once (P6 plan §4.4), or null: a
+ * return with no line, a reason `other` without its words, and what the issue refuses of it as it stands.
+ */
+export const postingRefusal = (
+  lines: readonly Pick<AdministrationStockReturnLineSub, 'reasonCode' | 'reason'>[],
+  ofIssue: readonly ApiErrorDetail[],
+): AppError | null => {
+  const problem = (
+    field: string,
+    code: AdministrationStockReturnPostProblem,
+    message: string,
+  ): ApiErrorDetail[] => [{ field, code, message }];
+  return blockedBy(
+    [
+      ...(lines.length === 0 ? problem('lines', 'noLines', 'the stock return has no line') : []),
+      ...lines.flatMap(({ reasonCode, reason }, i) =>
+        reasonCode === 'other' && reason === null
+          ? problem(`lines.${String(i)}.reason`, 'required', 'another reason is said in words')
+          : [],
+      ),
+      ...ofIssue,
+    ],
+    'this stock return cannot be posted as it is',
+  );
+};
 
 /** Whether some of what came back is damaged. */
 export const hasDamaged = (
@@ -104,6 +131,47 @@ export const linesFrom = (
       notes: notes ?? null,
     };
   });
+};
+
+/** What comes back of each line, by the line of its issue, which it moves. */
+export const comingBack = (
+  lines: readonly Pick<AdministrationStockReturnLineSub, 'issueLineId' | 'qty'>[],
+): { issueLineId: string; qty: number }[] =>
+  lines.map(({ issueLineId, qty }) => ({ issueLineId: String(issueLineId), qty }));
+
+/**
+ * What the posting puts back into the stock, a leg for each line, damaged goods among them (OD-43 A): only
+ * goods of a stock item went out. The ledger keeps why they came back and no cost; in what condition they came
+ * stays on the return.
+ */
+export const returnLegsOf = ({
+  warehouseId,
+  lines,
+}: Pick<AdministrationStockReturnDoc, 'warehouseId' | 'lines'>): StockLeg[] =>
+  lines.map(({ _id, itemId, itemCode, unitId, qty, reasonCode, reason }, index) => ({
+    index,
+    lineId: _id,
+    warehouseId,
+    itemId,
+    itemCode,
+    unitId,
+    kind: 'issueReturn',
+    qty,
+    reasonCode,
+    reason,
+    unitCostMinor: null,
+    currency: null,
+  }));
+
+/** The return as its movements name it. Its number is taken in the transaction that posts it. */
+export const returnSourceOf = ({
+  _id,
+  number,
+}: Pick<AdministrationStockReturnDoc, '_id' | 'number'>): StockSource => {
+  if (number === null) {
+    throw new InternalError(new Error(`stock return ${String(_id)} is posted without a number`));
+  }
+  return { docType: 'stockReturn', docId: _id, docNumber: number };
 };
 
 /** A posted return as its issue asks after it. */

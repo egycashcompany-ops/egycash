@@ -237,7 +237,9 @@ describe('what a document moved', () => {
       { warehouseId: String(STORE), itemId: String(PEN), qty: 12 },
       { warehouseId: String(STORE), itemId: 'null', qty: 1 },
     ]);
-    const kinds = ['goodsReceipt', 'supplierReturn', 'openingBalance', 'stockAdjustment'];
+    const kinds = [
+      ...['goodsReceipt', 'supplierReturn', 'openingBalance', 'stockAdjustment', 'stockReturn'],
+    ];
     expect(matched(said)).toEqual({
       ...{ ...MOVEMENTS, warehouseId: STORE },
       $nor: [{ 'source.docType': { $in: kinds }, 'source.docId': AN_ID }],

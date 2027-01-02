@@ -1,6 +1,6 @@
 // The stock return's state machine (P6 plan §7.2) — PURE: no database, no clock, no request. Its table is that
-// of every document that posts once (`shared/posting-lifecycle.ts`), under the one key that writes it and
-// cancels it, and that will post it (P6.4b): the posting's route, and its act here, come with that slice.
+// of every document that posts once (`shared/posting-lifecycle.ts`), under the one key that writes it, posts it
+// and cancels it. One person alone may write a return and post it: no pair names it (P6Q-3).
 import {
   POSTING_CONTENT_EDITABLE,
   type AdministrationPostingStatus,
@@ -21,5 +21,6 @@ export const STOCK_RETURN_ACTS: readonly ActDef<
   AdministrationStockReturnAction
 >[] = [
   { key: 'edit', from: statusesWhere(POSTING_CONTENT_EDITABLE) },
+  { key: 'post', from: statusesWhere(POSTING_CONTENT_EDITABLE) },
   { key: 'cancel', from: statusesWhere(POSTING_CONTENT_EDITABLE) },
 ];

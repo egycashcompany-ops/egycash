@@ -50,6 +50,12 @@ export const STOCK_DIFFERENCE_DOCUMENTS: Readonly<
     path: STOCK_DOCUMENT_PATHS.stockAdjustment,
     openedBy: ['administrationStockAdjustment.view', 'administrationStockAdjustment.approve'],
   },
+  // Named as its movement is until it has a paper (P6.6).
+  stockReturn: {
+    word: 'administration.stock.kind.issueReturn',
+    path: STOCK_DOCUMENT_PATHS.stockReturn,
+    openedBy: ['administrationStockReturn.view'],
+  },
   purchaseOrder: {
     word: 'administration.purchaseOrders.paper.title',
     path: '/administration/purchase-orders',

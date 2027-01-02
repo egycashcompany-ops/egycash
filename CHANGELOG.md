@@ -11,6 +11,23 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: stock returns, posted.** P6.4b of Phase 6
+  ([plan](docs/12-planning/administration-module-phase-6.md) §7.7, §10): a draft return, «مرتجع صرف», can be posted. It
+  has no screen of its own yet, and there is no posted stock issue to bring goods back of before P6.5.
+  - Whoever may record returns in the warehouse's branch posts its drafts, their own among them. The return takes its
+    number, `RTN-2027-000001`, and its goods are back in the warehouse's stock in the same step: all of it is done, or
+    none of it. A posted return is never changed or cancelled.
+  - Damaged goods go back into the stock with the sound. They leave it by a write-off, which somebody approves.
+  - It is judged again as it is posted. It needs at least one line, the words of an "other" reason, and no more of a
+    line than may still come back of it. The warehouse must be in use. An item that is no longer in use still comes
+    back. What is refused stays a draft, without a number. Of two colleagues who post one draft at once, the second is
+    told that it is posted.
+  - The stock issue says what came back of each line, and how much still may. The material request behind it stays as it
+    was: what was given out on it was given out, and a closed one stays closed.
+  - «مرتجع صرف» is a kind of movement from now on, in «حركة المخزون», in its file and on the cards. The totals of one
+    item above the movements stand in two rows. «مطابقة الأرصدة» reads the posted returns too.
+  - The return keeps the name of whoever brought the goods as it was that day, and the names of whoever posted it and of
+    the warehouse's keeper, for its printed paper, which comes later in Phase 6.
 - **Administrative Affairs: stock returns, as drafts.** P6.4a of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §4.1, §6.3): what comes back to a warehouse of the goods
   it gave out, «مرتجع صرف». It has no screen of its own yet, and none of the module's ready-made roles holds it before
@@ -21,7 +38,7 @@ its entry here in the same PR.
   - Whoever received the goods may bring them back wherever they work, and so may anybody in the branches that the
     writer's own permission covers. One who has left the company may be named too.
   - A draft moves no stock and keeps nothing for itself. It takes photographs of what came back, up to 20 files. Whoever
-    may record returns in the warehouse's branch edits it or cancels it. Its posting comes with the next part.
+    may record returns in the warehouse's branch edits it or cancels it. Its posting came with P6.4b, above.
   - The record of a posted stock issue says how much of each line came back, how much still may, and by which returns.
     Whoever reads a material request sees what came back beside what was issued of it.
   - Two new permissions: «عرض مرتجعات الصرف» and «تسجيل مرتجعات الصرف وترحيلها». They open no stock issue.

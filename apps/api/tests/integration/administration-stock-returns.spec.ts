@@ -2,8 +2,8 @@
 // §7.7, §12.2; P6.4a): the draft of what comes back of a posted stock issue, who writes one, what it copies and
 // what refuses it, its edit and its cancel, its evidence; and that it moves nothing of its issue, of the request
 // behind it and of its store, and holds that store alone. The register, what may still come back, what an issue
-// says of its returns and the returner's box are `administration-stock-return-reads.spec.ts`'s, over the same
-// world.
+// says of its returns and the returner's box are `administration-stock-return-reads.spec.ts`'s; the posting is
+// `administration-stock-return-postings.spec.ts`'s; all over the same world.
 //
 // What a mocked spec cannot see: an issue found by the returns' own key, which opens no issue; a returner held
 // to the writer's reach as HR has them, but for whoever received the goods; the order in which an act is
@@ -62,7 +62,8 @@ import {
   letGo,
   plantIssue,
   plantReturn,
-  plantReturned,
+  post,
+  posted,
   record,
   returnsOf,
   stored,
@@ -122,7 +123,7 @@ afterAll(async () => {
   await stopAdministration();
 }, 60_000);
 
-/** A draft moves no stock, whatever a case was about. */
+/** Whatever a case was about: the stock is what the movements say. Some plant what came back of an issue. */
 afterEach(async () => {
   vi.restoreAllMocks();
   await heldAfterEach();
@@ -151,6 +152,7 @@ describe('who writes one, and who reads it (P6 plan §4.1, §4.2; OD-10 A)', () 
     creates: (who: Person) => write(who, of),
     writes: [
       (who: Person) => edit(who, doc, { notes: 'x' }),
+      (who: Person) => post(who, doc),
       (who: Person) => letGo(who, doc),
       (who: Person) => attach(who, doc),
       (who: Person) => takeOff(who, doc),
@@ -175,12 +177,13 @@ describe('who writes one, and who reads it (P6 plan §4.1, §4.2; OD-10 A)', () 
         }
       }
       expect((await as({ ...taker, token: 'none' }).get(BASE)).status).toBe(401);
-      expect(actsOf(await record(doc))).toEqual(['edit:on', 'cancel:on']);
+      expect(actsOf(await record(doc))).toEqual(['edit:on', 'post:on', 'cancel:on']);
       expect(actsOf(await record(doc, lister))).toEqual([]);
       // A department's holder finds what is in their branch, and their key writes in none.
       for (const one of [creates, ...writes]) refused(await one(takerOfUnit), 403, 'FORBIDDEN');
       expect(actsOf(await record(doc, takerOfUnit))).toEqual([
         'edit:outOfReach',
+        'post:outOfReach',
         'cancel:outOfReach',
       ]);
     });
@@ -302,7 +305,7 @@ describe('a draft of what comes back (P6 plan §4.2, §6.3, §6.6, §7.7)', () =
         },
       ],
       attachments: [],
-      availableActions: ['edit', 'cancel'].map((key) => ({
+      availableActions: ['edit', 'post', 'cancel'].map((key) => ({
         ...{ key, permission: 'administrationStockReturn.create', enabled: true, reason: null },
       })),
     });
@@ -435,8 +438,7 @@ describe('what refuses a draft, and in what order (P6 plan §4.2, §4.4)', () =>
     const other = await begun(of, [back(of, 0, 3)], mate);
     expect((await record(first)).lines).toMatchObject([{ qty: 5, returnableQty: 5 }]);
 
-    // As the posting of one of them will leave their issue (P6.4b).
-    await plantReturned(other);
+    await posted(other);
     expect((await record(first)).lines).toMatchObject([{ qty: 5, returnableQty: 2 }]);
     // Its lines are judged when they are sent: a save about anything else is not.
     const noted = answered<Return>(await edit(taker, first, { notes: 'x' }));
@@ -546,7 +548,7 @@ describe('a draft changed (P6 plan §4.2)', () => {
     const doc = await begun(of, [back(of, 0, 5)]);
     const reads = issues.findById.bind(issues);
     vi.spyOn(issues, 'findById').mockImplementationOnce(async (...asked) => {
-      await plantReturned(doc);
+      await posted(doc);
       return reads(...asked);
     });
     refused(await edit(taker, doc, { lines: [back(of, 0, 5)] }), 422, NOT_IN_STATUS, [
@@ -572,8 +574,7 @@ it('a cancel ends a draft for good, by anybody who writes in its store’s branc
   expect(await behind(of)).toEqual(from);
 
   const brought = await begun(of, [back(of, 0, 2)]);
-  await plantReturned(brought);
-  const done = await record(brought);
+  const done = await posted(brought);
   expect(done.lines[0]).toMatchObject({ qty: 2, returnableQty: null, unitNow: null });
   for (const one of [ended, done]) {
     await leaves(one, async () => {
@@ -613,9 +614,12 @@ describe('what a draft does to its store (P6 plan §4.4, §7.3; OD-70 B)', () =>
     answered(await letGo(taker, doc));
     answered(await retire(of));
 
-    // What went out may come back: the store is asked whether it takes it by the posting alone (P6.4b).
+    // What went out may come back: the store is asked whether it takes it by the posting alone.
     const late = await begun(of, [back(of, 0, 2)]);
-    answered(await edit(taker, late, { lines: [back(of, 0, 3)] }));
+    const written = answered<Return>(await edit(taker, late, { lines: [back(of, 0, 3)] }));
+    refused(await post(taker, written), 422, 'ADMINISTRATION_WAREHOUSE_INACTIVE', [
+      'warehouseId:inactive',
+    ]);
   });
 });
 

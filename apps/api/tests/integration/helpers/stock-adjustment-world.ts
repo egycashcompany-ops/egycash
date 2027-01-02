@@ -247,7 +247,7 @@ export const trail = async ({ id }: { id: string }) =>
 /** What a store holds of an item, moved there by the ledger's own door, of no document on file. */
 export const holding = async (
   warehouse: { id: string },
-  { id, code, unitId }: AdministrationItemDto,
+  { id, code, unitId }: Pick<AdministrationItemDto, 'id' | 'code' | 'unitId'>,
   qty: number,
   kind: AdministrationStockMovementKind = 'adjustmentIn',
 ): Promise<void> => {
@@ -408,6 +408,7 @@ const HOOKS: readonly AdministrationHookPoint[] = [
   'materialRequest.cancel.beforeWrite',
   'openingBalance.post.beforeWrite',
   'goodsReceipt.post.beforeWrite',
+  'stockReturn.post.beforeWrite',
 ];
 /**
  * Every suite's `afterEach`: what a store holds is what moved in it, and what moved was approved. The

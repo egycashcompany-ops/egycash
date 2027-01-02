@@ -392,7 +392,7 @@ export const StockMovementsPage = (): JSX.Element => {
         {itemId !== '' && problem === null && (
           <div data-stock-totals="">
             <StatStrip
-              columns={6}
+              columns={4}
               items={stockTotalCells(data?.meta.totals, kinds).map(({ kind: one, qty }) => ({
                 key: one,
                 label: t(`${P}.kind.${one}`),

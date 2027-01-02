@@ -17,6 +17,7 @@ import {
   type ADMINISTRATION_STOCK_ADJUSTMENT_REASONS,
   type AdministrationStockAdjustmentKind,
   type AdministrationStockMovementKind,
+  type AdministrationStockReturnReason,
   type AdministrationSupplierReturnReason,
   type DirectoryProfileDto,
   type ExportAdministrationStockBalancesQuery,
@@ -47,6 +48,7 @@ export const KIND_WORDS: Readonly<Record<AdministrationStockMovementKind, Locali
   openingBalance: { ar: 'رصيد افتتاحي', en: 'Opening balance' },
   goodsReceipt: { ar: 'توريد', en: 'Receipt' },
   supplierReturn: { ar: 'مرتجع مشتريات', en: 'Supplier return' },
+  issueReturn: { ar: 'مرتجع صرف', en: 'Stock return' },
   adjustmentIn: { ar: 'تسوية بالزيادة', en: 'Adjustment in' },
   adjustmentOut: { ar: 'تسوية بالنقص', en: 'Adjustment out' },
   writeOff: { ar: 'هالك', en: 'Write-off' },
@@ -55,8 +57,8 @@ export const KIND_WORDS: Readonly<Record<AdministrationStockMovementKind, Locali
 const OTHER = { ar: 'أخرى', en: 'Other' } as const;
 
 /**
- * What a reason is called, by the kind of its movement: a return and a write-off word `damaged` and
- * `expired` each in its own way. A receipt's movement and an opening's carry no reason.
+ * What a reason is called, by the kind of its movement: a supplier's return and a write-off word `damaged`
+ * and `expired` each in its own way. A receipt's movement and an opening's carry no reason.
  */
 export const REASON_WORDS: Readonly<{
   [kind in AdministrationStockMovementKind]: Readonly<
@@ -65,7 +67,9 @@ export const REASON_WORDS: Readonly<{
         ? (typeof ADMINISTRATION_STOCK_ADJUSTMENT_REASONS)[kind][number]
         : kind extends 'supplierReturn'
           ? AdministrationSupplierReturnReason
-          : never,
+          : kind extends 'issueReturn'
+            ? AdministrationStockReturnReason
+            : never,
       LocalizedString
     >
   >;
@@ -77,6 +81,12 @@ export const REASON_WORDS: Readonly<{
     offSpec: { ar: 'مخالف للمواصفات', en: 'Off specification' },
     expired: { ar: 'منتهي الصلاحية', en: 'Expired' },
     entryError: { ar: 'خطأ في إدخال الاستلام', en: 'Receipt typed wrong' },
+    other: OTHER,
+  },
+  issueReturn: {
+    surplus: { ar: 'زائد عن الحاجة', en: 'Surplus' },
+    issuedInError: { ar: 'صُرف خطأً', en: 'Issued in error' },
+    defective: { ar: 'عيب في الصنف', en: 'Defective' },
     other: OTHER,
   },
   adjustmentIn: {

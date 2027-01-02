@@ -38,6 +38,7 @@ import {
 } from '../warehouses/goods-receipts/index';
 import { postedOpeningLines } from '../warehouses/opening-balances/index';
 import { postedAdjustmentLines } from '../warehouses/stock-adjustments/index';
+import { postedStockReturnLines } from '../warehouses/stock-returns/index';
 import {
   booksOfBalances,
   booksOfMovements,
@@ -124,6 +125,7 @@ const POSTED: Record<
   supplierReturn: postedReturnLines,
   openingBalance: postedOpeningLines,
   stockAdjustment: postedAdjustmentLines,
+  stockReturn: postedStockReturnLines,
 };
 
 /** The movements that cite no document of any kind that moves stock. */

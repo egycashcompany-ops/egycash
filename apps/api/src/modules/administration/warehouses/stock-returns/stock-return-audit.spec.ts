@@ -1,9 +1,9 @@
 // A return's trail (P6 plan §10.1, §10.2): the literal ref the realtime registry scans for; a `create` row of
 // its facts, its lines summarized, with no name of a person among them; an `update` row of what an edit
 // changed or of a file put on it or taken off, and nothing at all — no row, no signal — for a save that
-// changed none; a `cancel` row; and after each row one `update` signal of the return alone, carrying the
-// store's branch, which a branch's room hears and the audit row alone never reaches. The platform's audit
-// and realtime mocked.
+// changed none; a `return` row of what came back; a `cancel` row; and after each row one `update` signal of the
+// return alone, carrying the store's branch, which a branch's room hears and the audit row alone never
+// reaches. The platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,7 @@ const {
   auditStockReturnCancelled,
   auditStockReturnCreated,
   auditStockReturnEdited,
+  auditStockReturnPosted,
   stockReturnEntityRef,
   stockReturnSnapshot,
 } = await import('./stock-return-audit');
@@ -159,6 +160,36 @@ describe('the rows', () => {
     await auditStockReturnEdited(stockReturn(), stockReturn({ lines: [moved] }));
     oneRow('update', [
       { field: 'lines', old: [LINE_FACTS], new: [{ ...LINE_FACTS, issueLineId: GIVEN_TOO }] },
+    ]);
+  });
+
+  it('a posting says its number, its store, its issue, who brought the goods by their id, and of each line what came back, how and why', async () => {
+    const told = { condition: 'damaged', reasonCode: 'other', reason: 'ابتلّ' };
+    const lines = [
+      line({ notes: 'الرف 2' }),
+      line({ ...told, issueLineId: new Types.ObjectId(GIVEN_TOO), qty: 1 }),
+    ];
+    const posted = { status: 'posted', number: 'RTN-2027-000001', keeperName: 'نبيل' };
+    await auditStockReturnPosted(stockReturn({ lines }), stockReturn({ ...posted, lines }));
+    const first = {
+      issueLineId: GIVEN,
+      itemCode: 'ITM-00001',
+      qty: 3,
+      condition: 'good',
+      reasonCode: 'surplus',
+      reason: null,
+    };
+    oneRow('return', [
+      { field: 'status', old: 'draft', new: 'posted' },
+      { field: 'number', old: null, new: 'RTN-2027-000001' },
+      { field: 'warehouse', old: null, new: 'WH-01' },
+      { field: 'stockIssue', old: null, new: 'ISS-2027-000004' },
+      { field: 'returnedByEmployeeId', old: null, new: HALA },
+      {
+        field: 'lines',
+        old: null,
+        new: [first, { ...first, ...told, issueLineId: GIVEN_TOO, qty: 1 }],
+      },
     ]);
   });
 

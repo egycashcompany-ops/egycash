@@ -51,17 +51,28 @@ export const signalStockIssue = (id: string, branchId: string): void => {
   });
 };
 
-/** One row of an act on a draft, then its signals: the issue's, and its request's, which is of one branch with it. */
+/**
+ * The issue's topic and its request's, which is of one branch with it: an act on a draft, and a return posted
+ * of an issue, change what both their pages say (P6 plan §10.1).
+ */
+export const signalStockIssueAndRequest = ({
+  _id,
+  branchId,
+  materialRequestId,
+}: Pick<AdministrationStockIssueDoc, '_id' | 'branchId' | 'materialRequestId'>): void => {
+  signalStockIssue(String(_id), String(branchId));
+  signalMaterialRequest(String(materialRequestId), String(branchId));
+};
+
+/** One row of an act on a draft, then its signals. */
 const recordDraftAct = async (
   after: AdministrationStockIssueDoc,
   action: 'create' | 'update' | 'cancel',
   changes: AuditChange[],
 ): Promise<void> => {
-  const id = String(after._id);
-  const branchId = String(after.branchId);
-  await auditService.record({ entityRef: stockIssueEntityRef(id), action, changes });
-  signalStockIssue(id, branchId);
-  signalMaterialRequest(String(after.materialRequestId), branchId);
+  const entityRef = stockIssueEntityRef(String(after._id));
+  await auditService.record({ entityRef, action, changes });
+  signalStockIssueAndRequest(after);
 };
 
 export const auditStockIssueCreated = async (doc: AdministrationStockIssueDoc): Promise<void> => {

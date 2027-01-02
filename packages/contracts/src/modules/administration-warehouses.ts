@@ -192,13 +192,15 @@ export interface AdministrationWarehouseBranchOptionDto {
 // always positive, and which way it went follows from its kind and its bucket, never from a caller.
 
 /**
- * What can move stock (design §2.4.2). Closed: issues, transfers and counts join with their phases.
- * «رصيد افتتاحي», «توريد», «مرتجع مشتريات», «تسوية بالزيادة», «تسوية بالنقص», «هالك».
+ * What can move stock (design §2.4.2). Closed: an issue joins with its posting (P6.5), transfers and counts
+ * with their phase. «رصيد افتتاحي», «توريد», «مرتجع مشتريات», «مرتجع صرف», «تسوية بالزيادة», «تسوية
+ * بالنقص», «هالك».
  */
 export const ADMINISTRATION_STOCK_MOVEMENT_KINDS = [
   'openingBalance',
   'goodsReceipt',
   'supplierReturn',
+  'issueReturn',
   'adjustmentIn',
   'adjustmentOut',
   'writeOff',
@@ -218,13 +220,14 @@ export interface AdministrationMovementLeg {
   direction: AdministrationStockDirection;
 }
 
-/** What each kind writes, one leg each in P5. A kind without a row does not compile. */
+/** What each kind writes, one leg each so far. A kind without a row does not compile. */
 export const ADMINISTRATION_MOVEMENT_LEGS: Readonly<
   Record<AdministrationStockMovementKind, readonly AdministrationMovementLeg[]>
 > = {
   openingBalance: [{ bucket: 'onHand', direction: 'in' }],
   goodsReceipt: [{ bucket: 'onHand', direction: 'in' }],
   supplierReturn: [{ bucket: 'onHand', direction: 'out' }],
+  issueReturn: [{ bucket: 'onHand', direction: 'in' }],
   adjustmentIn: [{ bucket: 'onHand', direction: 'in' }],
   adjustmentOut: [{ bucket: 'onHand', direction: 'out' }],
   writeOff: [{ bucket: 'onHand', direction: 'out' }],
@@ -246,14 +249,14 @@ export const directionOf = (
 
 /**
  * The documents whose posting moves stock, by the entity type that a movement's source names: «إذن
- * استلام», «مرتجع مشتريات», «رصيد افتتاحي», «تسوية مخزنية». All at once, as the kinds are; each
- * document ships with its slice.
+ * استلام», «مرتجع مشتريات», «رصيد افتتاحي», «تسوية مخزنية», «مرتجع صرف». Each joins with its posting.
  */
 export const ADMINISTRATION_STOCK_DOCUMENT_KINDS = [
   'goodsReceipt',
   'supplierReturn',
   'openingBalance',
   'stockAdjustment',
+  'stockReturn',
 ] as const;
 export type AdministrationStockDocumentKind = (typeof ADMINISTRATION_STOCK_DOCUMENT_KINDS)[number];
 
@@ -765,9 +768,9 @@ export type AdministrationStockDocumentActionReason =
   (typeof ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS)[number];
 
 /**
- * A goods receipt, a supplier return or an opening balance posted, and a draft of one, of a stock issue or
- * of a stock return cancelled: the version it was read at, and nothing else (phase-5 §7.2). The number, its
- * date and the instant are the server's, and a draft has told nobody, so its cancel gives no reason.
+ * A goods receipt, a supplier return, a stock return or an opening balance posted, and a draft of one, or of
+ * a stock issue, cancelled: the version it was read at, and nothing else (phase-5 §7.2). The number, its date
+ * and the instant are the server's, and a draft has told nobody, so its cancel gives no reason.
  */
 export const PostAdministrationStockDocumentSchema = z
   .object({ version: zod3Number().check(integer()).min(0) })
@@ -2806,8 +2809,8 @@ export interface AdministrationRequestStockIssueDto {
 //
 // Goods of one posted issue brought back to the store that gave them out. Its store, its department, its
 // items and their units are the issue's own, so the client names lines of the issue, quantities, in what
-// condition the goods came back and why, and who brought them. It is a draft and no more until P6.4b posts
-// it.
+// condition the goods came back and why, and who brought them. Its posting puts them on the balance, all in
+// one act, and can be taken back by nothing.
 
 /**
  * In what condition the goods came back (OD-43 A). Either goes back on the store's balance: what is damaged
@@ -2827,7 +2830,7 @@ export const ADMINISTRATION_STOCK_RETURN_REASONS = [
 export type AdministrationStockReturnReason = (typeof ADMINISTRATION_STOCK_RETURN_REASONS)[number];
 
 /** The acts a return's record may offer (phase-6 §4.4): each joins with the slice that ships it. */
-export const ADMINISTRATION_STOCK_RETURN_ACTIONS = ['edit', 'cancel'] as const;
+export const ADMINISTRATION_STOCK_RETURN_ACTIONS = ['edit', 'post', 'cancel'] as const;
 export type AdministrationStockReturnAction = (typeof ADMINISTRATION_STOCK_RETURN_ACTIONS)[number];
 
 /**
@@ -2844,6 +2847,20 @@ export const ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS = [
 ] as const;
 export type AdministrationStockReturnDraftProblem =
   (typeof ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS)[number];
+
+/**
+ * Why a draft return is not posted (the same code's detail `code`): 'lines' with 'noLines';
+ * 'lines.<i>.reason' with 'required', the reason `other` without its words; and, the issue asked again as it
+ * stands, what it refuses of a save, above. `<i>` is the line's place in the return. What its items and its
+ * store refuse is the ledger's, `ADMINISTRATION_STOCK_LEG_PROBLEMS`.
+ */
+export const ADMINISTRATION_STOCK_RETURN_POST_PROBLEMS = [
+  'noLines',
+  'required',
+  ...ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS,
+] as const;
+export type AdministrationStockReturnPostProblem =
+  (typeof ADMINISTRATION_STOCK_RETURN_POST_PROBLEMS)[number];
 
 /**
  * How much of one line of the issue came back, how and why. A line of the issue stands once on a return, so
@@ -2974,7 +2991,7 @@ export interface AdministrationStockReturnDetailDto extends AdministrationStockR
   /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is posted. */
   businessDate: string | null;
   notes: string | null;
-  /** What is printed beside the returner's name, as HR had it at the last save that named them. */
+  /** What is printed beside the returner's name, as HR had it at the last save that named them, then as it was posted. */
   returnedBy: AdministrationPersonCopyDto;
   lines: AdministrationStockReturnLineDto[];
   attachments: AdministrationStockDocumentFileDto[];

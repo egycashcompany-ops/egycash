@@ -136,7 +136,8 @@ export type ItemCardParty =
 
 /**
  * Whom the goods came from or went back to, else why an adjustment or a write-off was made. Why goods went
- * back is not whom they went back to, so a return's reason is not said, as in the card's file.
+ * back, or came back, is not whom they went to or came from, so a return's reason is not said, as in the
+ * card's file.
  */
 export const itemCardParty = ({
   supplier,
@@ -148,7 +149,7 @@ export const itemCardParty = ({
   'kind' | 'reason' | 'reasonCode' | 'supplier'
 >): ItemCardParty | null => {
   if (supplier !== null) return { supplier: supplier.name };
-  if (kind === 'supplierReturn') return null;
+  if (kind === 'supplierReturn' || kind === 'issueReturn') return null;
   const reasonKey = stockReasonKey(reasonCode, kind);
   return reasonKey === null && reason === null ? null : { reasonKey, reason };
 };

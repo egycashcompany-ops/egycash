@@ -1,7 +1,6 @@
 // What a stock return starts from (P6 plan §4.1, §7.7, §12.1), over mocked reads: which keys find the issue,
 // each within its own reach and neither lent to the other; an issue that is not posted; and what may still
-// come back of each line, with nothing of one that all came back. What a return is for its issue is there
-// too: found within a reach, or, once it is written, by its id alone.
+// come back of each line, with nothing of one that all came back.
 import { type DataScope } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,8 +12,7 @@ vi.mock('./stock-issue.repository', () => ({
   administrationStockIssueRepository: { findById: mocks.findById },
 }));
 
-const { returnableLinesOf, stockIssueForReturn, stockIssueWithin } =
-  await import('./stock-issue-returnable');
+const { returnableLinesOf } = await import('./stock-issue-returnable');
 const { toAdministrationIssueReturnableLinesDto } = await import('../../administration.mappers');
 
 const VIEW = 'administrationStockIssue.view';
@@ -184,12 +182,4 @@ describe('what may still come back of it (P6 plan §7.7)', () => {
     mocks.findById.mockResolvedValue(issue({ number: null }));
     await expect(ask(reader)).rejects.toBeInstanceOf(InternalError);
   });
-});
-
-it('a return begins on an issue that its own reach finds, and is judged again by the issue’s id alone', async () => {
-  const scope = { scope: 'branch', branchId: CAIRO } as unknown as ScopeSelector;
-  expect(await stockIssueWithin(ISSUE, scope)).toMatchObject({ number: 'ISS-2027-000007' });
-  mocks.findById.mockResolvedValue(issue());
-  expect(await stockIssueForReturn(ISSUE)).toMatchObject({ number: 'ISS-2027-000007' });
-  expect(mocks.findById.mock.calls).toEqual([[ISSUE, scope], [ISSUE]]);
 });

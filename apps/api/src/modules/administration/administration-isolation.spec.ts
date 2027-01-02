@@ -324,7 +324,7 @@ describe('the feature graph inside the module (§3.6)', () => {
     expect([...new Set(importers)].sort()).toEqual(['', 'warehouses/stock-returns']);
   });
 
-  it('`stock-returns` imports the issue it is written on, its items, who hands the goods back and its store, and nothing of `procurement`; and nothing imports it but the root (P6 plan §1.3 item 2, §12.3)', () => {
+  it('`stock-returns` imports the issue it is written on, its items, who hands the goods back, its store and the ledger, and nothing of `procurement`; and nothing imports it but the root and the reports (P6 plan §1.3 item 2, §12.3)', () => {
     const RETURNS = 'warehouses/stock-returns';
     const imported = new Set(
       internal
@@ -338,13 +338,14 @@ describe('the feature graph inside the module (§3.6)', () => {
       'catalog/items',
       'people',
       'shared',
+      'warehouses/stock',
       'warehouses/stock-issues',
       'warehouses/warehouses',
     ]);
     const importers = internal
       .filter((entry) => entry.to === RETURNS && entry.from !== RETURNS)
       .map((entry) => entry.from);
-    expect([...new Set(importers)]).toEqual(['']);
+    expect([...new Set(importers)].sort()).toEqual(['', 'reports']);
   });
 
   it('`reports` imports the ledger, the documents that move it, and those that a receipt moves; and nothing imports it but the root (P5 plan §2.2, §6.12, §7.15)', () => {
@@ -366,6 +367,7 @@ describe('the feature graph inside the module (§3.6)', () => {
       'warehouses/opening-balances',
       'warehouses/stock',
       'warehouses/stock-adjustments',
+      'warehouses/stock-returns',
       'warehouses/supplier-returns',
       'warehouses/warehouses',
     ]);

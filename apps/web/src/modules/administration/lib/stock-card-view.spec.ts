@@ -212,6 +212,7 @@ describe('whom a movement was with', () => {
       });
     }
     expect(of({ kind: 'supplierReturn', reasonCode: 'damaged', reason: 'وصلت مبتلة' })).toBeNull();
+    expect(of({ kind: 'issueReturn', reasonCode: 'other', reason: 'انتهى المشروع' })).toBeNull();
     // A movement whose document gives no reason, whatever its kind.
     for (const kind of ADMINISTRATION_STOCK_MOVEMENT_KINDS) {
       expect(of({ kind, reasonCode: null, reason: null }), kind).toBeNull();

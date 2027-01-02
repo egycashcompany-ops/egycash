@@ -2,6 +2,7 @@ import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   POSTING_CONTENT_EDITABLE,
   POSTING_HOLDS_WAREHOUSE,
+  POSTING_IS_POSTED,
   POSTING_STANDS,
   type AdministrationPostingGuardSet,
 } from '@ecms/contracts';
@@ -15,6 +16,7 @@ import {
   type DocumentNumberSeries,
 } from '../../shared/document-number';
 import { statusesWhere } from '../../shared/lifecycle';
+import { counterMoves, everyLineHasRoom, type LineMove } from '../../shared/line-moves';
 import { invalidTransition } from './stock-issue-rules';
 import {
   AdministrationStockIssueModel,
@@ -111,6 +113,46 @@ class AdministrationStockIssueRepository extends BaseRepository<AdministrationSt
       warehouseId: new Types.ObjectId(warehouseId),
       status: { $in: statusesWhere(POSTING_HOLDS_WAREHOUSE) },
     });
+  }
+
+  // ── What stock returns bring back (P6 plan §7.7), for `stock-issue-returning.ts` alone ──
+
+  /** The issue as a return's own transaction reads it, unscoped: the return was reached by its own. */
+  async inTransaction(
+    id: string,
+    session: ClientSession,
+  ): Promise<AdministrationStockIssueDoc | null> {
+    return this.model
+      .findOne(this.baseFilter(undefined, { _id: new Types.ObjectId(id) }))
+      .session(session)
+      .lean<AdministrationStockIssueDoc>()
+      .exec();
+  }
+
+  /**
+   * What a posted return brings back of the issue's lines: each one's `returnedQty` up by its
+   * own, and no line past what it gave out. The version goes up, so an act judged before it meets a stale
+   * one. Null when it matched nothing.
+   */
+  async moveReturned(
+    id: string,
+    moves: readonly LineMove[],
+    by: string,
+    session: ClientSession,
+  ): Promise<AdministrationStockIssueDoc | null> {
+    const { inc, arrayFilters } = counterMoves('returnedQty', moves);
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(undefined, {
+          _id: new Types.ObjectId(id),
+          status: { $in: statusesWhere(POSTING_IS_POSTED) },
+          ...everyLineHasRoom(moves, 'returnedQty', null),
+        }),
+        { $set: { updatedBy: new Types.ObjectId(by) }, $inc: { ...inc, __v: 1 } },
+        { returnDocument: 'after', arrayFilters, session },
+      )
+      .lean<AdministrationStockIssueDoc>()
+      .exec();
   }
 
   // ── What its request asks, whoever asks. Served by `ix_mr` ──

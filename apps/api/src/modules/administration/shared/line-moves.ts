@@ -1,7 +1,8 @@
 // The counters of a document's lines, moved in one write (P4 plan §7.5; P5 plan §7.8, §7.9, §7.11):
 // what an order claims and gives back of a request, what a cancel of a remainder cuts, of a request or
-// of an order, what arrives of an order and what goes back of a receipt. Each line is found by its id,
-// never by its place, and the write's own filter can hold that it has the room, or holds so much.
+// of an order, what arrives of an order, what goes back of a receipt and what comes back of an issue. Each
+// line is found by its id, never by its place, and the write's own filter can hold that it has the room, or
+// holds so much.
 import type { Types } from 'mongoose';
 
 /** What a line of any document counts of its own quantity. */

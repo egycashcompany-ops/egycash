@@ -1,4 +1,4 @@
-import { Types, type QueryFilter, type UpdateQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter, type UpdateQuery } from 'mongoose';
 import {
   POSTING_CONTENT_EDITABLE,
   POSTING_HOLDS_WAREHOUSE,
@@ -17,6 +17,7 @@ import {
 import { type AdministrationAttachmentSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
 import { LAST_ATTACHMENT_SLOT, writeLink } from '../../shared/link-write';
+import { readForReport, type ReportRead } from '../../shared/report-read';
 import { invalidTransition } from './stock-return-rules';
 import {
   AdministrationStockReturnModel,
@@ -29,6 +30,12 @@ export type StockReturnRef = Pick<
   AdministrationStockReturnDoc,
   '_id' | 'number' | 'branchId' | 'postedAt'
 > & { lines: Pick<AdministrationStockReturnLineSub, 'condition'>[] };
+
+/** A return as the integrity report reads it: its store, and what of each line. */
+export type ReportedStockReturn = Pick<
+  AdministrationStockReturnDoc,
+  '_id' | 'number' | 'warehouseId'
+> & { lines: Pick<AdministrationStockReturnLineSub, '_id' | 'itemId' | 'qty'>[] };
 
 class AdministrationStockReturnRepository extends BaseRepository<AdministrationStockReturnDoc> {
   /** Awaited before every write: `ux_number` is what two postings taking one number would meet. */
@@ -64,7 +71,7 @@ class AdministrationStockReturnRepository extends BaseRepository<AdministrationS
   /**
    * An act that moves the status (design §5.1.3, C): ONE write whose filter holds the version the act
    * was judged at and the guard set it starts from, so an act that lands first makes it miss. Null when
-   * it matched nothing; the caller re-reads to say why.
+   * it matched nothing; the caller re-reads to say why. A posting hands its transaction's session.
    */
   async moveStatus(
     id: string,
@@ -72,6 +79,7 @@ class AdministrationStockReturnRepository extends BaseRepository<AdministrationS
     set: Partial<AdministrationStockReturnDoc>,
     by: string,
     scope: ScopeSelector,
+    session?: ClientSession,
   ): Promise<AdministrationStockReturnDoc | null> {
     return this.model
       .findOneAndUpdate(
@@ -81,7 +89,7 @@ class AdministrationStockReturnRepository extends BaseRepository<AdministrationS
           status: { $in: statusesWhere(read.from) },
         }),
         { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
-        { returnDocument: 'after' },
+        { returnDocument: 'after', session: session ?? null },
       )
       .lean<AdministrationStockReturnDoc>()
       .exec();
@@ -117,6 +125,20 @@ class AdministrationStockReturnRepository extends BaseRepository<AdministrationS
       .sort({ postedAt: 1, _id: 1 })
       .lean<StockReturnRef[]>()
       .exec();
+  }
+
+  /** The returns that the report asks for, each with what it should have moved (P6 plan §7.11). */
+  async forReport(
+    read: ReportRead,
+    filter: QueryFilter<AdministrationStockReturnDoc>,
+  ): Promise<ReportedStockReturn[]> {
+    return readForReport(this.model, this.baseFilter(undefined, filter), read, [
+      'number',
+      'warehouseId',
+      'lines._id',
+      'lines.itemId',
+      'lines.qty',
+    ]);
   }
 
   // ── Its files (P6 plan §4.3) ─────────────────────────────────────────────────

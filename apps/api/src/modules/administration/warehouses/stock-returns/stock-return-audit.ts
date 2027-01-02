@@ -2,7 +2,8 @@
 // audit row per act, then one `update` signal WITH its store's branch — the audit row announces itself to the
 // organization-wide room only, since it names no branch, and a keeper whose key is a branch's joins that
 // branch's room. The supplier return's shape. A draft signals nothing else: it holds nothing of its issue and
-// changes nothing of the request behind it, so neither has anything new to say. It is no event and no notice.
+// changes nothing of the request behind it, so neither has anything new to say. A posting's other signals, and
+// its event, are its service's. Nobody is sent a notice.
 import { type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
@@ -60,7 +61,7 @@ export const signalStockReturn = (id: string, branchId: string): void => {
 /** One row of an act, then its signal. */
 const recordAct = async (
   after: AdministrationStockReturnDoc,
-  action: 'create' | 'update' | 'cancel',
+  action: 'create' | 'update' | 'cancel' | 'return',
   changes: AuditChange[],
 ): Promise<void> => {
   const id = String(after._id);
@@ -94,6 +95,35 @@ export const auditStockReturnCancelled = async (
     'cancel',
     diffChanges({ status: before.status }, { status: after.status }),
   );
+};
+
+/**
+ * Goods came back (P6 plan §10.2): one `return` row, with the number the posting gave, the store, the issue
+ * they came back of, who handed them back, by their id, and of each line what came, in what condition and why.
+ */
+export const auditStockReturnPosted = async (
+  before: AdministrationStockReturnDoc,
+  after: AdministrationStockReturnDoc,
+): Promise<void> => {
+  await recordAct(after, 'return', [
+    ...diffChanges({ status: before.status }, { status: after.status }),
+    { field: 'number', old: before.number, new: after.number },
+    { field: 'warehouse', old: null, new: after.warehouse.code },
+    { field: 'stockIssue', old: null, new: after.stockIssueNumber },
+    { field: 'returnedByEmployeeId', old: null, new: String(after.returnedByEmployeeId) },
+    {
+      field: 'lines',
+      old: null,
+      new: after.lines.map(({ issueLineId, itemCode, qty, condition, reasonCode, reason }) => ({
+        issueLineId: String(issueLineId),
+        itemCode,
+        qty,
+        condition,
+        reasonCode,
+        reason,
+      })),
+    },
+  ]);
 };
 
 /** The `attachment` pseudo-field's value: the category the file was filed under, and its label. */

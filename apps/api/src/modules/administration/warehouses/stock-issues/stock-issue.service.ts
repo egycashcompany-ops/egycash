@@ -1,7 +1,7 @@
 // Stock issues' draft half (P6 plan §7.1–§7.3). The repository and the audit belong to this feature alone. It
 // reads the request, the stores and the people through their own indexes, and hands none of its own back: what
 // the request asks of it is registered (`stock-issue-request-answer.ts`), and what a stock return reads of an
-// issue is `stock-issue-returnable.ts`'s.
+// issue is `stock-issue-returning.ts`'s.
 //
 // A DRAFT MOVES NOTHING AND HOLDS NOTHING. Several may stand on one request, and a line on two of them, for
 // each store window is its own: what is left is asked of the request whenever lines are saved, and again by the

@@ -238,6 +238,8 @@ describe('coverage', () => {
       'administration.materialRequest.approved',
       'administration.materialRequest.rejected',
       'administration.materialRequest.cancelled',
+      // P6.4b: goods of a stock issue that came back to its store.
+      'administration.stockReturn.posted',
     ]);
     for (const name of ADMINISTRATION_EVENT_CONSTANTS) {
       expect(isCatalogedEventName(name), `${name} is not catalogued`).toBe(true);

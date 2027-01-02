@@ -1,16 +1,17 @@
 // What the returns' service answers and hands to its repository (P6 plan §4.2, §6.6, §7.7), over mocked reads:
 // each refusal of a create before the next thing is read, what a draft stores of its issue, of whoever brought
-// the goods and of what was sent, what an edit leaves alone, why an act that missed is refused, what the
-// record says beside the return, and what the register is asked. The issues' own rules are the real ones. The
-// same acts run through their routes, on a real database, in `administration-stock-returns.spec.ts`.
+// the goods and of what was sent, what an edit leaves alone, what a posting writes, in what order and what it
+// tells, why an act that missed is refused, what the record says beside the return, and what the register is
+// asked. The issues' own rules are the real ones. The same acts run through their routes, on a real database,
+// in `administration-stock-returns.spec.ts` and `administration-stock-return-postings.spec.ts`.
 import {
   ADMINISTRATION_POSTING_STATUSES,
   POSTING_IS_POSTED,
   type DataScope,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppError, InternalError, NotFoundError } from '../../../../shared/errors';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppError, ConflictError, InternalError, NotFoundError } from '../../../../shared/errors';
 import type { AuthContext } from '../../../../shared/types';
 import type { AdministrationStockIssueDoc } from '../stock-issues/index';
 import type { AdministrationStockReturnDoc } from './stock-return.model';
@@ -32,9 +33,32 @@ const mocks = vi.hoisted(() => ({
   created: vi.fn(),
   edited: vi.fn(),
   cancelled: vi.fn(),
+  posted: vi.fn(),
+  highestNumber: vi.fn(),
+  ensureCounter: vi.fn(),
+  nextNumber: vi.fn(),
+  nameOfKeeper: vi.fn(),
+  issuesReady: vi.fn(),
+  takeBack: vi.fn(),
+  signalIssue: vi.fn(),
+  stockReady: vi.fn(),
+  ensureRows: vi.fn(),
+  postLegs: vi.fn(),
+  signalStock: vi.fn(),
+  announced: vi.fn(),
+  hook: vi.fn(),
+  unitOfWork: vi.fn(),
 }));
+vi.mock('../../../../platform/kernel/unit-of-work', () => ({ unitOfWork: mocks.unitOfWork }));
+vi.mock('../../shared/counter.model', () => ({
+  ensureCounter: mocks.ensureCounter,
+  nextNumber: mocks.nextNumber,
+}));
+vi.mock('../../shared/test-hooks', () => ({ runAdministrationHook: mocks.hook }));
+vi.mock('./stock-return-events', () => ({ announceStockReturnPosted: mocks.announced }));
 vi.mock('./stock-return.repository', () => ({
   administrationStockReturnRepository: {
+    highestNumber: mocks.highestNumber,
     ensureCollection: mocks.ready,
     create: mocks.create,
     updateById: mocks.updateById,
@@ -47,11 +71,22 @@ vi.mock('./stock-return-audit', () => ({
   auditStockReturnCreated: mocks.created,
   auditStockReturnEdited: mocks.edited,
   auditStockReturnCancelled: mocks.cancelled,
+  auditStockReturnPosted: mocks.posted,
 }));
 vi.mock('../stock-issues/index', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   stockIssueWithin: mocks.within,
   stockIssueForReturn: mocks.issue,
+  stockIssuesReady: mocks.issuesReady,
+  takeBackIssued: mocks.takeBack,
+  signalStockIssueAndRequest: mocks.signalIssue,
+}));
+vi.mock('../stock/index', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  stockReady: mocks.stockReady,
+  ensureStockRows: mocks.ensureRows,
+  postStockLegs: mocks.postLegs,
+  signalStock: mocks.signalStock,
 }));
 vi.mock('../warehouses/index', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -63,7 +98,11 @@ vi.mock('../../catalog/items/index', async (importOriginal) => ({
 }));
 vi.mock('../../people/index', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  administrationPeopleService: { find: mocks.find, get: mocks.reached },
+  administrationPeopleService: {
+    find: mocks.find,
+    get: mocks.reached,
+    nameOfKeeper: mocks.nameOfKeeper,
+  },
   personCopied: mocks.copied,
 }));
 
@@ -140,6 +179,7 @@ const STORE = {
   branch: { code: 'CAI', name: names('القاهرة') },
   snap: { code: 'CAI-01', name: names('المخزن كما يسمى الآن'), branchName: names('القاهرة') },
   isActive: true,
+  responsibleEmployeeId: id('64a0000000000000000000c9'),
 };
 const SNAP = {
   employeeCode: 'E-7',
@@ -447,30 +487,31 @@ describe('an edit (P6 plan §4.2)', () => {
   });
 });
 
-describe('an edit and a cancel, by the state they find (P6 plan §4.2)', () => {
+describe('an edit, a posting and a cancel, by the state they find (P6 plan §4.2)', () => {
   const acts = (version: number, ctx: AuthContext = keeper()) => [
     service.update(RETURN, { version, notes: null }, ctx),
+    service.post(RETURN, { version }, ctx),
     service.cancel(RETURN, { version }, ctx),
   ];
 
   it('are refused in one order: not found, out of reach, ended, then stale', async () => {
     const refusals = async (version: number, ctx?: AuthContext) =>
       Promise.all(acts(version, ctx).map(refusal));
-    const twice = (told: string[]) => [told, told];
+    const each = (told: string[]) => [told, told, told];
     mocks.findById.mockResolvedValue(null);
-    expect(await refusals(9)).toEqual(twice(['404 NOT_FOUND']));
+    expect(await refusals(9)).toEqual(each(['404 NOT_FOUND']));
     // It is found, and the key that writes covers no whole branch.
     mocks.findById.mockResolvedValue(stockReturn({ status: 'posted' }));
     const department = caller({ [CREATE]: 'department' }, { departmentId: DEPARTMENT });
-    expect(await refusals(9, department)).toEqual(twice(['403 FORBIDDEN']));
+    expect(await refusals(9, department)).toEqual(each(['403 FORBIDDEN']));
     for (const status of ['posted', 'cancelled']) {
       mocks.findById.mockResolvedValue(stockReturn({ status }));
       expect(await refusals(9), status).toEqual(
-        twice(['422 ADMINISTRATION_INVALID_TRANSITION', `status · ${status}`]),
+        each(['422 ADMINISTRATION_INVALID_TRANSITION', `status · ${status}`]),
       );
     }
     mocks.findById.mockResolvedValue(stockReturn());
-    expect(await refusals(9)).toEqual(twice(['409 STALE_DOCUMENT']));
+    expect(await refusals(9)).toEqual(each(['409 STALE_DOCUMENT']));
     expect(mocks.updateById).not.toHaveBeenCalled();
     expect(mocks.moveStatus).not.toHaveBeenCalled();
   });
@@ -479,6 +520,7 @@ describe('an edit and a cancel, by the state they find (P6 plan §4.2)', () => {
     mocks.findById.mockResolvedValue(null);
     await Promise.all(acts(2, caller({ [VIEW]: 'organization' })).map(refusal));
     expect(mocks.findById.mock.calls).toEqual([
+      [RETURN, expect.objectContaining({ scope: 'own' })],
       [RETURN, expect.objectContaining({ scope: 'own' })],
       [RETURN, expect.objectContaining({ scope: 'own' })],
     ]);
@@ -519,6 +561,272 @@ describe('an edit and a cancel, by the state they find (P6 plan §4.2)', () => {
       expect(await refusal(service.cancel(RETURN, { version: 2 }, keeper()))).toEqual(told);
     }
     expect(mocks.cancelled).not.toHaveBeenCalled();
+  });
+});
+
+describe('a posting (P6 plan §7.7)', () => {
+  const SESSION = { its: 'transaction' };
+  const NUMBER = 'RTN-2027-000042';
+  const [AT, INSIDE] = [
+    new Date('2027-01-02T08:00:00.000Z'),
+    expect.objectContaining({ scope: 'branch', branchId: CAIRO_BRANCH }) as object,
+  ];
+  const [BY, KEPT_BY] = [id(KEEPER), STORE.responsibleEmployeeId];
+  const PAPER_LINE = '64a0000000000000000000ad';
+  /** The paper, which came back damaged, and the pens. */
+  const lines = [
+    {
+      ...copied(PAPER, { condition: 'damaged', reasonCode: 'defective' }),
+      _id: id(PAPER_LINE),
+      qty: 1,
+    },
+    { ...copied(PENS), _id: id(KEPT_LINE), qty: 3 },
+  ];
+  const draft = () => stockReturn({ lines });
+  const back = [
+    { issueLineId: PAPER, qty: 1 },
+    { issueLineId: PENS, qty: 3 },
+  ];
+  /** As HR has whoever brought the goods now: another name, job and department than at the last save. */
+  const NOW = { ...SNAP, jobTitle: names('محاسب'), departmentId: null, departmentName: null };
+  const ctx = (over: Partial<AuthContext> = {}) =>
+    keeper({
+      identity: { displayName: names(' أمين المخزن ') } as NonNullable<AuthContext['identity']>,
+      ...over,
+    });
+  const post = (who: AuthContext = ctx()) => service.post(RETURN, { version: 2 }, who);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: AT, toFake: ['Date'] });
+    mocks.findById.mockImplementation(async () => draft());
+    mocks.copied.mockResolvedValue({ name: 'هالة عادل حسن', snap: NOW });
+    mocks.unitOfWork.mockImplementation(async (work: (session: object) => Promise<unknown>) =>
+      work(SESSION),
+    );
+    mocks.highestNumber.mockResolvedValue(41);
+    mocks.nextNumber.mockResolvedValue(42);
+    mocks.nameOfKeeper.mockResolvedValue('نبيل حسن');
+    mocks.moveStatus.mockImplementation(async (_id, _move, set: object) => ({
+      ...draft(),
+      ...set,
+      __v: 3,
+    }));
+    mocks.takeBack.mockResolvedValue(issue({ __v: 9 }));
+    mocks.postLegs.mockResolvedValue({
+      branches: [CAIRO_BRANCH],
+      crossed: [],
+      posted: new Set([PAPER_LINE, KEPT_LINE]),
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  /** That nobody was told. */
+  const silent = (): void => {
+    for (const next of [mocks.posted, mocks.signalStock, mocks.signalIssue, mocks.announced]) {
+      expect(next).not.toHaveBeenCalled();
+    }
+  };
+
+  it('writes its number, its day, whoever brought the goods as HR has them now, and the two names of it', async () => {
+    const after = await post();
+    expect(mocks.moveStatus.mock.calls).toEqual([
+      [
+        RETURN,
+        { version: 2, from: { draft: true, posted: false, cancelled: false } },
+        {
+          status: 'posted',
+          number: NUMBER,
+          businessDate: new Date('2027-01-02T00:00:00.000Z'),
+          ...{ returnedByEmployeeId: id(HALA), returnedByName: 'هالة عادل حسن', returnedBy: NOW },
+          postedAt: AT,
+          postedByUserId: BY,
+          postedByName: 'أمين المخزن',
+          keeperEmployeeId: KEPT_BY,
+          keeperName: 'نبيل حسن',
+        },
+        KEEPER,
+        INSIDE,
+        SESSION,
+      ],
+    ]);
+    expect(after).toMatchObject({ status: 'posted', number: NUMBER });
+    expect(mocks.ensureCounter.mock.calls).toEqual([['stockReturn:2027', 41]]);
+    expect(mocks.nextNumber.mock.calls).toEqual([['stockReturn:2027', SESSION]]);
+    expect(mocks.nameOfKeeper).toHaveBeenCalledWith(KEPT_BY);
+  });
+
+  it('takes the number and the day of Cairo’s calendar, in the first hours of its year too', async () => {
+    vi.setSystemTime(new Date('2027-12-31T22:30:00.000Z'));
+    await post();
+    expect(mocks.nextNumber.mock.calls).toEqual([['stockReturn:2028', SESSION]]);
+    expect(mocks.moveStatus.mock.calls[0]?.[2]).toMatchObject({
+      number: 'RTN-2028-000042',
+      businessDate: new Date('2028-01-01T00:00:00.000Z'),
+      postedAt: new Date('2027-12-31T22:30:00.000Z'),
+    });
+  });
+
+  it('takes goods from one who has left, and asks no reach of whoever posts; nobody on file is no returner', async () => {
+    mocks.find.mockResolvedValue({ employeeId: HALA, status: 'exited' });
+    await post();
+    expect(mocks.find.mock.calls).toEqual([[HALA]]);
+    expect(mocks.reached).not.toHaveBeenCalled();
+    mocks.find.mockResolvedValue(null);
+    expect(await refusal(post())).toEqual(['404 NOT_FOUND']);
+    expect(mocks.unitOfWork).toHaveBeenCalledTimes(1);
+  });
+
+  it('names no keeper of a store that has none, keeps the id of one whom the directory no longer names, and nobody whose session says no name', async () => {
+    mocks.nameOfKeeper.mockResolvedValue(null);
+    await post();
+    mocks.store.mockResolvedValue({ ...STORE, responsibleEmployeeId: null });
+    await post(keeper());
+    expect(mocks.moveStatus.mock.calls.map(([, , set]) => set as object)).toMatchObject([
+      { keeperEmployeeId: KEPT_BY, keeperName: null },
+      { postedByUserId: BY, postedByName: null, keeperEmployeeId: null, keeperName: null },
+    ]);
+  });
+
+  it('gives every line back to its issue and to the stock, a damaged one too, at one instant and in one transaction (OD-43 A)', async () => {
+    await post();
+    expect(mocks.takeBack.mock.calls).toEqual([[ISSUE, back, { userId: KEEPER }, SESSION]]);
+    expect(mocks.ensureRows.mock.calls).toEqual([
+      [[PAPER, PENS].map((line) => ({ warehouseId: CAIRO, itemId: itemOf(line) }))],
+    ]);
+    const leg = {
+      kind: 'issueReturn',
+      warehouseId: id(CAIRO),
+      unitCostMinor: null,
+      currency: null,
+    };
+    expect(mocks.postLegs.mock.calls).toEqual([
+      [
+        [
+          expect.objectContaining({
+            ...{ ...leg, index: 0, lineId: id(PAPER_LINE), qty: 1, reasonCode: 'defective' },
+          }),
+          expect.objectContaining({
+            ...{ ...leg, index: 1, lineId: id(KEPT_LINE), qty: 3, reasonCode: 'surplus' },
+          }),
+        ],
+        { docType: 'stockReturn', docId: id(RETURN), docNumber: NUMBER },
+        { at: AT, byUserId: BY },
+        SESSION,
+      ],
+    ]);
+  });
+
+  it('tells all of it after its commit: its row, the stock’s room, its issue and its request, and its event last', async () => {
+    const after = await post();
+    const taken = issue({ __v: 9 });
+    expect(mocks.posted.mock.calls).toEqual([[draft(), after]]);
+    expect(mocks.signalStock.mock.calls).toEqual([[CAIRO_BRANCH]]);
+    // The issue as the return left it, and not as the posting first read it.
+    expect(mocks.signalIssue.mock.calls).toEqual([[taken]]);
+    expect(mocks.announced.mock.calls).toEqual([[after, taken]]);
+    const { unitOfWork, posted, signalStock, signalIssue, announced } = mocks;
+    const turns = [unitOfWork, posted, signalStock, signalIssue, announced].map(
+      ({ mock }) => mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(turns).toEqual([...turns].sort((a, b) => a - b));
+  });
+
+  it('one whose transaction the database runs again answers with the attempt that stood, and tells once', async () => {
+    mocks.unitOfWork.mockImplementation(async (work: (session: object) => Promise<unknown>) => {
+      await work(SESSION);
+      return work(SESSION);
+    });
+    mocks.nextNumber.mockResolvedValueOnce(42).mockResolvedValueOnce(43);
+    const after = await post();
+    expect(after).toMatchObject({ number: 'RTN-2027-000043' });
+    expect(mocks.posted.mock.calls).toEqual([[draft(), after]]);
+    for (const told of [mocks.signalStock, mocks.signalIssue, mocks.announced]) {
+      expect(told).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('is refused by its lines and its issue at once, before anything is waited for', async () => {
+    const other = { ...lines[0], reasonCode: 'other', reason: null };
+    mocks.findById.mockResolvedValue(stockReturn({ lines: [other, { ...lines[1], qty: 8 }] }));
+    expect(await refusal(post())).toEqual([
+      BLOCKED,
+      'lines.0.reason · required',
+      'lines.1.qty · qtyTooLarge',
+    ]);
+    mocks.findById.mockResolvedValue(stockReturn({ lines: [] }));
+    expect(await refusal(post())).toEqual([BLOCKED, 'lines · noLines']);
+    mocks.findById.mockResolvedValue(draft());
+    mocks.issue.mockResolvedValue(null);
+    expect(await refusal(post())).toEqual(['404 NOT_FOUND']);
+    expect(mocks.ensureCounter).not.toHaveBeenCalled();
+    expect(mocks.unitOfWork).not.toHaveBeenCalled();
+    silent();
+  });
+
+  it('a second press hears that the return is posted, not that its lines ask for what its twin brought back', async () => {
+    mocks.issue.mockResolvedValue(issue({ lines: [given(PENS, { returnedQty: 9 })] }));
+    for (const [now, told] of [
+      [
+        stockReturn({ status: 'posted', __v: 3 }),
+        ['422 ADMINISTRATION_INVALID_TRANSITION', 'status · posted'],
+      ],
+      [stockReturn({ __v: 3 }), ['409 STALE_DOCUMENT']],
+      [null, ['404 NOT_FOUND']],
+      // The draft that it was: the lines are the answer.
+      [stockReturn(), [BLOCKED, 'lines.0.qty · qtyTooLarge']],
+    ] as const) {
+      mocks.findById.mockReset();
+      mocks.findById.mockResolvedValueOnce(stockReturn()).mockResolvedValueOnce(now);
+      expect(await refusal(post())).toEqual(told);
+      expect(mocks.findById.mock.calls).toEqual([
+        [RETURN, INSIDE],
+        [RETURN, INSIDE],
+      ]);
+    }
+    expect(mocks.unitOfWork).not.toHaveBeenCalled();
+  });
+
+  it('one that another act overtook is told what became of it, and touches neither its issue nor the stock', async () => {
+    mocks.moveStatus.mockResolvedValue(null);
+    for (const [now, told] of [
+      [
+        stockReturn({ status: 'posted', __v: 3 }),
+        ['422 ADMINISTRATION_INVALID_TRANSITION', 'status · posted'],
+      ],
+      [stockReturn({ __v: 3 }), ['409 STALE_DOCUMENT']],
+      [null, ['404 NOT_FOUND']],
+    ] as const) {
+      mocks.findById.mockResolvedValueOnce(draft()).mockResolvedValueOnce(now);
+      expect(await refusal(post())).toEqual(told);
+    }
+    expect(mocks.takeBack).not.toHaveBeenCalled();
+    expect(mocks.postLegs).not.toHaveBeenCalled();
+    silent();
+  });
+
+  it('an issue that has no room any more says what is left, read again in the transaction; one that has room is our own fault', async () => {
+    mocks.takeBack.mockResolvedValue(null);
+    mocks.issue
+      .mockResolvedValueOnce(issue())
+      .mockResolvedValueOnce(issue({ lines: [given(PAPER), given(PENS, { returnedQty: 8 })] }));
+    const act = post();
+    expect(await refusal(act)).toEqual([BLOCKED, 'lines.1.qty · qtyTooLarge']);
+    await expect(act).rejects.toMatchObject({ details: [{ message: '1' }] });
+    expect(mocks.issue.mock.calls).toEqual([
+      [ISSUE, undefined],
+      [ISSUE, SESSION],
+    ]);
+    await expect(post()).rejects.toBeInstanceOf(InternalError);
+    expect(mocks.postLegs).not.toHaveBeenCalled();
+    silent();
+  });
+
+  it('throws on whatever the ledger refuses, and tells nobody', async () => {
+    const short = new ConflictError('the stock row of this item is not ready yet, try again');
+    mocks.postLegs.mockRejectedValueOnce(short);
+    await expect(post()).rejects.toBe(short);
+    silent();
   });
 });
 
@@ -593,6 +901,7 @@ describe('the record (P6 plan §6.6)', () => {
       lines: [{ ...line, returnableQty: 7, unitNow: null }],
       availableActions: [
         { key: 'edit', permission: CREATE, enabled: true, reason: null },
+        { key: 'post', permission: CREATE, enabled: true, reason: null },
         { key: 'cancel', permission: CREATE, enabled: true, reason: null },
       ],
     });
@@ -642,6 +951,7 @@ describe('the record (P6 plan §6.6)', () => {
     const { availableActions } = await leaves({}, elsewhere);
     expect(availableActions.map(({ key, enabled, reason }) => [key, enabled, reason])).toEqual([
       ['edit', false, 'outOfReach'],
+      ['post', false, 'outOfReach'],
       ['cancel', false, 'outOfReach'],
     ]);
   });

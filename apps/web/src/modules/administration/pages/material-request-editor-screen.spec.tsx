@@ -571,7 +571,7 @@ describe('a new request, before its form', () => {
     const kept = creating({ offers: [] });
     expect(keysOf(kept)).toEqual(['new-1']);
     expect(kept).not.toContain(ar(`${E}.noStore`));
-    expect(underStore(kept)).toBe(ar(`${E}.noStoreWhy`));
+    expect(underStore(kept)).toBe(ar(`${E}.noStoreLeft`));
     // So too where they can no longer be read.
     const unread = creating({ failing: [STORES], failure: crashed });
     expect(keysOf(unread)).toEqual(['new-1']);
@@ -646,13 +646,23 @@ describe('the store', () => {
   it('says whom to ask, where the branch has none to choose in its place', () => {
     const gone = editing(DRAFT, { offers: [] });
     expect(choices(gone)).toEqual([NONE, ['w-1', retiredName]]);
-    expect(underStore(gone)).toBe(ar(`${E}.noStoreWhy`));
+    expect(underStore(gone)).toBe(ar(`${E}.noStoreLeft`));
     anew();
     written();
-    expect(underStore(creating({ offers: [] }))).toBe(ar(`${E}.noStoreWhy`));
+    expect(underStore(creating({ offers: [] }))).toBe(ar(`${E}.noStoreLeft`));
     type(WAREHOUSE, '');
-    expect(underStore(creating({ offers: [] }))).toBe(ar(`${E}.noStoreWhy`));
+    expect(underStore(creating({ offers: [] }))).toBe(ar(`${E}.noStoreLeft`));
   });
+
+  it.each(['inactive', 'otherBranch'])(
+    'refused as %s, where the branch has none left, says so too, and never to choose another',
+    async (code) => {
+      create.mockRejectedValueOnce(refusedBy([{ field: 'warehouseId', code }]));
+      written();
+      await pressSave();
+      expect(underStore(creating({ offers: [] }))).toBe(ar(`${E}.noStoreLeft`));
+    },
+  );
 
   it('refused as another branch’s is said once, its writer having been moved there', async () => {
     create.mockRejectedValueOnce(refusedBy([{ field: 'warehouseId', code: 'otherBranch' }]));

@@ -8019,7 +8019,8 @@ Repository-wide findings outside this module are listed for the owner in
     `GET …/warehouses` answers, whole. A chosen store that is not in the answer stays named, and the box says so at
     once, since every save is refused until another is chosen. Of a draft it is said to be retired, for a draft's
     branch is its own for good and so is a store's. A new request's list follows its writer's branch, and they may have
-    been moved since, so it says only that the store is no longer among the active ones of their branch.
+    been moved since, so it says only that the store is no longer among the active ones of their branch. Where the
+    answer is empty the box says that, whatever a refusal said, and whom to ask: there is none to choose instead.
   - *A new request opens no form before that answer comes.* It is where the server says who may begin none, and the page
     says it in the refusal's own words, with the way back to the register. So does a branch with no store to ask.
   - *A draft opens without it.* If the stores cannot be read, the box names the draft's own store alone, a red box
@@ -8033,7 +8034,8 @@ Repository-wide findings outside this module are listed for the owner in
   - *The merge of a draft's lines is one,* `lib/stock-line-merge.ts`, out of the adjustment's form: the kind and
     the reason of an adjustment's line, one value, are handed to it as a box of its own. The adjustment's specs pass
     over it unchanged.
-  - *The empty register names the button,* to whoever may press it, as its seven siblings do.
+  - *The empty register names the button,* to whoever may press it. Its seven siblings name theirs, or say where one
+    is begun.
   - *Rollback* (RK-30): revert the change. Drafts that were written stay, and are read, submitted and cancelled from
     their records.
 - **P6.3 built** (2027-01-02). The stock issue as a draft, as the P6 re-detail's §4.1 to §4.4, §6.2, §6.6, §7.2, §7.3,

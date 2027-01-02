@@ -292,6 +292,12 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       (status) => `administration.materialRequests.issueStatus.${status}`,
     ),
   },
+  {
+    name: 'an empty register of material requests',
+    keys: ['filtered', 'none', 'noneCreate'].map(
+      (word) => `administration.materialRequests.empty.${word}`,
+    ),
+  },
   // Its acts and why one is held, in any request's words, and what a refusal says that is its own (P6.W1b).
   {
     name: 'material request act',

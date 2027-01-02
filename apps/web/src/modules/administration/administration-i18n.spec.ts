@@ -1451,6 +1451,13 @@ describe('the stock’s words that would mislead by another', () => {
     }
   });
 
+  it('name the department that asked, beside whoever took the goods, as the movements’ file does (P6.W3a)', () => {
+    expect(translate('en', 'administration.stockIssues.fields.department')).toBe(
+      'Asking department',
+    );
+    expect(translate('ar', 'administration.stockIssues.fields.department')).toBe('الإدارة الطالبة');
+  });
+
   it('name, of an item’s card, the box that is left empty for its whole history (P5.W6b)', () => {
     expect(translate('ar', 'administration.stock.itemCard.fromStart')).toContain(
       `«${translate('ar', 'administration.stock.movements.filters.from')}»`,

@@ -22,10 +22,12 @@
 // where a receipt's record names what went back of it, and `purchaseOrders`, whose lines may bring it again.
 // What a receipt has left to return sits under `goodsReceipts` (P5.W4): it says what a return would do to
 // the order, and the order's topic does not reach `supplierReturns`. `materialRequests` is for the
-// material-request topic and the stock-issue topic (P6.1, P6.3): each one keeps its store's names and its
-// items' as its last save copied them, and its page names the issues on it. `stockIssues` is for the
-// stock-issue topic alone: nothing cancels a request while a draft issue stands on it, and what another
-// issue takes of it arrives by that issue's own signal.
+// material-request topic, the stock-issue topic and the stock-return topic (P6.1, P6.3, P6.4a): each one keeps
+// its store's names and its items' as its last save copied them, and its page names the issues on it and what
+// came back of each. `stockIssues` is for the stock-issue topic and the stock-return topic, whose returns an
+// issue's record names: nothing cancels a request while a draft issue stands on it, and what another issue
+// takes of it arrives by that issue's own signal. `stockReturns` is for the stock-return topic alone: what
+// another return brings back of an issue arrives by that return's own signal.
 import {
   type AdministrationPeopleDocument,
   type AdministrationWritableWarehouseDocument,
@@ -69,6 +71,8 @@ export const administrationKeys = {
   materialRequests: featureKey(ADMINISTRATION_MODULE, 'materialRequests'),
   /** The stock issues' register and each one's record (P6.3). */
   stockIssues: featureKey(ADMINISTRATION_MODULE, 'stockIssues'),
+  /** The stock returns' register and each one's record (P6.4a). */
+  stockReturns: featureKey(ADMINISTRATION_MODULE, 'stockReturns'),
 } as const;
 
 /** One page of a catalogs tab — `kind` keeps the two tabs apart. */

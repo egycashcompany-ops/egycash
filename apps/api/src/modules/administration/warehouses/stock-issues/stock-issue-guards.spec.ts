@@ -29,6 +29,7 @@ const read = (file: string): string => readFileSync(join(MODULE, file), 'utf8');
 const FEATURE = 'warehouses/stock-issues/';
 const SERVICE = `${FEATURE}stock-issue.service.ts`;
 const REPOSITORY = `${FEATURE}stock-issue.repository.ts`;
+const RULES = `${FEATURE}stock-issue-rules.ts`;
 const service = read(SERVICE);
 const repository = read(REPOSITORY);
 const feature = sources().filter((file) => file.startsWith(FEATURE));
@@ -170,6 +171,38 @@ describe('what a request is told of its issues (P6 plan §4.1, §7.5)', () => {
   });
 });
 
+describe('what a return of it is told (P6 plan §4.1, §7.7)', () => {
+  const returnable = read(`${FEATURE}stock-issue-returnable.ts`);
+
+  it('finds the issue by one key’s own reach at a time, and judges it by the one rule, before it says a line', () => {
+    inOrder(returnable, [
+      'for (const key of [VIEW, RETURN]) {',
+      'if (!hasPermission(ctx, key)) continue;',
+      'stockIssueWithin(id, scopeSelector(ctx, key))',
+      "new NotFoundError('stock issue not found')",
+      'returningProblems(issue, [])',
+      'returnableOf(issue)',
+    ]);
+    // What came back is this feature's to count, and the returns' never to work out again.
+    expect(
+      sources().filter((file) => /\bqty - returnedQty\b/.test(read(file)) && file !== RULES),
+    ).toEqual([]);
+  });
+
+  it('is told nothing of the store: neither what it holds, nor whether it or an item has retired', () => {
+    expect(returnable).not.toMatch(/onHandOf|isActive|isStockable|itemSnapsOf|warehouseToFileOn/);
+  });
+
+  it('a posted issue’s record asks the returns’ registry, and opens one by the returns’ own key over its branch', () => {
+    inOrder(method('recordOf'), [
+      'if (POSTING_IS_POSTED[doc.status]) {',
+      'findsBranchOf(ctx, RETURN_VIEW)',
+      'stockIssueReturnsOf(String(doc._id))',
+      'returnOf(ref, opens(ref.branchId))',
+    ]);
+  });
+});
+
 describe('what a body cannot say', () => {
   it('the store, its branch and the department are the request’s', () => {
     const create = method('create');
@@ -182,7 +215,7 @@ describe('what a body cannot say', () => {
   });
 
   it('a line is the request’s, its item and its unit, and never the item’s as it is now', () => {
-    const rules = read(`${FEATURE}stock-issue-rules.ts`);
+    const rules = read(RULES);
     expect(rules).not.toMatch(/catalog\/items/);
     expect(service).not.toMatch(/\bunitId\b|itemName|isStockable/);
     // What the item is now is the record's alone, beside the line and never in it.

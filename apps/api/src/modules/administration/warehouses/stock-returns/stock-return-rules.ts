@@ -1,0 +1,145 @@
+// A stock return's pure rules (P6 plan §4.2, §4.4, §7.7): what it copies of the issue it cites, why a draft of
+// it is refused, what its issue is told of it, and what its record offers each reader. No database and no
+// clock: the service reads the facts, and these decide. What the issue refuses of the lines is the issues'
+// `returningProblems`, said there once.
+import {
+  ErrorCodes,
+  type AdministrationAvailableActionDto,
+  type AdministrationPostingStatus,
+  type AdministrationStockDocumentActionReason,
+  type AdministrationStockReturnLine,
+  type ApiErrorDetail,
+} from '@ecms/contracts';
+import { Types } from 'mongoose';
+import { AppError, InternalError } from '../../../../shared/errors';
+import { availableActions } from '../../shared/lifecycle';
+// `import type`: the issues' index and the model load the database, and nothing here asks it.
+import type { AdministrationStockIssueDoc, StockIssueReturnRef } from '../stock-issues/index';
+import { CREATE, STOCK_RETURN_ACTS } from './stock-return-lifecycle';
+import type {
+  AdministrationStockReturnDoc,
+  AdministrationStockReturnLineSub,
+} from './stock-return.model';
+import type { StockReturnRef } from './stock-return.repository';
+
+/**
+ * 422 `ADMINISTRATION_INVALID_TRANSITION`: the act is not defined from the return's status. Ranked above a
+ * stale version (design §5.15): a retry with a fresh version cannot help.
+ */
+export const invalidTransition = (status: AdministrationPostingStatus): AppError => {
+  const message = `a stock return in ${status} cannot be changed this way`;
+  return new AppError(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 422, message, {
+    details: [{ field: 'status', code: status, message }],
+  });
+};
+
+/** 422 `ADMINISTRATION_TRANSITION_BLOCKED`, everything the issue refuses of a save at once, or null. */
+export const draftRefusal = (ofIssue: readonly ApiErrorDetail[]): AppError | null =>
+  ofIssue.length === 0
+    ? null
+    : new AppError(
+        ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+        422,
+        'this stock return cannot be saved as it is',
+        { details: [...ofIssue] },
+      );
+
+/** Whether some of what came back is damaged. */
+export const hasDamaged = (
+  lines: readonly Pick<AdministrationStockReturnLineSub, 'condition'>[],
+): boolean => lines.some(({ condition }) => condition === 'damaged');
+
+/** What a return keeps of its issue from the create on: which one, and of which department. */
+export const issueFactsOf = ({
+  _id,
+  number,
+  department,
+}: Pick<AdministrationStockIssueDoc, '_id' | 'number' | 'department'>): Pick<
+  AdministrationStockReturnDoc,
+  'stockIssueId' | 'stockIssueNumber' | 'department'
+> => {
+  if (number === null) {
+    throw new InternalError(new Error(`stock issue ${String(_id)} is posted without a number`));
+  }
+  return {
+    stockIssueId: _id,
+    stockIssueNumber: number,
+    department: {
+      departmentId: department.departmentId,
+      departmentName: department.departmentName ?? null,
+    },
+  };
+};
+
+/**
+ * The lines a save stores, as they were sent and in that order: what each names is the ISSUE'S line, its item
+ * and its unit. A line of the issue stands once on a return, so one of `stored` that is sent again keeps its
+ * id. What the issue refuses is asked first.
+ */
+export const linesFrom = (
+  issue: Pick<AdministrationStockIssueDoc, '_id' | 'lines'>,
+  sent: readonly AdministrationStockReturnLine[],
+  stored: readonly Pick<AdministrationStockReturnLineSub, '_id' | 'issueLineId'>[],
+): AdministrationStockReturnLineSub[] => {
+  const issued = new Map(issue.lines.map((line) => [String(line._id), line]));
+  const kept = new Map(stored.map(({ _id, issueLineId }) => [String(issueLineId), _id]));
+  return sent.map(({ issueLineId, qty, condition, reasonCode, reason, notes }) => {
+    const id = issueLineId.toLowerCase();
+    const line = issued.get(id);
+    if (line === undefined) {
+      throw new InternalError(new Error(`stock issue ${String(issue._id)} has no line ${id}`));
+    }
+    return {
+      _id: kept.get(id) ?? new Types.ObjectId(),
+      issueLineId: line._id,
+      itemId: line.itemId,
+      itemCode: line.itemCode,
+      itemName: line.itemName,
+      unitId: line.unitId,
+      unitName: line.unitName ?? null,
+      qty,
+      condition,
+      reasonCode,
+      reason: reason ?? null,
+      notes: notes ?? null,
+    };
+  });
+};
+
+/** A posted return as its issue asks after it. */
+export const returnRefOf = ({
+  _id,
+  number,
+  postedAt,
+  branchId,
+  lines,
+}: StockReturnRef): StockIssueReturnRef => {
+  if (number === null || postedAt === null) {
+    throw new InternalError(
+      new Error(`stock return ${String(_id)} is posted without its number or its instant`),
+    );
+  }
+  return {
+    id: String(_id),
+    number,
+    postedAt,
+    branchId: String(branchId),
+    hasDamaged: hasDamaged(lines),
+  };
+};
+
+/**
+ * What the record offers this reader now (P6 plan §4.4): each act its status allows to a holder of the
+ * returns' key, disabled with `outOfReach` when that key does not write in its store's branch.
+ */
+export const stockReturnActions = (
+  status: AdministrationPostingStatus,
+  { holds, reaches }: { holds: (key: string) => boolean; reaches: (key: string) => boolean },
+): AdministrationAvailableActionDto[] =>
+  availableActions(STOCK_RETURN_ACTS, status, () => {
+    if (!holds(CREATE)) return null;
+    const reason: AdministrationStockDocumentActionReason | null = reaches(CREATE)
+      ? null
+      : 'outOfReach';
+    return { permission: CREATE, enabled: reason === null, reason };
+  });

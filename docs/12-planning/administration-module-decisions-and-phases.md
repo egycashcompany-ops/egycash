@@ -8075,6 +8075,34 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. The drafts stay in a collection that nothing reads, and hold no number and no
     stock; a request that one stood on may be cancelled and its store may retire, and the two keys leave the managed
     roles at the next boot.
+- **P6.4a built** (2027-01-02). The stock return as a draft, as the P6 re-detail's §4.1 to §4.4, §6.3, §6.6, §7.7 and
+  §9.1 say: written on a posted issue by whoever takes goods back into its store; edited, and cancelled; its evidence;
+  its register, its record and the acts it offers; what may still come back of an issue; what the issue's record says of
+  its returns, and the act `return` it offers; what came back, beside what was issued, on the request's page; the
+  returner's box; the keys `administrationStockReturn.view` and `.create`, with their page; the topic; and the store a
+  draft holds from retiring. Nothing is posted before P6.4b, and no issue is before P6.5, so there is none to write a
+  return on yet: the tests plant theirs. Where the code had to choose, or does other than the re-detail says:
+  - *The collection has every field of §6.3 at once,* as the issues' has, the posting's and the paper's among them.
+  - *What an issue refuses of an edit's lines is said of a draft that still stands.* The draft is read again before that
+    refusal is given: of two presses of one posting, the later would otherwise be told that its own goods had come back
+    already (P6.4b).
+  - *The reach over a returner is not asked twice,* as over a recipient: whoever received the goods is taken wherever
+    they work, and so is the draft's own returner named again.
+  - *A store or an item that has retired refuses no draft.* What went out may come back; the store is asked by the
+    posting, and a line whose item is counted in another unit now says so (`unitNow`).
+  - *`returnable-lines` opens under either of two keys, each within its own reach:* the first that finds the issue
+    answers. It is refused of an issue that is not posted, as a save is, and is an empty list of one whose goods have
+    all come back. Whoever opens returns and writes none has no use for it, and is refused.
+  - *The act `return` is offered while something may still come back,* to a holder of the returns' key, and disabled
+    with `outOfReach` where that key does not write. It moves no status of the issue's, and no screen draws it before
+    P6.W4a.
+  - *The register filters by `departmentIds`,* as the issues' does.
+  - *A request is told of a return by `of-request`'s lines alone* (§6.6). A draft return signals its own topic and
+    nothing else, for it changes nothing that an issue or a request says.
+  - *Files §13 did not give this slice:* none. `-of-request.ts` did not change, since `stock-issue-rules.ts` builds its
+    answer, nor did the web's `people-api.ts` and `people-queries.ts`, whose `for` takes its values from the contract.
+  - *Rollback* (RK-30): revert the change. The drafts stay in a collection that nothing reads, and hold no number and no
+    stock; a store that one held may retire, and the two keys leave the managed roles at the next boot.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

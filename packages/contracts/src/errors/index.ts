@@ -999,7 +999,8 @@ export const ErrorCodes = {
    * (P4.4), a stock adjustment that has not ended the one it puts right (P5.3), a draft opening balance
    * the one it opens (P5.4), a draft goods receipt the one it brings goods to (P5.6), a draft supplier
    * return the one it takes them from (P5.7), a material request that has not ended the one it asks
-   * (P6.1), and a draft stock issue the one it takes goods out of (P6.3).
+   * (P6.1), a draft stock issue the one it takes goods out of (P6.3), and a draft stock return the one it
+   * brings them back to (P6.4a).
    */
   ADMINISTRATION_DEACTIVATION_BLOCKED: 'ADMINISTRATION_DEACTIVATION_BLOCKED',
   /**
@@ -1086,7 +1087,8 @@ export const ErrorCodes = {
    * `ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS`: 'approvalSteps' with 'decided',
    * 'lines.<i>.issuedQty' with 'issued', or 'issues' with 'draft' (`message` who wrote the stock issue and
    * the day). On a stock issue's create or draft edit, one of `ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS`,
-   * as listed there.
+   * as listed there; on a stock return's, one of `ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS`, and the read
+   * of what may still come back of an issue also answers 'stockIssueId' with 'notPosted'.
    * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',

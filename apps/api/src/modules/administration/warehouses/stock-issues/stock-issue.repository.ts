@@ -22,7 +22,10 @@ import {
   type AdministrationStockIssueLineSub,
 } from './stock-issue.model';
 
-/** An issue as its request asks after it: which, whose and when, for whom, and what of each line. */
+/**
+ * An issue as its request asks after it: which, whose and when, for whom, and what of each line went out and
+ * came back.
+ */
 export type StockIssueRef = Pick<
   AdministrationStockIssueDoc,
   | '_id'
@@ -33,7 +36,7 @@ export type StockIssueRef = Pick<
   | 'postedAt'
   | 'createdBy'
   | 'createdAt'
-> & { lines: Pick<AdministrationStockIssueLineSub, 'mrLineId' | 'qty'>[] };
+> & { lines: Pick<AdministrationStockIssueLineSub, 'mrLineId' | 'qty' | 'returnedQty'>[] };
 
 class AdministrationStockIssueRepository extends BaseRepository<AdministrationStockIssueDoc> {
   /** Awaited before every write: `ux_number` is what two postings taking one number would meet. */
@@ -147,6 +150,7 @@ class AdministrationStockIssueRepository extends BaseRepository<AdministrationSt
         createdAt: 1,
         'lines.mrLineId': 1,
         'lines.qty': 1,
+        'lines.returnedQty': 1,
       })
       .sort({ createdAt: 1, _id: 1 })
       .session(session ?? null)

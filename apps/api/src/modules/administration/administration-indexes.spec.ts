@@ -174,6 +174,7 @@ const NUMBER_UNIQUES = new Set([
   'AdministrationSupplierReturn.ux_number',
   'AdministrationMaterialRequest.ux_number',
   'AdministrationStockIssue.ux_number',
+  'AdministrationStockReturn.ux_number',
 ]);
 
 /**
@@ -335,6 +336,21 @@ describe('the model list the seed syncs covers the whole module', () => {
         .filter(([, options]) => options?.partialFilterExpression !== undefined)
         .map(([, options]) => options?.name),
     ).toEqual(['ux_number']);
+  });
+
+  it('a stock return’s register, its store’s postings and its issue’s returns have their indexes (P6 plan §6.4)', () => {
+    const indexes =
+      administrationModels
+        .find((model) => model.modelName === 'AdministrationStockReturn')
+        ?.schema.indexes() ?? [];
+    expect(
+      Object.fromEntries(indexes.map(([fields, options]) => [String(options?.name), fields])),
+    ).toEqual({
+      ux_number: { number: 1 },
+      ix_branch_status_created: { branchId: 1, status: 1, createdAt: -1 },
+      ix_warehouse_posted: { warehouseId: 1, postedAt: -1 },
+      ix_issue: { stockIssueId: 1 },
+    });
   });
 
   it('an RFQ’s register and its citations have their indexes (P3 plan §6.4)', () => {
@@ -580,6 +596,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const materials = body.indexOf('await ensureMaterialRequestNumberCounter();');
     // The year's stock-issue series (P6.3): each posting raises it again first (P6.5).
     const issues = body.indexOf('await ensureStockIssueNumberCounter();');
+    // The year's stock-return series (P6.4a): each posting raises it again first (P6.4b).
+    const handedBack = body.indexOf('await ensureStockReturnNumberCounter();');
     const category = body.indexOf('await ensureSupplierDocumentsCategory();');
     // The requests' files (P2.6): the first upload ensures the category again.
     const requestFiles = body.indexOf('await ensureRequestAttachmentsCategory();');
@@ -613,7 +631,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(returns).toBeGreaterThan(receipts);
     expect(materials).toBeGreaterThan(returns);
     expect(issues).toBeGreaterThan(materials);
-    expect(category).toBeGreaterThan(issues);
+    expect(handedBack).toBeGreaterThan(issues);
+    expect(category).toBeGreaterThan(handedBack);
     expect(requestFiles).toBeGreaterThan(category);
     expect(quotationFiles).toBeGreaterThan(requestFiles);
     expect(signedPapers).toBeGreaterThan(quotationFiles);
@@ -637,7 +656,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
       [receipts, returns],
       [returns, materials],
       [materials, issues],
-      [issues, category],
+      [issues, handedBack],
+      [handedBack, category],
       [category, requestFiles],
       [requestFiles, quotationFiles],
       [quotationFiles, signedPapers],
@@ -865,6 +885,8 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
       'warehouses/material-requests/material-request-files.ts': list,
       'warehouses/opening-balances/opening-balance-files.ts': list,
       'warehouses/stock-adjustments/stock-adjustment-files.ts': listAndCopy,
+      // Its signed copy comes with its paper (P6.6).
+      'warehouses/stock-returns/stock-return-files.ts': list,
       'warehouses/supplier-returns/supplier-return-files.ts': listAndCopy,
     };
     expect(draftLists).toEqual(Object.keys(calls));

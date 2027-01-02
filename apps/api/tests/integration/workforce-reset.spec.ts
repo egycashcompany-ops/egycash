@@ -231,6 +231,8 @@ describe('a dry run', () => {
       'administration_stock_adjustments',
       // A stock issue names who received the goods, and the ledger cites it too.
       'administration_stock_issues',
+      // A stock return names who handed the goods back, and the ledger cites it as well.
+      'administration_stock_returns',
       // A supplier return names its store's keeper too, and says what went back of a goods receipt.
       'administration_supplier_returns',
       // A warehouse names its keeper and outlives them: the ledger and the store documents cite it.
@@ -394,12 +396,13 @@ describe('the recruitment pipeline', () => {
     const report = await runReset({ write: false, includeRecruitment: true });
     expect(report.untouched.map((u) => u.collection)).not.toContain('hr_job_offers');
     expect(report.recruitment.map((r) => r.collection)).toContain('hr_job_offers');
-    // The other twenty-seven are still off limits (seventeen until «عهدة السلاح», SEC-7, eighteen until
+    // The other twenty-eight are still off limits (seventeen until «عهدة السلاح», SEC-7, eighteen until
     // «مسؤولو المواقف», nineteen until Compliance's folders and «seen» log named employees, twenty-one
     // until the stock adjustments, P5.3a, twenty-two until the goods receipts, P5.6a, twenty-three until
     // the supplier returns, P5.7a, twenty-four until Compliance's negative lists,
-    // twenty-five until the material requests, P6.1, twenty-six until the stock issues, P6.3).
-    expect(report.untouched).toHaveLength(27);
+    // twenty-five until the material requests, P6.1, twenty-six until the stock issues, P6.3,
+    // twenty-seven until the stock returns, P6.4a).
+    expect(report.untouched).toHaveLength(28);
   }, 240_000);
 });
 

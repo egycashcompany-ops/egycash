@@ -4,6 +4,7 @@
 import { type Request, type Response } from 'express';
 import {
   type AdministrationIssuableLinesQuery,
+  type AdministrationIssueReturnableLinesQuery,
   type AdministrationStockIssueDetailDto,
   type CancelAdministrationStockDocument,
   type CreateAdministrationStockIssue,
@@ -15,11 +16,13 @@ import { created, noContent, ok, okPage, validated } from '../../../../platform/
 import { type AuthContext } from '../../../../shared/types';
 import {
   toAdministrationIssuableLinesDto,
+  toAdministrationIssueReturnableLinesDto,
   toAdministrationStockIssueDetailDto,
   toAdministrationStockIssueDto,
 } from '../../administration.mappers';
 import { issuableLinesOf } from './stock-issue-issuable';
 import { issuesOfRequest } from './stock-issue-of-request';
+import { returnableLinesOf } from './stock-issue-returnable';
 import { type AdministrationStockIssueDoc } from './stock-issue.model';
 import { administrationStockIssueService as service } from './stock-issue.service';
 
@@ -58,6 +61,17 @@ export const listAdministrationIssuableLines = async (
 ): Promise<void> => {
   const { query } = validated<never, AdministrationIssuableLinesQuery>(req);
   ok(res, toAdministrationIssuableLinesDto(await issuableLinesOf(query, authContext(req))));
+};
+
+export const listAdministrationIssueReturnableLines = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query } = validated<never, AdministrationIssueReturnableLinesQuery>(req);
+  ok(
+    res,
+    toAdministrationIssueReturnableLinesDto(await returnableLinesOf(query, authContext(req))),
+  );
 };
 
 export const listAdministrationRequestStockIssues = async (

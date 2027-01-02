@@ -864,6 +864,13 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['administration', 'stockIssues'],
     ['administration', 'materialRequests'],
   ],
+  // A stock return moves its own screens; the issues', whose record names what was posted of one and what may
+  // still come back; and the requests', whose page says what came back of their issues (P6.4a).
+  'administration.stockReturn': [
+    ['administration', 'stockReturns'],
+    ['administration', 'stockIssues'],
+    ['administration', 'materialRequests'],
+  ],
   // Compliance and Risks (compliance-files-design.md §9): a folder's or a file's write re-reads the
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.
   // An upload of the negative lists is a write to its folder, so a folder's signal reads the rows too.

@@ -11,6 +11,21 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: stock returns, as drafts.** P6.4a of Phase 6
+  ([plan](docs/12-planning/administration-module-phase-6.md) §4.1, §6.3): what comes back to a warehouse of the goods
+  it gave out, «مرتجع صرف». It has no screen of its own yet, and none of the module's ready-made roles holds it before
+  Phase 6 is complete. No stock issue can be posted yet either, so there is nothing to bring back before P6.5.
+  - A return answers one posted stock issue, and takes its warehouse, its department and its items from it. Whoever
+    writes it says who brought the goods, how much of each line came back, whether it is sound or damaged, and why: left
+    over, issued in error, defective, or another reason in words. More than is still out is refused.
+  - Whoever received the goods may bring them back wherever they work, and so may anybody in the branches that the
+    writer's own permission covers. One who has left the company may be named too.
+  - A draft moves no stock and keeps nothing for itself. It takes photographs of what came back, up to 20 files. Whoever
+    may record returns in the warehouse's branch edits it or cancels it. Its posting comes with the next part.
+  - The record of a posted stock issue says how much of each line came back, how much still may, and by which returns.
+    Whoever reads a material request sees what came back beside what was issued of it.
+  - Two new permissions: «عرض مرتجعات الصرف» and «تسجيل مرتجعات الصرف وترحيلها». They open no stock issue.
+  - A warehouse with a return in draft cannot be retired.
 - **Administrative Affairs: stock issues, as drafts.** P6.3 of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §4.1, §7.5): what a warehouse gives out of an approved
   material request, «إذن صرف». It has no screen of its own yet, and none of the module's ready-made roles holds it

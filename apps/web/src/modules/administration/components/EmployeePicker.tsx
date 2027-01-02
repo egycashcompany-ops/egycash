@@ -1,8 +1,8 @@
-// The box of the people a form names (design §7.8, OD-10 A; ADR-019 rule 5): a warehouse's keeper, and a
-// stock issue's recipient (P6 plan §4.1). It searches the server, and the browser never holds the staff
-// list to filter it. Written after IT's `EmployeePicker`, over the module's OWN endpoint —
-// `/administration/people`, under the module's own keys — never HR's list under `employee.view`, and
-// never IT's.
+// The box of the people a form names (design §7.8, OD-10 A; ADR-019 rule 5): a warehouse's keeper, a stock
+// issue's recipient, and whoever hands the goods of a stock return back (P6 plan §4.1). It searches the
+// server, and the browser never holds the staff list to filter it. Written after IT's `EmployeePicker`, over
+// the module's OWN endpoint — `/administration/people`, under the module's own keys — never HR's list under
+// `employee.view`, and never IT's.
 //
 // WHO IT FINDS: the people who work here today, within the reach of the keys of the document it serves,
 // `of`, that the reader holds (the server's `peopleScopesOf`). It names nobody who has left — the endpoint
@@ -26,12 +26,14 @@ import { ReferencePicker } from './ReferencePicker';
 export const PEOPLE_KEYS: Record<AdministrationPeopleDocument, readonly string[]> = {
   warehouse: ['administrationWarehouse.create', 'administrationWarehouse.edit'],
   stockIssue: ['administrationStockIssue.create'],
+  stockReturn: ['administrationStockReturn.create'],
 };
 
 /** Each document's search, made once: the box hands it on as a hook, which must stay the same one. */
 const SEARCHES: Record<AdministrationPeopleDocument, ReturnType<typeof peopleSearchFor>> = {
   warehouse: peopleSearchFor('warehouse'),
   stockIssue: peopleSearchFor('stockIssue'),
+  stockReturn: peopleSearchFor('stockReturn'),
 };
 
 /** The label a pick carries to the caller's chip — «محمد أحمد (9910052)». */

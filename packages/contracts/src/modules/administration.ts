@@ -81,8 +81,8 @@ export const parseAdministrationMasterCode = (
 
 /**
  * Each document that takes a yearly number: the purchase request (P2), the RFQ (P3), the order (P4),
- * the documents that move stock, each with its slice of P5, the material request (P6.1) and the stock
- * issue (P6.3).
+ * the documents that move stock, each with its slice of P5, the material request (P6.1), the stock issue
+ * (P6.3) and the stock return (P6.4a).
  */
 export const ADMINISTRATION_DOCUMENT_KINDS = [
   'purchaseRequest',
@@ -94,6 +94,7 @@ export const ADMINISTRATION_DOCUMENT_KINDS = [
   'supplierReturn',
   'materialRequest',
   'stockIssue',
+  'stockReturn',
 ] as const;
 export type AdministrationDocumentKind = (typeof ADMINISTRATION_DOCUMENT_KINDS)[number];
 
@@ -108,6 +109,7 @@ export const ADMINISTRATION_DOCUMENT_PREFIXES = {
   supplierReturn: 'SRN',
   materialRequest: 'MR',
   stockIssue: 'ISS',
+  stockReturn: 'RTN',
 } as const satisfies Record<AdministrationDocumentKind, string>;
 
 /**
@@ -204,10 +206,11 @@ export const ADMINISTRATION_PERSON_STATUSES = [
 export type AdministrationPersonStatus = (typeof ADMINISTRATION_PERSON_STATUSES)[number];
 
 /**
- * The document whose box asks for a person: a warehouse's keeper, or a stock issue's recipient (P6.3). Each
- * is answered within the reach of that document's own keys alone, and to nobody who holds none of them.
+ * The document whose box asks for a person: a warehouse's keeper, a stock issue's recipient (P6.3), or
+ * whoever brought the goods of a stock return back (P6.4a). Each is answered within the reach of that
+ * document's own keys alone, and to nobody who holds none of them.
  */
-export const ADMINISTRATION_PEOPLE_DOCUMENTS = ['warehouse', 'stockIssue'] as const;
+export const ADMINISTRATION_PEOPLE_DOCUMENTS = ['warehouse', 'stockIssue', 'stockReturn'] as const;
 export type AdministrationPeopleDocument = (typeof ADMINISTRATION_PEOPLE_DOCUMENTS)[number];
 
 const peopleFor = z.enum(ADMINISTRATION_PEOPLE_DOCUMENTS).default('warehouse');

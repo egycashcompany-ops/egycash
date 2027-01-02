@@ -14,6 +14,7 @@ import {
   type AdministrationGoodsReceiptDetailDto,
   type AdministrationGoodsReceiptDto,
   type AdministrationIssuableLinesDto,
+  type AdministrationIssueReturnableLinesDto,
   type AdministrationItemCardDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
@@ -59,6 +60,8 @@ import {
   type AdministrationStockBalanceDto,
   type AdministrationStockIssueDetailDto,
   type AdministrationStockIssueDto,
+  type AdministrationStockReturnDetailDto,
+  type AdministrationStockReturnDto,
   type AdministrationStockMovementDto,
   type AdministrationSupplierDetailDto,
   type AdministrationSupplierDto,
@@ -134,8 +137,12 @@ import type { OpeningBalanceRecord } from './warehouses/opening-balances/opening
 import type { AdministrationStockAdjustmentDoc } from './warehouses/stock-adjustments/stock-adjustment.model';
 import type { StockAdjustmentRecord } from './warehouses/stock-adjustments/stock-adjustment.service';
 import type { IssuableRequest } from './warehouses/stock-issues/stock-issue-issuable';
+import type { ReturnableIssue } from './warehouses/stock-issues/stock-issue-returnable';
 import type { AdministrationStockIssueDoc } from './warehouses/stock-issues/stock-issue.model';
 import type { StockIssueRecord } from './warehouses/stock-issues/stock-issue.service';
+import { hasDamaged } from './warehouses/stock-returns/stock-return-rules';
+import type { AdministrationStockReturnDoc } from './warehouses/stock-returns/stock-return.model';
+import type { StockReturnRecord } from './warehouses/stock-returns/stock-return.service';
 import type { AdministrationSupplierReturnDoc } from './warehouses/supplier-returns/supplier-return.model';
 import type { SupplierReturnRecord } from './warehouses/supplier-returns/supplier-return.service';
 // `import type`: the ledger's index loads the lists' controller, which loads this file, and so do the reports.
@@ -1672,12 +1679,13 @@ export const toAdministrationStockIssueDto = (
 /**
  * The record: the row, its recipient as HR had them, its lines, each of a draft with what is left of the
  * request's line now, what the store holds of its item, where this reader may edit it, and the unit its item
- * is counted in now, where the line's is another; whether its request takes it, the other drafts of that
- * request, every act's stamp, and `actions`, the server's answer for this reader of what they may do now.
+ * is counted in now, where the line's is another, and each of a posted one with what came back of it and what
+ * still may; whether its request takes it, the other drafts of that request, the returns posted of it, every
+ * act's stamp, and `actions`, the server's answer for this reader of what they may do now.
  */
 export const toAdministrationStockIssueDetailDto = (
   doc: AdministrationStockIssueDoc,
-  { issuable, left, onHand, units, otherDrafts }: StockIssueRecord,
+  { issuable, left, onHand, units, otherDrafts, returnable, returns }: StockIssueRecord,
   actions: AdministrationAvailableActionDto[],
 ): AdministrationStockIssueDetailDto => ({
   ...toAdministrationStockIssueDto(doc),
@@ -1694,6 +1702,8 @@ export const toAdministrationStockIssueDetailDto = (
     unitName: line.unitName ?? null,
     qty: line.qty,
     notes: line.notes,
+    returnedQty: returnable === null ? null : line.returnedQty,
+    returnableQty: returnable?.get(String(line._id)) ?? null,
     // A line that the request no longer has, or an item with no row in the store, is none.
     leftQty: left === null ? null : (left.get(String(line.mrLineId)) ?? 0),
     onHandQty: onHand === null ? null : (onHand.get(String(line.itemId)) ?? 0),
@@ -1701,6 +1711,7 @@ export const toAdministrationStockIssueDetailDto = (
   })),
   issuable,
   otherDrafts,
+  returns,
   postedByUserId: idOrNull(doc.postedByUserId),
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
@@ -1740,4 +1751,106 @@ export const toAdministrationIssuableLinesDto = ({
     notes: line.notes,
   })),
   drafts,
+});
+
+/** What a return of one posted issue starts from, its store and each line as the issue names them. */
+export const toAdministrationIssueReturnableLinesDto = ({
+  issue,
+  number,
+  lines,
+}: ReturnableIssue): AdministrationIssueReturnableLinesDto => ({
+  stockIssueId: String(issue._id),
+  stockIssueNumber: number,
+  departmentName: issue.department.departmentName ?? null,
+  warehouse: {
+    warehouseId: String(issue.warehouseId),
+    code: issue.warehouse.code,
+    name: issue.warehouse.name,
+    branchName: issue.warehouse.branchName ?? null,
+  },
+  recipient: { employeeId: String(issue.recipientEmployeeId), name: issue.recipientName },
+  lines: lines.map(({ line, returnable }) => ({
+    issueLineId: String(line._id),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    issuedQty: line.qty,
+    returnedQty: line.returnedQty,
+    returnableQty: returnable,
+  })),
+});
+
+// ── Stock returns (P6 plan §6.6) ────────────────────────────────────────────
+
+/** A row of the returns' register, its store as the return last copied it. */
+export const toAdministrationStockReturnDto = (
+  doc: AdministrationStockReturnDoc,
+): AdministrationStockReturnDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  warehouse: {
+    warehouseId: String(doc.warehouseId),
+    code: doc.warehouse.code,
+    name: doc.warehouse.name,
+    branchName: doc.warehouse.branchName ?? null,
+  },
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  stockIssueId: String(doc.stockIssueId),
+  stockIssueNumber: doc.stockIssueNumber,
+  departmentId: String(doc.department.departmentId),
+  departmentName: doc.department.departmentName ?? null,
+  returnedByEmployeeId: String(doc.returnedByEmployeeId),
+  returnedByName: doc.returnedByName,
+  hasDamaged: hasDamaged(doc.lines),
+  lineCount: doc.lines.length,
+  postedAt: isoOrNull(doc.postedAt),
+  createdByUserId: idOrNull(doc.createdBy),
+  createdAt: iso(doc.createdAt),
+  version: doc.__v,
+});
+
+/**
+ * The record: the row, whoever handed the goods back as HR had them, its lines, each of a draft with what may
+ * still come back of the issue's line now and the unit its item is counted in now, where the line's is another;
+ * its evidence with each file's scan state, every act's stamp, and `actions`, the server's answer for this
+ * reader of what they may do now.
+ */
+export const toAdministrationStockReturnDetailDto = (
+  doc: AdministrationStockReturnDoc,
+  {
+    returnable,
+    units,
+    scanStates,
+  }: StockReturnRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
+  actions: AdministrationAvailableActionDto[],
+): AdministrationStockReturnDetailDto => ({
+  ...toAdministrationStockReturnDto(doc),
+  businessDate: dayOrNull(doc.businessDate),
+  notes: doc.notes,
+  returnedBy: personCopyOf(doc.returnedBy),
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    issueLineId: String(line.issueLineId),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    qty: line.qty,
+    condition: line.condition,
+    reasonCode: line.reasonCode,
+    reason: line.reason,
+    notes: line.notes,
+    returnableQty: returnable === null ? null : (returnable.get(String(line.issueLineId)) ?? 0),
+    unitNow: unitSince(line, units),
+  })),
+  attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  postedByUserId: idOrNull(doc.postedByUserId),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  availableActions: actions,
 });

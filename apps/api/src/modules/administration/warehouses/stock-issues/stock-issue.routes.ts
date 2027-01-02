@@ -1,12 +1,14 @@
 // Stock issues (P6 plan §4.1): `administrationStockIssue.view` reads the register and a record, within its
 // branch; `administrationStockIssue.create` reads what is left to issue of a request at a store of a branch it
 // reaches, writes a draft on it, changes it and cancels it. Both are asked of the store's branch. The issues of
-// one request are for whoever reads that request, and no key of issues is asked. No issue is deleted: it ends
-// in a terminal status. Its posting, its paper and its signed copy come with their slices.
+// one request are for whoever reads that request, and no key of issues is asked; what may still come back of an
+// issue is for whoever reads issues or writes returns. No issue is deleted: it ends in a terminal status. Its
+// posting, its paper and its signed copy come with their slices.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
   AdministrationIssuableLinesQuerySchema,
+  AdministrationIssueReturnableLinesQuerySchema,
   CancelAdministrationStockDocumentSchema,
   CreateAdministrationStockIssueSchema,
   ListAdministrationStockIssuesQuerySchema,
@@ -21,6 +23,7 @@ import {
   createAdministrationStockIssue,
   getAdministrationStockIssue,
   listAdministrationIssuableLines,
+  listAdministrationIssueReturnableLines,
   listAdministrationRequestStockIssues,
   listAdministrationStockIssues,
   updateAdministrationStockIssue,
@@ -44,6 +47,14 @@ export const buildAdministrationStockIssuesRouter = (): Router => {
     authorize('administrationStockIssue.create'),
     validate({ query: AdministrationIssuableLinesQuerySchema }),
     asyncHandler(listAdministrationIssuableLines),
+  );
+  // Each key answers within its own reach: a writer of returns need open no issue.
+  router.get(
+    '/returnable-lines',
+    authenticate,
+    authorizeAny('administrationStockIssue.view', 'administrationStockReturn.create'),
+    validate({ query: AdministrationIssueReturnableLinesQuerySchema }),
+    asyncHandler(listAdministrationIssueReturnableLines),
   );
   // The id is the request's.
   router.get(

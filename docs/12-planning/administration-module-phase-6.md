@@ -356,7 +356,7 @@ What each answer carries is in §6.6.
 
 | Method and path | Key and where it is checked | Body or query | Answer | Slice |
 |---|---|---|---|---|
-| `GET /stock-returns` | `.view` | `status` (comma list), `warehouseId`, `stockIssueId`, `departmentId` (the asking department's), `from`, `to` (days of posting), `search` (the start of the return's or the issue's number), `page`, `pageSize`; newest first | register rows | P6.4a |
+| `GET /stock-returns` | `.view` | `status` (comma list), `warehouseId`, `stockIssueId`, `departmentIds` (the asking department, a comma list as the issues' register takes it), `from`, `to` (days of posting), `search` (the start of the return's or the issue's number), `page`, `pageSize`; newest first | register rows | P6.4a |
 | `GET /stock-returns/:id` | `.view` | — | the record | P6.4a |
 | `POST /stock-returns` | `.create`, on the issue's branch | `{ stockIssueId, returnedByEmployeeId, notes?, lines: [{ issueLineId, qty, condition, reasonCode, reason?, notes? }] }` | the record | P6.4a |
 | `PATCH /stock-returns/:id` | `.create` | `{ version, … }`, the same fields but `stockIssueId` | the record | P6.4a |
@@ -407,7 +407,7 @@ The order of P5's plan §4.2 holds, its nine steps with one added, the third:
 
 | Write | The document is | Class | Beyond the common order |
 |---|---|---|---|
-| edit; cancel of a draft; a file of the list | `draft` | V | the create's rules, on what is sent; an issue's own recipient named again is not asked for the reach a second time, for another keeper may have chosen them; a request that carries a number needs a reason to be cancelled |
+| edit; cancel of a draft; a file of the list | `draft` | V | the create's rules, on what is sent; an issue's own recipient and a return's own returner, named again, are not asked for the reach a second time, for another keeper may have chosen them; a request that carries a number needs a reason to be cancelled |
 | submit a request | `draft` | T | complete; its store still active and of its branch; every item active and stocked, its unit unchanged; the chain, as a PR's; the number, at the first submission alone |
 | decide a request | `pendingApproval` | A | pairs A1 and B1; a rejection needs its comment; cuts on an approval alone, never the whole of every line |
 | return a request | `pendingApproval` | A | pair A1 and a reason. The round is archived and its cuts are folded into the quantities, as a PR's: the request is the requester's draft again |

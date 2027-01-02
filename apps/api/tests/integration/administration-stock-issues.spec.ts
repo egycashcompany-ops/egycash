@@ -258,6 +258,7 @@ describe('a draft of what goes out (P6 plan §4.2, §6.2, §6.6, §7.3)', () => 
           ...{ mrLineId: of.lines[2]?.lineId, qty: 3, notes: 'الرف الثالث' },
           ...{ itemId: last.id, itemCode: last.code, itemName: last.name },
           ...{ unitId: last.unitId, unitName, unitNow: null },
+          ...{ returnedQty: null, returnableQty: null },
           ...{ leftQty: 3, onHandQty: 0 },
         },
         {
@@ -265,11 +266,13 @@ describe('a draft of what goes out (P6 plan §4.2, §6.2, §6.6, §7.3)', () => 
           ...{ mrLineId: of.lines[0]?.lineId, qty: 2, notes: null },
           ...{ itemId: first.id, itemCode: first.code, itemName: first.name },
           ...{ unitId: first.unitId, unitName, unitNow: null },
+          ...{ returnedQty: null, returnableQty: null },
           ...{ leftQty: 5, onHandQty: 7 },
         },
       ],
       issuable: true,
       otherDrafts: [],
+      returns: [],
       availableActions: [
         { key: 'edit', permission: 'administrationStockIssue.create', enabled: true, reason: null },
         {

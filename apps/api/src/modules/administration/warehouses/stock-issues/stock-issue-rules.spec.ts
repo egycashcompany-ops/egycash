@@ -1,12 +1,14 @@
-// The stock issue's pure rules (P6 plan §4.2, §4.4, §7.3): each refusal of its own with its code, the field it
-// stands at and its word; what it keeps of its request, and what its lines copy of the request's; how it is
-// told to whoever reads its request, whether or not they may open it; and what a record offers a reader, by
-// the key they hold, where it writes, and what the request says. What the request refuses of the lines is the
-// requests' own `issuingProblems`, tested with them.
+// The stock issue's pure rules (P6 plan §4.2, §4.4, §7.3, §7.7): each refusal of its own with its code, the
+// field it stands at and its word; what it keeps of its request, and what its lines copy of the request's;
+// what may still come back of it, why it refuses a return, and how it names one; how it is told to whoever
+// reads its request, whether or not they may open it; and what a record offers a reader, by the key they
+// hold, where it writes, what the request says and what is left to come back. What the request refuses of the
+// lines is the requests' own `issuingProblems`, tested with them.
 import {
   ADMINISTRATION_POSTING_STATUSES,
   ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS,
   ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS,
+  ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS,
   type LocalizedString,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
@@ -19,6 +21,9 @@ import {
   linesFrom,
   recipientRefusal,
   requestFactsOf,
+  returnOf,
+  returnableOf,
+  returningProblems,
   stockIssueActions,
 } from './stock-issue-rules';
 import type { StockIssueRef } from './stock-issue.repository';
@@ -161,6 +166,87 @@ describe('the lines a save stores', () => {
   });
 });
 
+describe('what comes back of it (P6 plan §4.4, §7.7)', () => {
+  const given = (line: string, qty: number, returnedQty: number) => ({
+    _id: id(line),
+    qty,
+    returnedQty,
+  });
+  const issue = (over: object = {}) => ({
+    status: 'posted' as const,
+    lines: [given(PENS, 9, 2), given(PAPER, 4, 4)],
+    ...over,
+  });
+  const told = (...lines: [string, number][]) =>
+    returningProblems(
+      issue(),
+      lines.map(([issueLineId, qty]) => ({ issueLineId, qty })),
+    ).map(({ field, code, message }) => [field, code, message]);
+
+  it('is what each line gave out, less what came back of it', () => {
+    expect(returnableOf(issue())).toEqual(
+      new Map([
+        [PENS, 7],
+        [PAPER, 0],
+      ]),
+    );
+  });
+
+  it('is refused whole of an issue that is not posted, whatever the lines are', () => {
+    for (const status of ADMINISTRATION_POSTING_STATUSES) {
+      for (const lines of [[], [{ issueLineId: PAPER, qty: 9 }]]) {
+        expect(
+          returningProblems(issue({ status }), lines).map(({ field, code }) => [field, code]),
+          status,
+        ).toEqual(
+          status === 'posted'
+            ? lines.map(() => ['lines.0.qty', 'qtyTooLarge'])
+            : [['stockIssueId', 'notPosted']],
+        );
+      }
+    }
+  });
+
+  it('is told of every line at once, each at its place and by its own word', () => {
+    const STRANGER = '64a0000000000000000000a9';
+    expect(told([PENS, 7])).toEqual([]);
+    expect(told([PAPER, 1], [STRANGER, 99], [PENS.toUpperCase(), 8], [PENS, 99])).toEqual([
+      // What may still come of it, for the screen to say.
+      ['lines.0.qty', 'qtyTooLarge', '0'],
+      ['lines.1.issueLineId', 'unknownLine', expect.any(String)],
+      ['lines.2.qty', 'qtyTooLarge', '7'],
+      // Named again, it is not asked its quantity.
+      ['lines.3.issueLineId', 'duplicateLine', expect.any(String)],
+    ]);
+    expect(
+      new Set(
+        [
+          ...returningProblems(issue({ status: 'draft' }), []),
+          ...returningProblems(issue(), [
+            { issueLineId: STRANGER, qty: 1 },
+            { issueLineId: PENS, qty: 99 },
+            { issueLineId: PENS, qty: 1 },
+          ]),
+        ].map(({ code }) => code),
+      ),
+    ).toEqual(new Set(ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS));
+  });
+
+  it('a posted return is named by its number, its Cairo day and whether some of it is damaged; its id to whoever may open it', () => {
+    const ref = {
+      id: '64a0000000000000000000b9',
+      number: 'RTN-2027-000001',
+      // Half past midnight in Cairo, of the day after.
+      postedAt: new Date('2026-12-31T22:30:00.000Z'),
+      branchId: '64a0000000000000000000b1',
+      hasDamaged: true,
+    };
+    const named = { number: 'RTN-2027-000001', day: '2027-01-01', hasDamaged: true };
+    expect(returnOf(ref, true)).toEqual({ opens: true, id: ref.id, ...named });
+    expect(returnOf(ref, false)).toEqual({ opens: false, id: null, ...named });
+  });
+});
+
 describe('how whoever reads its request is told of it (P6 plan §4.1)', () => {
   const MONA = '64a0000000000000000000c1';
   const writers = new Map<string, { displayName: LocalizedString }>([
@@ -180,8 +266,8 @@ describe('how whoever reads its request is told of it (P6 plan §4.1)', () => {
       // What the read does not ask for.
       recipientEmployeeId: id('64a0000000000000000000c7'),
       lines: [
-        { mrLineId: id(PENS), qty: 3, itemCode: 'ITM-00001' },
-        { mrLineId: id(PAPER), qty: 1, itemCode: 'ITM-00002' },
+        { mrLineId: id(PENS), qty: 3, returnedQty: 2, itemCode: 'ITM-00001' },
+        { mrLineId: id(PAPER), qty: 1, returnedQty: 0, itemCode: 'ITM-00002' },
       ],
       ...over,
     }) as unknown as StockIssueRef;
@@ -192,8 +278,8 @@ describe('how whoever reads its request is told of it (P6 plan §4.1)', () => {
     day: '2027-01-01',
     recipientName: 'هالة عادل',
     lines: [
-      { mrLineId: PENS, qty: 3 },
-      { mrLineId: PAPER, qty: 1 },
+      { mrLineId: PENS, qty: 3, returnedQty: 2 },
+      { mrLineId: PAPER, qty: 1, returnedQty: 0 },
     ],
   };
 
@@ -227,15 +313,23 @@ describe('how whoever reads its request is told of it (P6 plan §4.1)', () => {
 
 describe('what its record offers (P6 plan §4.4)', () => {
   const KEY = 'administrationStockIssue.create';
+  const RETURNS = 'administrationStockReturn.create';
   const offered = (
     status: (typeof ADMINISTRATION_POSTING_STATUSES)[number],
     issuable: boolean | null,
-    { holds = true, reaches = true } = {},
+    { holds = [KEY], reaches = true, left = 1 } = {},
   ) =>
-    stockIssueActions(status, issuable, {
-      holds: (key) => holds && key === KEY,
-      reaches: (key) => reaches && key === KEY,
-    }).map(({ key, permission, enabled, reason }) =>
+    stockIssueActions(
+      {
+        status,
+        lines: [
+          { _id: id(PENS), qty: 3, returnedQty: 3 },
+          { _id: id(PAPER), qty: 5, returnedQty: 5 - left },
+        ],
+      },
+      issuable,
+      { holds: (key) => holds.includes(key), reaches: (key) => reaches && holds.includes(key) },
+    ).map(({ key, permission, enabled, reason }) =>
       enabled ? `${key}: ${permission}` : `${key}: ${String(reason)}`,
     );
 
@@ -250,10 +344,21 @@ describe('what its record offers (P6 plan §4.4)', () => {
       'edit: outOfReach',
       'cancel: outOfReach',
     ]);
-    expect(offered('draft', true, { holds: false })).toEqual([]);
+    expect(offered('draft', true, { holds: [] })).toEqual([]);
   });
 
-  it('nothing of one that has ended, and no reason outside the contract’s', () => {
+  it('a return of a posted one is offered under the returns’ own key, while something may still come back', () => {
+    const returns = { holds: [RETURNS] };
+    expect(offered('posted', null, returns)).toEqual([`return: ${RETURNS}`]);
+    expect(offered('posted', null, { ...returns, reaches: false })).toEqual(['return: outOfReach']);
+    expect(offered('posted', null, { ...returns, left: 0 })).toEqual([]);
+    expect(offered('posted', null)).toEqual([]);
+    // Whoever writes returns alone is offered nothing of a draft, and of one cancelled nobody is.
+    expect(offered('draft', true, returns)).toEqual([]);
+    expect(offered('cancelled', null, returns)).toEqual([]);
+  });
+
+  it('nothing of its own once it has ended, and no reason outside the contract’s', () => {
     expect(offered('posted', null)).toEqual([]);
     expect(offered('cancelled', null)).toEqual([]);
     expect(ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS).toEqual(

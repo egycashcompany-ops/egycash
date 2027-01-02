@@ -164,6 +164,7 @@ describe('the yearly document numbers', () => {
       'supplierReturn',
       'materialRequest',
       'stockIssue',
+      'stockReturn',
     ]);
     expect(ADMINISTRATION_DOCUMENT_PREFIXES).toEqual({
       purchaseRequest: 'PR',
@@ -175,6 +176,7 @@ describe('the yearly document numbers', () => {
       supplierReturn: 'SRN',
       materialRequest: 'MR',
       stockIssue: 'ISS',
+      stockReturn: 'RTN',
     });
     expect(ADMINISTRATION_DOCUMENT_DIGITS).toBe(6);
     expect(formatAdministrationNumber('purchaseRequest', 2026, 1)).toBe('PR-2026-000001');
@@ -253,6 +255,15 @@ describe('the yearly document numbers', () => {
     expect(formatAdministrationNumber('stockIssue', 2026, 1)).toBe('ISS-2026-000001');
     expect(parseAdministrationNumber('ISS-2026-000001')).toEqual({
       kind: 'stockIssue',
+      year: 2026,
+      seq: 1,
+    });
+  });
+
+  it('numbers a stock return «RTN-2026-000001», and reads it as one (P6.4a)', () => {
+    expect(formatAdministrationNumber('stockReturn', 2026, 1)).toBe('RTN-2026-000001');
+    expect(parseAdministrationNumber('RTN-2026-000001')).toEqual({
+      kind: 'stockReturn',
       year: 2026,
       seq: 1,
     });
@@ -360,11 +371,12 @@ describe('the people the module names (§7.8)', () => {
     ).toMatchObject({ sortBy: 'code', sortDir: 'desc' });
   });
 
-  it('is asked for the document that names the person: a warehouse unless it says another (P6.3)', () => {
-    expect(ADMINISTRATION_PEOPLE_DOCUMENTS).toEqual(['warehouse', 'stockIssue']);
+  it('is asked for the document that names the person: a warehouse unless it says another (P6.3, P6.4a)', () => {
+    expect(ADMINISTRATION_PEOPLE_DOCUMENTS).toEqual(['warehouse', 'stockIssue', 'stockReturn']);
     for (const schema of [ListAdministrationPeopleQuerySchema, AdministrationPersonQuerySchema]) {
       expect(schema.parse({}).for).toBe('warehouse');
       expect(schema.parse({ for: 'stockIssue' }).for).toBe('stockIssue');
+      expect(schema.parse({ for: 'stockReturn' }).for).toBe('stockReturn');
       expect(schema.safeParse({ for: 'materialRequest' }).success).toBe(false);
     }
     // One person is asked by that alone.

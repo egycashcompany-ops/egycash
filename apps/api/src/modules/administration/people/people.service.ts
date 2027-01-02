@@ -2,7 +2,8 @@
 // them, under the module's own keys. In Phase 1 that is a warehouse's keeper, «أمين المخزن»
 // (OD-10 keeper (i)); from P2.2 a purchase request's requester, who is always the caller (OD-16 A,
 // design §7.3) and so is read as the caller's own employee (`self`), never picked; and from P6.3 a stock
-// issue's recipient, whom the keeper picks. Every person the module names comes through this door.
+// issue's recipient, and from P6.4a whoever hands the goods of a stock return back, both of whom the keeper
+// picks. Every person the module names comes through this door.
 //
 // Never through HR: no `employee.view`, which is the whole HR file, and no import of HR. The
 // module asks the platform directory, which is the org chart answering a question, and publishes
@@ -52,19 +53,21 @@ import { toAdministrationKeeperDto, toAdministrationPersonDto } from '../adminis
 
 /**
  * The keys of each document whose form picks a person: a warehouse's keeper is named on its create or its
- * edit (§7.8), a stock issue's recipient by whoever writes issues (P6 plan §4.1). A purchase request adds
- * none: its requester is the caller, read through `self`, so no picker names a person (OD-16 A). The table
- * grows only with a document whose form picks one.
+ * edit (§7.8), a stock issue's recipient by whoever writes issues, and whoever hands goods back by whoever
+ * writes returns (P6 plan §4.1). A purchase request adds none: its requester is the caller, read through
+ * `self`, so no picker names a person (OD-16 A). The table grows only with a document whose form picks one.
  */
 const PEOPLE_KEYS: Record<AdministrationPeopleDocument, readonly [string, ...string[]]> = {
   warehouse: ['administrationWarehouse.create', 'administrationWarehouse.edit'],
   stockIssue: ['administrationStockIssue.create'],
+  stockReturn: ['administrationStockReturn.create'],
 };
 
 /** The gate of the people reads: the keys of every document together. Which of them answers, `for` says. */
 export const ADMINISTRATION_PEOPLE_GRANTS: readonly [string, ...string[]] = [
   ...PEOPLE_KEYS.warehouse,
   ...PEOPLE_KEYS.stockIssue,
+  ...PEOPLE_KEYS.stockReturn,
 ];
 
 /**

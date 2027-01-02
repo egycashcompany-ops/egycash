@@ -400,6 +400,12 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
     action: 'keep',
     why: 'what a store gave out of a material request, which the ledger’s movements cite',
   },
+  // A stock return names whoever handed the goods back and its store's keeper, and says what came back of an
+  // issue: the ledger's movements cite it. HR's permanent delete rewrites the names.
+  administration_stock_returns: {
+    action: 'keep',
+    why: 'what came back of a stock issue, which the ledger’s movements cite',
+  },
 
   // Compliance and Risks (`compliance-files-design.md` §4.3). A folder is the department's own shelf:
   // its viewers only say who may open it, like a status officers group's lists — a viewer who is

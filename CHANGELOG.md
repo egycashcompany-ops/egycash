@@ -13,12 +13,12 @@ its entry here in the same PR.
 
 - **Administrative Affairs: a stock issue is posted on screen.** P6.W5a of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). Goods now leave a warehouse, and come back to it,
-  from the screens. No ready-made role holds the keys before Phase 6 is complete.
+  from the screens. No ready-made role holds the keys of the posting or of the cancel before Phase 6 is complete.
   - «ترحيل» on a draft stock issue takes its quantities off the warehouse's balance. The window says so before anything
     is sent, with the warehouse, the request, whoever takes the goods and every line with its quantity. A posted stock
     issue is never edited: what comes back is recorded in a stock return.
   - A posting that the system refuses says why beside the item: more than is left to issue, more than the warehouse has
-    (with how much it has), or an item counted in another unit since.
+    (with how much it has), or an item that is counted in another unit since, or that no warehouse keeps any more.
   - What is left to issue of a material request can be ended from its page, all of it or a part of each line, with a
     reason. Whoever cancels the department's requests finds it as «إلغاء المتبقي للصرف», and whoever issues from the
     warehouse as «تعذّر صرف المتبقي». The page says afterwards under which of the two it was done, by whom, when and

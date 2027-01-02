@@ -1595,6 +1595,11 @@ describe('the stock’s words that would mislead by another', () => {
       'The rest cannot be issued',
       'تعذّر صرف المتبقي',
     ]);
+    // It names a state, so «not done» is said of its recording.
+    expect(said('materialRequests.dialogs.cancelRemainder.keeperAct')).toEqual([
+      'Recording that the rest cannot be issued',
+      'تسجيل تعذّر صرف المتبقي',
+    ]);
     // What the posting does to the balance, and by what goods come back.
     expect(translate('ar', 'administration.stockIssues.dialogs.post.body')).toMatch(
       /تُخصم.*من رصيد المخزن.*بمرتجع صرف/u,

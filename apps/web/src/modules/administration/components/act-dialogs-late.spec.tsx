@@ -11,7 +11,7 @@ import { ErrorCodes } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { receiptDraft } from '../goods-receipt-fixtures';
 import { materialPending } from '../material-request-fixtures';
-import { purchaseRequestDetail } from '../purchase-request-fixtures';
+import { act as listed, purchaseRequestDetail } from '../purchase-request-fixtures';
 import { orderDetail } from '../purchase-order-fixtures';
 import { quotation as quotationOf, rfqComparison, rfqDetail, rfqDraft } from '../rfq-fixtures';
 import { ar, renderScreen } from '../screen-fixtures';
@@ -288,6 +288,25 @@ describe('a refusal that comes after its dialog was closed', () => {
     boxes.set = [];
     putBack?.();
     expect(boxes.set).toEqual(NOTHING_TYPED.includes(act) ? [] : [TYPED]);
+  });
+
+  it('names the keeper’s cancel of the rest as what they do: its own title says how the request stands', () => {
+    const kept = materialPending({
+      availableActions: [listed('cancelRemainder', 'administrationStockIssue.create')],
+    });
+    renderScreen({
+      element: <CancelMaterialRequestRemainderDialog {...read} request={kept} />,
+      route: '/',
+      path: '/',
+      keys: [],
+    });
+    expect(vi.mocked(AdministrationDialogFrame).mock.lastCall?.[0].title).toBe(
+      ar('administration.materialRequests.acts.cancelRemainder.keeper'),
+    );
+    expect(vi.mocked(useRefusedPress).mock.lastCall?.[1]).toEqual({
+      act: ar('administration.materialRequests.dialogs.cancelRemainder.keeperAct'),
+      of: kept.number,
+    });
   });
 
   it('names a draft RFQ by its subject, which has no number, and one with neither by its act alone', () => {

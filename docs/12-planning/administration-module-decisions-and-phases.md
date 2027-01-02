@@ -8367,20 +8367,22 @@ Repository-wide findings outside this module are listed for the owner in
   contract of the API changes. Where the code had to choose, or does other than the re-detail says:
   - *The posting is the fifth on `usePosting`,* after an opening's, a receipt's and the two returns'. It names the
     request's other drafts, as a receipt's names its order's: two drafts of one request are how it is given twice.
-  - *A posting that finds nothing says of whom,* as the save does: the recipient may have been erased from the employee
-    records since the draft was written.
+  - *A posting that finds nothing says of whom,* as a stock return's save and posting do: the recipient may have been
+    erased from the employee records since the draft was written.
+  - *An item that no store keeps now is refused as that,* by its name: a draft may hold an item that never moved, and
+    its kind may be changed until it does. The issue has words of its own for it, since nobody chooses an item there.
   - *The cancel of an issue says why it is held,* where the record lists it so, and no more that the issue «moved on»:
     a top bar moved to another branch under an open window holds it with the issue as it was.
-  - *The button's name comes with the act's key,* which the record lists: the department's where the reader holds both.
-    An open window keeps the name it opened with though the record, read again, lists the act no more; and the request
-    says under which name it was last done. An older cancel of a part is in the audit log alone.
+  - *The button's name comes with the act's key,* which the record lists: the department's where both of the reader's
+    keys reach the request. An open window keeps the name it opened with though the record, read again, lists the act no
+    more; and the request says under which name it was last done. An older cancel of a part is in the audit log alone.
   - *The boxes open filled with all that is left,* as a purchase request's do, and what is sent never covers more than
     the record said was left: the server refuses a line of which more was issued meanwhile.
   - *What was left may be all a draft issue would give.* The window then says to have the warehouse cancel that draft,
     or to keep what it is to issue; the act stays listed meanwhile, for a part may still be cancelled.
   - *The count is of balances, and not of items,* as the register under the same filter lists them: an item short in two
     warehouses counts twice. The re-detail said «the items»; the home's words say the balances.
-  - *Files §13 did not give this slice,* added there: the calls and the keys, what each record lists and words, and
+  - *Files §13 did not give this slice,* added there: the calls and their queries, what each record lists and words, and
     the headers that named the slice to come.
   - *Rollback* (RK-30): revert the change. What was posted stays posted, what was cancelled stays cancelled, and the
     API goes on answering both acts.

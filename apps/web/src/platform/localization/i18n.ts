@@ -22684,6 +22684,8 @@ const en: Record<string, string> = {
   // The cancel of what is left to issue of one (P6.W5a): one act, named by the key it is done under.
   'administration.materialRequests.acts.cancelRemainder.department': 'Cancel what is left to issue',
   'administration.materialRequests.acts.cancelRemainder.keeper': 'The rest cannot be issued',
+  'administration.materialRequests.dialogs.cancelRemainder.keeperAct':
+    'Recording that the rest cannot be issued',
   'administration.materialRequests.dialogs.cancelRemainder.body':
     'What was issued stays. Lower a quantity to keep part of a line, or clear the box to keep it all. The request closes with it if nothing is then left to issue.',
   'administration.materialRequests.fields.remainder.department.at': 'Rest cancelled on',
@@ -22756,6 +22758,8 @@ const en: Record<string, string> = {
     'This item is now counted in {{unit}}, and this line is in the material request’s unit, so the stock issue cannot be posted — cancel this draft, and ask for the item again on a new request.',
   'administration.stockIssues.lines.unitChanged':
     'This item’s unit has changed since the material request was written, so the stock issue cannot be posted — cancel this draft, and ask for the item again on a new request.',
+  'administration.stockIssues.lines.notStocked':
+    'This item is no longer kept in stock, so it cannot be issued — edit the stock issue and leave its line empty.',
   'administration.stockIssues.acts.edit': 'Edit stock issue',
   'administration.stockIssues.acts.post': 'Post',
   'administration.stockIssues.acts.cancel': 'Cancel stock issue',
@@ -46333,6 +46337,7 @@ const ar: Record<string, string> = {
   // إلغاء المتبقي للصرف (P6.W5a): إجراء واحد يُسمى بالصلاحية التي تم بها.
   'administration.materialRequests.acts.cancelRemainder.department': 'إلغاء المتبقي للصرف',
   'administration.materialRequests.acts.cancelRemainder.keeper': 'تعذّر صرف المتبقي',
+  'administration.materialRequests.dialogs.cancelRemainder.keeperAct': 'تسجيل تعذّر صرف المتبقي',
   'administration.materialRequests.dialogs.cancelRemainder.body':
     'يبقى ما صُرف كما هو. خفِّض الكمية لتُبقي جزءًا من البند، أو امسح الخانة لتُبقيه كله. ويُغلق الطلب معه إذا لم يبقَ منه ما يُصرف.',
   'administration.materialRequests.fields.remainder.department.at': 'تاريخ إلغاء المتبقي للصرف',
@@ -46345,7 +46350,7 @@ const ar: Record<string, string> = {
     'لم يُصرف شيء من هذا الطلب — ألغِ الطلب نفسه.',
   'administration.materialRequests.refusals.nothingOpen': 'لم يتبقَّ في هذا الطلب ما يُصرف.',
   'administration.materialRequests.refusals.remainderDraftIssue':
-    'لن يبقى بهذا الإلغاء ما يُصرف، وعلى هذا الطلب مسودة إذن صرف ({{issue}}) — يلزم أن يلغيها المخزن أولًا، أو أبقِ ما ستصرفه.',
+    'لن يبقى بهذا الإلغاء ما يُصرف، وعلى هذا الطلب مسودة إذن صرف ({{issue}}) — يلزم أن يلغيها المخزن أولًا، أو أبقِ الكميات المدرجة في المسودة.',
   'administration.materialRequests.editor.editTitle': 'تعديل طلب الصرف',
   'administration.materialRequests.editor.notStarted': 'لا يمكنك كتابة طلب صرف الآن',
   'administration.materialRequests.editor.branchOutOfReach':
@@ -46398,6 +46403,8 @@ const ar: Record<string, string> = {
     'أصبحت وحدة هذا الصنف {{unit}}، وكمية هذا البند بوحدة طلب الصرف، فلا يمكن ترحيل الإذن — ألغِ هذه المسودة، ويُطلب الصنف من جديد بطلب صرف آخر.',
   'administration.stockIssues.lines.unitChanged':
     'تغيَّرت وحدة هذا الصنف بعد كتابة طلب الصرف، فلا يمكن ترحيل الإذن — ألغِ هذه المسودة، ويُطلب الصنف من جديد بطلب صرف آخر.',
+  'administration.stockIssues.lines.notStocked':
+    'لم يعد هذا الصنف مخزنيًا، فلا يمكن صرفه — عدّل إذن الصرف واترك بنده فارغًا.',
   'administration.stockIssues.acts.edit': 'تعديل إذن الصرف',
   'administration.stockIssues.acts.post': 'ترحيل',
   'administration.stockIssues.acts.cancel': 'إلغاء إذن الصرف',

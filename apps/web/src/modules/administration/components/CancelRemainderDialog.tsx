@@ -166,6 +166,8 @@ const RemainderDialog = ({
   notice?: ReactNode;
   words: {
     title: string;
+    /** What a refusal told over another page names, where the title says a state and no act. */
+    act?: string;
     body: string;
     reason: string;
     stale: string;
@@ -188,7 +190,7 @@ const RemainderDialog = ({
   const [ticked, setTicked] = useState(false);
   const [failure, setFailure, stillThere] = useRefusedPress<RefusedRemainder>(
     open,
-    { act: words.title, of: record.number },
+    { act: words.act ?? words.title, of: record.number },
     (refused) =>
       sentencesOf(refused, () => false)
         .map(({ text }) => text)
@@ -589,6 +591,7 @@ export const CancelMaterialRequestRemainderDialog = ({
       issued={false}
       words={{
         title: t(remainderActKey(door)),
+        ...(door === 'keeper' ? { act: t(`${MATERIAL}.dialogs.cancelRemainder.keeperAct`) } : {}),
         body: t(`${MATERIAL}.dialogs.cancelRemainder.body`),
         reason: t(`${MATERIAL}.fields.remainder.${door}.reason`),
         stale: t(`${REQUEST}.refusals.stale`),

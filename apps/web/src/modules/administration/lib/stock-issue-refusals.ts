@@ -3,8 +3,8 @@
 // issued on it any more, a line that is not its own or stands twice, and more than is left of a line, in the
 // words the record marks a draft's line with. Of its recipient: that they have left. Of a save alone: a top bar
 // on another branch, in the words every document of a warehouse says it with. Of a posting alone: no line, more
-// than the store holds, and a unit that changed since. That the store takes no movement is said in the code's
-// own words.
+// than the store holds, an item that no store keeps now, and a unit that changed since. That the store takes no
+// movement is said in the code's own words.
 //
 // Its alert says each thing refused on a line of its own, and names a line by its item, as the other
 // documents of the warehouses do.
@@ -47,6 +47,7 @@ const LINE_IDS = [
 /** The ledger's words, not the issue's own. */
 const INSUFFICIENT = 'insufficientStock' satisfies AdministrationStockLegProblem;
 const UNIT_CHANGED = 'unitChanged' satisfies AdministrationStockLegProblem;
+const NOT_STOCKED = 'notStocked' satisfies AdministrationStockLegProblem;
 
 const LINE_DETAIL = /^lines\.(\d+)\.(itemId|mrLineId|qty)$/u;
 
@@ -80,7 +81,10 @@ const wording = (code: string, detail: ApiErrorDetail): IssueRefusalWord | null 
         const problem = LINE_IDS.find((one) => one === detail.code);
         return problem === undefined ? null : { key: `${P}.refusals.${problem}`, place };
       }
-      if (place.part !== 'qty' || detail.code !== OVER_LEFT) return null;
+      if (place.part === 'itemId') {
+        return detail.code === NOT_STOCKED ? { key: `${P}.lines.notStocked`, place } : null;
+      }
+      if (detail.code !== OVER_LEFT) return null;
       const left = carriedNumber(detail);
       return left === null ? null : overIssuableWord(left, place);
     }
@@ -159,5 +163,6 @@ export const ISSUE_REFUSAL_KEYS: readonly string[] = [
   shortMark(0).key,
   shortMark(1).key,
   `${P}.lines.unitChanged`,
+  `${P}.lines.notStocked`,
   OUT_OF_REACH_WORDS,
 ];

@@ -7,6 +7,7 @@ import {
   ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS,
   ADMINISTRATION_STOCK_ISSUE_POST_PROBLEMS,
   ErrorCodes,
+  type AdministrationStockLegProblem,
 } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
@@ -47,6 +48,12 @@ const refused = (code: string, ...details: [field: string, code: string, said?: 
   );
 
 const on = (line: number, part: 'itemId' | 'mrLineId' | 'qty') => ({ line, part });
+/** What the ledger refuses of a line that is given out (the API's `issue` row in `stock-posting.ts`). */
+const LEG_PROBLEMS = [
+  'insufficientStock',
+  'notStocked',
+  'unitChanged',
+] as const satisfies readonly AdministrationStockLegProblem[];
 /** Each detail as the API sends it, and what it becomes. */
 const ROWS = [
   [BLOCKED, 'lines', 'noLines', undefined, `${P}.refusals.noLines`, null],
@@ -80,6 +87,8 @@ const ROWS = [
     `${P}.lines.unitChanged`,
     on(2, 'itemId'),
   ],
+  // An item that no store keeps now is refused as that, and not as a shortage.
+  [BLOCKED, 'lines.1.itemId', 'notStocked', undefined, `${P}.lines.notStocked`, on(1, 'itemId')],
   [
     EXITED,
     'recipientEmployeeId',
@@ -122,6 +131,7 @@ describe('a stock issue’s refusal', () => {
     for (const problem of [
       ...ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS,
       ...ADMINISTRATION_STOCK_ISSUE_POST_PROBLEMS,
+      ...LEG_PROBLEMS,
     ])
       expect(worded, problem).toContain(problem);
     expect([...ISSUE_REFUSAL_KEYS].sort()).toEqual(ROWS.map(([, , , , key]) => key).sort());
@@ -143,6 +153,8 @@ describe('a stock issue’s refusal', () => {
       refused(SHORT, ['lines.0.qty', 'insufficientStock']),
       refused(UNIT_CHANGED, ['lines.0.qty', 'unitChanged']),
       refused(BLOCKED, ['lines.0.itemId', 'unitChanged']),
+      refused(BLOCKED, ['lines.0.itemId', 'qtyTooLarge', '4']),
+      refused(BLOCKED, ['lines.0.qty', 'notStocked']),
       refused(BLOCKED, ['lines.0.qty', 'noLines']),
       refused(INVALID, ['materialRequestId', 'notIssuable']),
       new Error('lost'),

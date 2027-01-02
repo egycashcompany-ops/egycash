@@ -234,6 +234,13 @@ describe('what the posting says before it is pressed', () => {
     ] as const) {
       expect(sum).toContain(`${label}${value}`);
     }
+    // What is read digit by digit keeps its own direction beside the Arabic.
+    for (const code of [
+      DRAFT.warehouse.code,
+      DRAFT.materialRequestNumber,
+      DRAFT.recipient.employeeCode,
+    ])
+      expect(sumOf(html), code ?? '').toContain(`<span dir="ltr">${code}</span>`);
     expect(alertBox(html)).toBeNull();
     expect(free()).toBe(true);
     // It asks for nothing, and says no cost.
@@ -302,6 +309,10 @@ describe('what the posting says before it is pressed', () => {
     );
     // The server says that a line is missing.
     expect(free()).toBe(true);
+    // One line is enough to add up.
+    expect(text(sumOf(drawn('post', issueDraft({ lines: DRAFT.lines.slice(0, 1) }))))).toContain(
+      `${ar('administration.openingBalances.dialogs.post.items')}${formatNumber(1, 'ar')}`,
+    );
   });
 
   it('marks what it would be refused for under the line it is of, and holds nothing by it', () => {
@@ -451,6 +462,12 @@ describe('a posting refused for what the issue says', () => {
       ]),
     );
     expect(alertBox(drawn('post'))).toBe(ofItem(PENS, ar(`${P}.lines.unitChanged`)));
+    expect(free()).toBe(true);
+  });
+
+  it('says that no store keeps an item now, and not that there is none of it to give', async () => {
+    await refusedWith('post', blocked([{ field: 'lines.1.itemId', code: 'notStocked' }]));
+    expect(alertBox(drawn('post'))).toBe(ofItem(PENS, ar(`${P}.lines.notStocked`)));
     expect(free()).toBe(true);
   });
 

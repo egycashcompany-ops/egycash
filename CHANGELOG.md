@@ -22,6 +22,8 @@ its entry here in the same PR.
   - Nothing left closes the request. While a draft stock issue stands on it that is refused, and the refusal says whose
     draft it is and of which day; a cut that leaves something to issue goes through. What was issued meanwhile is never
     cut. Whoever asked is told when somebody else ended it.
+  - A request that nothing is left to issue of reads «لم يبقَ منه ما يُصرف» in the register and on its page, where it
+    read «صُرف بالكامل»: part of it may have been cancelled.
   - «كارت صنف» names the department that asked as the other side of a stock issue and of its return, in its file as
     well; its page shows the name with the screens of the returns. The file of «حركة المخزون» gains the column «الإدارة
     الطالبة», which the movements of the other documents leave empty.

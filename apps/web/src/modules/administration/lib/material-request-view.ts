@@ -41,8 +41,8 @@ export const MATERIAL_RECORD_ACTS = [
 
 /**
  * Why the record no longer lists a cancel its dialog was refused for: something of it was given out since,
- * and all of it where that closed the request; or it moved in some other way. A withdrawal ends with the
- * round's first decision, long before an issue.
+ * whether or not it has closed since; or it moved in some other way. A withdrawal ends with the round's
+ * first decision, long before an issue.
  */
 export const materialCancelGoneKey = (
   { status, lines }: Pick<AdministrationMaterialRequestDetailDto, 'lines' | 'status'>,

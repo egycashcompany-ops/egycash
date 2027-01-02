@@ -21264,7 +21264,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.reasons.draftIssue':
     'A draft stock issue stands on this request: the warehouse must cancel it first.',
   'administration.purchaseRequests.reasons.nothingIssued':
-    'Nothing of this request has been issued yet, so whoever may cancel its department’s requests ends it.',
+    'Nothing of this request has been issued yet, so only whoever may cancel its department’s requests can cancel it.',
   'administration.purchaseRequests.reasons.outOfReach':
     'Your permission for this act does not reach this request — its department or branch, or the branch chosen in the top bar.',
   'administration.purchaseRequests.editor.newTitle': 'New purchase request',
@@ -22638,7 +22638,7 @@ const en: Record<string, string> = {
   'administration.materialRequests.filters.issueStatus': 'All issue states',
   'administration.materialRequests.issueStatus.notIssued': 'Not issued',
   'administration.materialRequests.issueStatus.partiallyIssued': 'Partly issued',
-  'administration.materialRequests.issueStatus.fullyIssued': 'Fully issued',
+  'administration.materialRequests.issueStatus.fullyIssued': 'Nothing left to issue',
   'administration.materialRequests.empty.filtered': 'No material requests match these filters.',
   'administration.materialRequests.empty.none': 'No material requests yet.',
   'administration.materialRequests.empty.noneCreate':
@@ -44714,7 +44714,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.reasons.draftIssue':
     'على هذا الطلب مسودة إذن صرف — يلزم أن يلغيها المخزن أولًا.',
   'administration.purchaseRequests.reasons.nothingIssued':
-    'لم يُصرف شيء من هذا الطلب بعد، فيلغيه من له صلاحية إلغاء طلبات إدارته.',
+    'لم يُصرف شيء من هذا الطلب بعد، فلا يلغيه إلا من له صلاحية إلغاء طلبات الإدارة الطالبة.',
   'administration.purchaseRequests.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى هذا الطلب — إلى إدارته أو فرعه، أو إلى الفرع المختار في الشريط العلوي.',
   'administration.purchaseRequests.editor.newTitle': 'طلب شراء جديد',
@@ -46038,7 +46038,7 @@ const ar: Record<string, string> = {
   'administration.materialRequests.filters.issueStatus': 'كل حالات الصرف',
   'administration.materialRequests.issueStatus.notIssued': 'لم يُصرف',
   'administration.materialRequests.issueStatus.partiallyIssued': 'صُرف جزئيًا',
-  'administration.materialRequests.issueStatus.fullyIssued': 'صُرف بالكامل',
+  'administration.materialRequests.issueStatus.fullyIssued': 'لم يبقَ منه ما يُصرف',
   'administration.materialRequests.empty.filtered': 'لا توجد طلبات صرف مطابقة لعوامل التصفية.',
   'administration.materialRequests.empty.none': 'لا توجد طلبات صرف بعد.',
   'administration.materialRequests.empty.noneCreate':

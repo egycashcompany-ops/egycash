@@ -124,7 +124,8 @@ describe('the seeded navigation catalog', () => {
     // 191 → 192: «الرئيسية», first in HR (/hr-dashboard).
     // 192 → 193: Administrative Affairs' register of material requests, «طلبات الصرف» (P6.W1a).
     // 193 → 194: its register of stock issues, «أذون الصرف» (P6.W3a).
-    expect(rows).toHaveLength(194);
+    // 194 → 195: its register of stock returns, «مرتجعات الصرف» (P6.W4a).
+    expect(rows).toHaveLength(195);
   });
 
   /**

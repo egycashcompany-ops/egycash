@@ -198,6 +198,15 @@ describe('whom a movement was with', () => {
     }
   });
 
+  it('is the department that asked, of what a store gave out or took back (P6.W4a)', () => {
+    const department = { ar: 'خدمة العملاء', en: 'Customer service' };
+    for (const kind of ['issue', 'issueReturn'] as const) {
+      // Why it came back is not whom it came from, and stands on the return.
+      const row = itemCardRow({ kind, supplier: null, department, reasonCode: 'surplus' });
+      expect(itemCardParty(row), kind).toEqual({ department });
+    }
+  });
+
   it('is why an adjustment or a write-off was made, and never why goods went back', () => {
     const of = (over: Parameters<typeof itemCardRow>[0]) =>
       itemCardParty(itemCardRow({ supplier: null, ...over }));

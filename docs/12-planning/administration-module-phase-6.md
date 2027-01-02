@@ -934,11 +934,13 @@ string is in `apps/web/src/platform/localization/i18n.ts`, in both languages, wi
   was handed out on paper before issues were recorded here is still on the balance until an approved adjustment takes it
   off. A small change takes it off when the owner says that the stores were put right (§15 step 2).
 - **Shared code of the screens.** The late-answer rules of a posting are written three times, in the dialogs that post a
-  receipt, a supplier return and an opening balance. They become one hook in `components/act-dialogs.ts` before a
-  return's is written, its own commit in P6.W4a, with the specs of the three unchanged as the proof; an adjustment posts
-  inside its decision, whose dialog stays as it is. The dialogs of a PR (submit, decide, return, cancel, remainder
-  cancel) take the request's kind, and serve an MR (P6.W1b, P6.W5a). The refusals' words of the three documents get
-  files of their own beside `lib/refusals.ts`. Registers and records are not merged into one component.
+  receipt, a supplier return and an opening balance. They become one hook before a return's is written, its own commit
+  in P6.W4a, with the specs of the three unchanged as the proof; an adjustment posts inside its decision, whose dialog
+  stays as it is. The hook has a file of its own, `components/use-posting.ts`: the spec of what is told after a dialog
+  was closed watches two hooks of `act-dialogs.ts`, and would not see them called from inside that same file. The
+  dialogs of a PR (submit, decide, return, cancel, remainder cancel) take the request's kind, and serve an MR (P6.W1b,
+  P6.W5a). The refusals' words of the three documents get files of their own beside `lib/refusals.ts`. Registers and
+  records are not merged into one component.
 
 ## 10. Realtime, signals, audit and events
 
@@ -1173,9 +1175,9 @@ Under `apps/web/src/modules/administration/` unless the path says otherwise.
 | `pages/MaterialRequestsPage.tsx`, `MaterialRequestDetailPage.tsx`, `AdministrationHomePage.tsx`; `components/StockMoves.tsx`; `lib/material-request-view.ts`, `stock-view.ts`, `stock-adjustment-view.ts`; `api/administration-keys.ts`; `routes.tsx`; `apps/web/src/platform/navigation/app-icon.tsx` | changed | P6.W3a | the keeper's list; a tile and its count; the links and the marks of a line; where a request's issues are kept; the icon |
 | `pages/StockIssueEditorPage.tsx`; `components/StockIssueLineFields.tsx`; `lib/stock-issue-form.ts`, `stock-issue-refusals.ts` | new | P6.W3b | the editor |
 | `routes.tsx`; `pages/MaterialRequestDetailPage.tsx`, `StockIssueDetailPage.tsx`; `components/EmployeePicker.tsx`, `StockLineBoxes.tsx`, `StockDraftParts.tsx`, `StockIssueNotes.tsx`, `editor-save.ts`; `lib/stock-issue-view.ts`, `material-request-view.ts`, `refusals.ts`; `api/stock-issues-api.ts`, `-queries.ts`, `administration-keys.ts` | changed | P6.W3b | the buttons that open it; the person box's words for a document; what is on hand, on a line's card; the calls |
-| `api/stock-returns-api.ts`, `-queries.ts`; `pages/StockReturnsPage.tsx`, `StockReturnDetailPage.tsx`; `components/StockReturnActionDialogs.tsx`, `IssueReturns.tsx`, `IssueChip.tsx`; `lib/stock-return-view.ts` | new | P6.W4a | the register, the record, an issue's returns |
-| `components/act-dialogs.ts`, and the action dialogs of receipts, supplier returns and openings; `components/DocumentAttachments.tsx`, `StockMoves.tsx`, `StockMovementCells.tsx`; `lib/stock-view.ts`, `stock-card-view.ts`, `stock-card-print.ts`; `pages/StockIssueDetailPage.tsx`, `AdministrationHomePage.tsx`, `ItemCardPage.tsx`; `routes.tsx`; `app-icon.tsx` | changed | P6.W4a | the posting's hook; the return's evidence; the links and the words among the movements; the other side on an item's card; a tile and its icon |
-| `pages/StockReturnEditorPage.tsx`; `components/StockReturnLineFields.tsx`; `lib/stock-return-form.ts`, `stock-return-refusals.ts`; `routes.tsx`; `pages/StockIssueDetailPage.tsx`, `StockReturnDetailPage.tsx` | new; changed | P6.W4b | the editor, and the buttons that open it |
+| `api/stock-returns-api.ts`, `-queries.ts`; `pages/StockReturnsPage.tsx`, `StockReturnDetailPage.tsx`; `components/StockReturnActionDialogs.tsx`, `IssueReturns.tsx`, `IssueChip.tsx`, `DamagedMark.tsx`; `lib/stock-return-view.ts`, `stock-return-refusals.ts` | new | P6.W4a | the register, the record, an issue's returns; what the posting refuses, worded |
+| `components/use-posting.ts`, new, and the action dialogs of receipts, supplier returns and openings; `components/DocumentAttachments.tsx`, `StockMoves.tsx`; `lib/stock-view.ts`, `stock-card-view.ts`, `stock-card-print.ts`, `stock-integrity-view.ts`; `api/administration-keys.ts`; `pages/StockIssueDetailPage.tsx`, `AdministrationHomePage.tsx`, `ItemCardPage.tsx`; `routes.tsx`; `app-icon.tsx` | changed | P6.W4a | the posting's hook; the return's evidence; the links and the words among the movements; the other side on an item's card; a tile and its icon |
+| `pages/StockReturnEditorPage.tsx`; `components/StockReturnLineFields.tsx`; `lib/stock-return-form.ts`; `lib/stock-return-refusals.ts`, `stock-return-view.ts`; `routes.tsx`; `pages/StockIssueDetailPage.tsx`, `StockReturnDetailPage.tsx` | new; changed | P6.W4b | the editor, and the buttons that open it |
 | `components/StockIssueActionDialogs.tsx`, `CancelRemainderDialog.tsx`; `lib/remainder-form.ts`, `refusals.ts`; the two records; `AdministrationHomePage.tsx` | changed | P6.W5a | the posting; the remainder cancel; the items at their minimum |
 | `lib/stock-issue-print.ts`, `stock-return-print.ts`; `components/StockDocumentSignedCopies.tsx`; the two records and their `api/` | new; changed | P6.W5b | the two papers and their signed copies |
 | `components/IssuedOnPaperNote.tsx`; `i18n.ts` | changed | P6.8 | §9.4 |

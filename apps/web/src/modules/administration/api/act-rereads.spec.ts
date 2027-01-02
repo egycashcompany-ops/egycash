@@ -26,6 +26,8 @@ import * as adjustmentsApi from './stock-adjustments-api';
 import * as adjustments from './stock-adjustments-queries';
 import * as issuesApi from './stock-issues-api';
 import * as issues from './stock-issues-queries';
+import * as takenBackApi from './stock-returns-api';
+import * as takenBack from './stock-returns-queries';
 import * as returnsApi from './supplier-returns-api';
 import * as returns from './supplier-returns-queries';
 
@@ -36,6 +38,7 @@ vi.mock('./purchase-requests-api');
 vi.mock('./rfqs-api');
 vi.mock('./stock-adjustments-api');
 vi.mock('./stock-issues-api');
+vi.mock('./stock-returns-api');
 vi.mock('./supplier-returns-api');
 
 beforeEach(() => {
@@ -83,6 +86,13 @@ const ISSUES = [
   administrationKeys.stockIssues,
   administrationKeys.materialRequests,
   administrationKeys.stockReturns,
+  administrationKeys.stock,
+];
+/** A return's posting puts its goods back on the stock, and says so on its issue and its request. */
+const TAKEN_BACK = [
+  administrationKeys.stockReturns,
+  administrationKeys.stockIssues,
+  administrationKeys.materialRequests,
   administrationKeys.stock,
 ];
 interface Act {
@@ -298,6 +308,25 @@ const ACTS: Case[] = [
   ['write a stock issue', issues.useCreateStockIssue, issuesApi.createStockIssue, ISSUES],
   ['edit a stock issue', issues.useUpdateStockIssue, issuesApi.updateStockIssue, ISSUES],
   ['cancel a stock issue', issues.useCancelStockIssue, issuesApi.cancelStockIssue, ISSUES],
+  ['post a stock return', takenBack.usePostStockReturn, takenBackApi.postStockReturn, TAKEN_BACK],
+  [
+    'cancel a stock return',
+    takenBack.useCancelStockReturn,
+    takenBackApi.cancelStockReturn,
+    TAKEN_BACK,
+  ],
+  [
+    'add a file to a stock return',
+    takenBack.useAddStockReturnAttachment,
+    takenBackApi.addStockReturnAttachment,
+    TAKEN_BACK,
+  ],
+  [
+    'remove a file of a stock return',
+    takenBack.useRemoveStockReturnAttachment,
+    takenBackApi.removeStockReturnAttachment,
+    TAKEN_BACK,
+  ],
 ];
 
 /** What the act re-read after `error`, or after it was taken. */
@@ -330,7 +359,7 @@ const unanswered = async (onLine: boolean): Promise<Error> => {
   return error as Error;
 };
 
-describe('an act on a request of either kind, an RFQ, an adjustment, an opening, a receipt or a return', () => {
+describe('an act on a request of either kind, an RFQ, an adjustment, an opening, a receipt, an issue or a return of either kind', () => {
   it.each(ACTS)(
     're-reads what it changes when it was taken, and when it may have been: %s',
     async (_act, useAct, send, all) => {
@@ -382,6 +411,34 @@ describe('a material request’s write refused (P6.W1a, P6.W1b, P6.W2)', () => {
         ErrorCodes.ADMINISTRATION_APPROVAL_CHAIN_MISSING,
         ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES,
       ])
+        expect(await refused(code), code).toEqual([]);
+    },
+  );
+});
+
+describe('a stock return’s write refused (P6.W4a)', () => {
+  const {
+    ADMINISTRATION_INVALID_TRANSITION: ENDED,
+    ADMINISTRATION_ITEM_UNIT_CHANGED: UNIT,
+    ADMINISTRATION_STOCK_ROW_NOT_READY: NOT_READY,
+    ADMINISTRATION_TRANSITION_BLOCKED: BLOCKED,
+    ADMINISTRATION_WAREHOUSE_INACTIVE: RETIRED,
+    VALIDATION_FAILED,
+  } = ErrorCodes;
+  it.each(
+    ACTS.flatMap(([name, useAct, send, all]) =>
+      all === TAKEN_BACK ? [{ name, useAct, send }] : [],
+    ),
+  )(
+    're-reads the return where the refusal says that it moved on, and its posting what refused it: $name',
+    async ({ name, useAct, send }) => {
+      const refused = (code: string): Promise<unknown[]> =>
+        after(useAct, send, new ApiError(code, 'x', 422));
+      expect(await refused(ENDED)).toEqual(TAKEN_BACK);
+      for (const code of [BLOCKED, UNIT, RETIRED])
+        expect(await refused(code), code).toEqual(name.startsWith('post') ? TAKEN_BACK : []);
+      // A row of the stock not ready is asked for again as it stands.
+      for (const code of [NOT_READY, VALIDATION_FAILED])
         expect(await refused(code), code).toEqual([]);
     },
   );

@@ -840,12 +840,12 @@ describe('the sidebar', () => {
     ]);
   });
 
-  it('the super-admin sees the module’s fifteen rows, under its own category', async () => {
+  it('the super-admin sees the module’s sixteen rows, under its own category', async () => {
     const sidebar = await sidebarOf(world.adminToken);
     // Phase 1's five, the registers of the purchase requests (P2.W1), the RFQs (P3.W1) and the
     // purchase orders (P4.W1), the stock (P5.W1a), the goods receipts (P5.W3a), the supplier returns
-    // (P5.W4a), the stock adjustments (P5.W1b), the material requests (P6.W1a), the stock issues (P6.W3a)
-    // and the policy (P3.W3).
+    // (P5.W4a), the stock adjustments (P5.W1b), the material requests (P6.W1a), the stock issues
+    // (P6.W3a), the stock returns (P6.W4a) and the policy (P3.W3).
     expect(sidebar.get('Administrative Affairs')).toEqual([
       '/administration',
       '/administration/warehouses',
@@ -861,6 +861,7 @@ describe('the sidebar', () => {
       '/administration/stock-adjustments',
       '/administration/material-requests',
       '/administration/stock-issues',
+      '/administration/stock-returns',
       '/administration/procurement-policy',
     ]);
     // Never filed under System Administration, whose English name it must not take.

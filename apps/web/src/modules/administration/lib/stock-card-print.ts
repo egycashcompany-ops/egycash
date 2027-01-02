@@ -60,6 +60,7 @@ const partyOf = (movement: AdministrationItemCardRowDto): string => {
   const party = itemCardParty(movement);
   if (party === null) return '—';
   if ('supplier' in party) return localized(party.supplier, 'ar');
+  if ('department' in party) return localized(party.department, 'ar');
   const { reasonKey, reason } = party;
   return [reasonKey === null ? null : word(reasonKey), reason]
     .filter((part) => part !== null)

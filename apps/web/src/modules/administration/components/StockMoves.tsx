@@ -1,8 +1,9 @@
 // The lines that a stock document's posting moves, as the dialog that posts it lists them (P5 plan §9.4): a
 // stock adjustment's last approval (P5.W1b), an opening balance's posting (P5.W2), a supplier return's and a
-// goods receipt's (P5.W4). Each line is its item, its quantity in the unit it was written in, and what stands
-// in its way. No cost is among them (OD-37 A). The mark of a unit that changed since stands on the records
-// too. A return says nothing of a unit: the server names none on its lines.
+// goods receipt's (P5.W4), and a stock return's (P6.W4a). Each line is its item, its quantity in the unit it
+// was written in, and what stands in its way. No cost is among them (OD-37 A). The mark of a unit that changed
+// since stands on the records too. A supplier return says nothing of a unit: the server names none on its
+// lines.
 import { type ReactNode } from 'react';
 import {
   type AdministrationGoodsReceiptLineDto,
@@ -10,6 +11,7 @@ import {
   type AdministrationOpeningBalanceLineDto,
   type AdministrationStockAdjustmentLineDto,
   type AdministrationStockIssueLineDto,
+  type AdministrationStockReturnLineDto,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -17,8 +19,11 @@ import { useAppSelector } from '../../../store';
 import { formatNumber, localized } from '../../../shared/lib/format';
 import { isolatedLabel } from './DocumentAttachments';
 
-/** Whose lines they are, which names their marks: `data-adjustment-moves`, `data-receipt-moves`. */
-type MovingDocument = 'adjustment' | 'opening' | 'receipt' | 'return';
+/**
+ * Whose lines they are, which names their marks: `data-adjustment-moves`, `data-receipt-moves`. `return` is a
+ * supplier return, and `stock-return` what came back of a stock issue.
+ */
+type MovingDocument = 'adjustment' | 'opening' | 'receipt' | 'return' | 'stock-return';
 /** Those whose lines say which unit their item has now: a material request's too, which moves nothing. */
 type UnitDocument = Exclude<MovingDocument, 'return'> | 'issue' | 'material';
 
@@ -44,13 +49,17 @@ const UNIT_WORDS: Readonly<Record<UnitDocument, { now: string; unread: string }>
     now: 'administration.materialRequests.lines.unitNow',
     unread: 'administration.materialRequests.lines.unitChanged',
   },
+  'stock-return': {
+    now: 'administration.stockReturns.lines.unitNow',
+    unread: 'administration.stockReturns.lines.unitChanged',
+  },
 };
 
 /**
  * That a line's item is no longer counted in the unit its quantity was written in, with the one it has now:
  * nothing is posted of it, nor a material request sent, until it is written again; on a goods receipt, whose
- * lines are in the order's unit, until the item's unit is put back; or, on a stock issue, whose lines are in
- * the request's, at all: what is left is asked for again.
+ * lines are in the order's unit, and on a stock return, whose lines are in its issue's, until the item's unit
+ * is put back; or, on a stock issue, whose lines are in the request's, at all: what is left is asked for again.
  */
 export const StockUnitMark = ({
   of,
@@ -62,7 +71,8 @@ export const StockUnitMark = ({
     | AdministrationMaterialRequestLineDto
     | AdministrationOpeningBalanceLineDto
     | AdministrationStockAdjustmentLineDto
-    | AdministrationStockIssueLineDto,
+    | AdministrationStockIssueLineDto
+    | AdministrationStockReturnLineDto,
     'unitNow'
   >;
 }): JSX.Element | null => {
@@ -97,7 +107,7 @@ export const StockMoves = <Line extends MovingLine>({
 }: {
   of: MovingDocument;
   lines: readonly Line[];
-  /** Which way a line moves its item, where the document's lines do not all go in. */
+  /** What stands before its quantity: which way it moves its item, or the condition it came back in. */
   kindOf?: (line: Line) => string;
   /** What else stands in a line's way, under its unit's mark. */
   markOf?: (line: Line) => ReactNode;

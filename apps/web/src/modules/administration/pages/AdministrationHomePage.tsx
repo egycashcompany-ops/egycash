@@ -26,7 +26,8 @@
 // keeper may have alone (P5.W3a, P5 plan §9.4). The supplier returns add a tile and no count (P5.W4a). The
 // material requests add a tile and the count of those awaiting a decision (P6.W1a, P6 plan §9.4). The stock
 // issues add a tile, and the count of the requests awaiting issue (P6.W3a): a count of the requests' own
-// register, so it takes the key that reads them as well as the one that issues.
+// register, so it takes the key that reads them as well as the one that issues. The stock returns add a tile
+// and no count (P6.W4a).
 import { type ComponentType, type SVGProps } from 'react';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -43,6 +44,7 @@ import {
   ChatIcon,
   ClipboardIcon,
   CogIcon,
+  CornerDownIcon,
   EditIcon,
   FileIcon,
   InboxIcon,
@@ -171,6 +173,13 @@ export const ADMINISTRATION_SHORTCUTS: Shortcut[] = [
     descKey: 'administration.home.cards.stockIssues',
     icon: UploadIcon,
     permission: 'administrationStockIssue.view',
+  },
+  {
+    to: '/administration/stock-returns',
+    titleKey: 'administration.nav.stockReturns',
+    descKey: 'administration.home.cards.stockReturns',
+    icon: CornerDownIcon,
+    permission: 'administrationStockReturn.view',
   },
   {
     to: '/administration/procurement-policy',

@@ -19,6 +19,7 @@ import {
   ClipboardIcon,
   CogIcon,
   ComplianceIcon,
+  CornerDownIcon,
   EditIcon,
   FileIcon,
   FolderIcon,
@@ -125,13 +126,15 @@ const REGISTRY: Record<string, NavIcon> = {
   // Administrative Affairs (P1a.W), registered with the rows that name them: the box is the
   // module tile (OD-62.1 A) and its Items row, what the stores keep; the shed is its Warehouses row,
   // the trolley its Purchase orders (P4.W1), the pencil its Stock adjustments (P5.W1b), the arrow
-  // back its Supplier returns (P5.W4a), and the arrow up its Stock issues (P6.W3a).
+  // back its Supplier returns (P5.W4a), the arrow up its Stock issues (P6.W3a), and the one that turns
+  // at a corner its Stock returns (P6.W4a).
   box: BoxIcon,
   warehouse: WarehouseIcon,
   cart: CartIcon,
   edit: EditIcon,
   undo: ReturnIcon,
   upload: UploadIcon,
+  corner: CornerDownIcon,
   // Marketing and Contracts (M1): its module tile.
   handshake: HandshakeIcon,
 };

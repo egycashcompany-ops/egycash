@@ -38,6 +38,8 @@ import {
   stockAdjustmentsAwaitingDecisionKey,
   stockIssueKey,
   stockIssueListKey,
+  stockReturnKey,
+  stockReturnListKey,
   supplierKey,
   supplierListKey,
   supplierReturnKey,
@@ -63,6 +65,7 @@ import {
   STOCK_ADJUSTMENT_SIGNED_COPY_REREADS,
 } from './api/stock-adjustments-queries';
 import { STOCK_ISSUE_SUBTREES } from './api/stock-issues-queries';
+import { STOCK_RETURN_SUBTREES } from './api/stock-returns-queries';
 import {
   SUPPLIER_RETURN_ACT_REREADS,
   SUPPLIER_RETURN_SIGNED_COPY_REREADS,
@@ -679,7 +682,7 @@ describe('the stock issue’s realtime row', () => {
   });
 });
 
-// P6.4a: the stock returns' topic (P6 plan §10.1).
+// P6.4a: the stock returns' topic (P6 plan §10.1), read by their screens from P6.W4a.
 describe('the stock return’s realtime row', () => {
   const returns = [...administrationKeys.stockReturns];
 
@@ -696,6 +699,15 @@ describe('the stock return’s realtime row', () => {
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(returns)),
     );
     expect(reaching).toEqual(['administration.stockReturn']);
+  });
+
+  it('is re-read by its own writes with what a posting moves, and reaches the register and every record (P6.W4a)', () => {
+    const written = STOCK_RETURN_SUBTREES.map((key) => [...key]);
+    for (const key of keysForTopic('administration.stockReturn'))
+      expect(written).toContainEqual(key);
+    for (const key of [stockReturnListKey({ page: 1 }), stockReturnKey('rt-1')]) {
+      expect(key.slice(0, 2)).toEqual(returns);
+    }
   });
 });
 

@@ -22723,6 +22723,7 @@ const en: Record<string, string> = {
   'administration.stockIssues.fields.recipient': 'Recipient',
   'administration.stockIssues.fields.recipientDepartment': 'Recipient’s department',
   'administration.stockIssues.noLines': 'This stock issue has no lines yet.',
+  'administration.stockIssues.returns.title': 'Returns of this stock issue',
   'administration.stockIssues.unread':
     'This stock issue could not be read again — the page shows it as it was last read, and it may have changed since.',
   'administration.stockIssues.lines.overLeft':
@@ -22797,6 +22798,89 @@ const en: Record<string, string> = {
     'This stock issue was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
   'administration.stockIssues.editor.staleUnread':
     'This stock issue was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
+  // The stock returns (P6.W4a): their register, the record with its evidence and its two acts, what a refusal
+  // says, and the home’s tile (administration-module-phase-6.md §9.4). What every stock document says alike is
+  // said in the stock adjustments’ words, and what a return to a supplier says of a line in the supplier
+  // returns’.
+  'administration.nav.stockReturns': 'Stock returns',
+  'administration.home.cards.stockReturns':
+    'What came back to the warehouses of what they had issued, and who brought it.',
+  'administration.stockReturns.searchPlaceholder': 'Return or issue number',
+  'administration.stockReturns.postedIssues': 'Posted stock issues',
+  'administration.stockReturns.filters.issueIs': 'Stock issue:',
+  'administration.stockReturns.filters.issue': 'A chosen stock issue',
+  'administration.stockReturns.filters.clearIssue': 'Clear the stock issue filter',
+  'administration.stockReturns.empty.filtered': 'No stock returns match these filters.',
+  'administration.stockReturns.empty.none': 'No stock returns yet.',
+  'administration.stockReturns.empty.noneCreate':
+    'No stock returns yet — start from a posted stock issue.',
+  'administration.stockReturns.hasDamaged': 'Has damaged goods',
+  'administration.stockReturns.sections.return': 'Stock return',
+  'administration.stockReturns.fields.issue': 'Stock issue',
+  'administration.stockReturns.fields.returnedBy': 'Returned by',
+  'administration.stockReturns.fields.returnedByDepartment': 'Returner’s department',
+  'administration.stockReturns.noLines': 'This stock return has no lines yet.',
+  'administration.stockReturns.unread':
+    'This stock return could not be read again — the page shows it as it was last read, and it may have changed since.',
+  'administration.stockReturns.damagedOnHand':
+    'What came back damaged went on the warehouse’s balance, and stays on it until a write-off takes it off.',
+  'administration.stockReturns.conditions.good': 'Good',
+  'administration.stockReturns.conditions.damaged': 'Damaged',
+  'administration.stockReturns.reasonCodes.surplus': 'Surplus',
+  'administration.stockReturns.reasonCodes.issuedInError': 'Issued in error',
+  'administration.stockReturns.reasonCodes.defective': 'Defective',
+  'administration.stockReturns.reasonCodes.other': 'Other',
+  'administration.stockReturns.lines.condition': 'Condition',
+  'administration.stockReturns.lines.unitNow':
+    'This item is now counted in {{unit}}; this line is in the stock issue’s unit, so the stock return is not posted until the unit is put back.',
+  'administration.stockReturns.lines.unitChanged':
+    'This item’s unit has changed since the stock issue was written, so the stock return is not posted until it is put back.',
+  'administration.stockReturns.acts.post': 'Post',
+  'administration.stockReturns.acts.cancel': 'Cancel stock return',
+  'administration.stockReturns.reasons.outOfReach':
+    'Your permission for this act does not reach this stock return — its warehouse’s branch, or the branch chosen in the top bar.',
+  'administration.stockReturns.dialogs.post.title': 'Post stock return',
+  'administration.stockReturns.dialogs.post.body':
+    'These quantities are added to the warehouse’s balance. A posted stock return is never edited.',
+  'administration.stockReturns.dialogs.post.damaged':
+    'What came back damaged is added too, and stays on the balance until a write-off takes it off.',
+  'administration.stockReturns.dialogs.post.unread':
+    'The stock return could not be read again, so it cannot be posted now. Close this window, then press “Retry” on the page.',
+  'administration.stockReturns.dialogs.post.landed':
+    'This posting is recorded in your name — check the stock return on this page.',
+  'administration.stockReturns.dialogs.post.overtaken':
+    'The server did not confirm your posting. Another user posted this stock return.',
+  'administration.stockReturns.dialogs.post.notFound':
+    'Either this stock return or the employee who returned the items could not be found. If that employee was removed from the employee records, cancel this stock return.',
+  'administration.stockReturns.dialogs.cancel.body':
+    'A cancelled stock return stays listed with no number and cannot be reopened. Neither the warehouse’s balance nor what is left to return of the stock issue changes.',
+  'administration.stockReturns.dialogs.cancel.landed':
+    'This cancellation is recorded in your name — check the stock return on this page.',
+  'administration.stockReturns.dialogs.cancel.overtaken':
+    'The server did not confirm your cancellation. Another user cancelled this stock return.',
+  'administration.stockReturns.outcomes.posted': 'Stock return posted',
+  'administration.stockReturns.outcomes.cancelled': 'Stock return cancelled',
+  'administration.stockReturns.outcomes.gone': 'You can no longer open this stock return.',
+  'administration.stockReturns.refusals.stale':
+    'This stock return changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.stockReturns.refusals.staleUnread':
+    'This stock return changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
+  'administration.stockReturns.refusals.moved':
+    'This stock return changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.stockReturns.refusals.noLines':
+    'Add at least one line before posting the stock return.',
+  'administration.stockReturns.refusals.notPosted':
+    'This stock issue is not posted, so no stock return is written on it.',
+  'administration.stockReturns.refusals.unknownLine': 'This line is not on the stock issue.',
+  'administration.stockReturns.refusals.duplicateLine':
+    'This line is on the stock return twice. Keep it once.',
+  'administration.stockReturns.attachments.none': 'No files were attached to this stock return.',
+  'administration.stockReturns.attachments.full':
+    'The stock return holds 20 files, as many as it takes — remove one to attach another.',
+  'administration.stockReturns.attachments.labelHint':
+    'What the file is — such as a photo of the damage.',
+  'administration.stockReturns.attachments.removeBody':
+    'The file leaves this stock return’s documents. It stays in the system’s records.',
   // The opening balances (P5.W2): the register, the record with its evidence and its two acts, what a
   // refusal says, and the draft's editor (§9.4).
   'administration.openingBalances.title': 'Opening balances',
@@ -46222,6 +46306,7 @@ const ar: Record<string, string> = {
   'administration.stockIssues.fields.recipient': 'المستلم',
   'administration.stockIssues.fields.recipientDepartment': 'إدارة المستلم',
   'administration.stockIssues.noLines': 'لا توجد بنود في إذن الصرف هذا بعد.',
+  'administration.stockIssues.returns.title': 'مرتجعات هذا الإذن',
   'administration.stockIssues.unread':
     'تعذّرت قراءة إذن الصرف من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
   'administration.stockIssues.lines.overLeft': 'الكمية أكبر من المتبقي للصرف الآن: {{qty}}.',
@@ -46292,6 +46377,85 @@ const ar: Record<string, string> = {
     'حُفظ إذن الصرف هذا في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
   'administration.stockIssues.editor.staleUnread':
     'حُفظ إذن الصرف هذا في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
+  // مرتجعات الصرف (P6.W4a): السجل، وصفحة المرتجع ومستنداته والترحيل والإلغاء، وما يقال عند الرفض، وبطاقة
+  // الرئيسية. ما يُقال عن كل مستندات المخازن يُقال بكلمات التسويات المخزنية، وما يُقال عن بند مرتجع المشتريات
+  // يُقال بكلماته.
+  'administration.nav.stockReturns': 'مرتجعات الصرف',
+  'administration.home.cards.stockReturns': 'ما عاد إلى المخازن مما صرفته، ومن أعاده.',
+  'administration.stockReturns.searchPlaceholder': 'رقم المرتجع أو إذن الصرف',
+  'administration.stockReturns.postedIssues': 'أذون الصرف المُرحَّلة',
+  'administration.stockReturns.filters.issueIs': 'إذن الصرف:',
+  'administration.stockReturns.filters.issue': 'إذن صرف محدَّد',
+  'administration.stockReturns.filters.clearIssue': 'إلغاء التصفية بإذن الصرف',
+  'administration.stockReturns.empty.filtered': 'لا توجد مرتجعات صرف مطابقة لعوامل التصفية.',
+  'administration.stockReturns.empty.none': 'لا توجد مرتجعات صرف بعد.',
+  'administration.stockReturns.empty.noneCreate':
+    'لا توجد مرتجعات صرف بعد — ابدأ من إذن صرف مُرحَّل.',
+  'administration.stockReturns.hasDamaged': 'يوجد تالف',
+  'administration.stockReturns.sections.return': 'بيانات المرتجع',
+  'administration.stockReturns.fields.issue': 'إذن الصرف',
+  'administration.stockReturns.fields.returnedBy': 'من أعاد الأصناف',
+  'administration.stockReturns.fields.returnedByDepartment': 'إدارة من أعاد الأصناف',
+  'administration.stockReturns.noLines': 'لا توجد بنود في هذا المرتجع بعد.',
+  'administration.stockReturns.unread':
+    'تعذّرت قراءة المرتجع من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
+  'administration.stockReturns.damagedOnHand':
+    'دخلت الأصناف المرتجعة التالفة رصيد المخزن، وتبقى فيه حتى تُسجَّل لها تسوية هالك.',
+  'administration.stockReturns.conditions.good': 'سليم',
+  'administration.stockReturns.conditions.damaged': 'تالف',
+  'administration.stockReturns.reasonCodes.surplus': 'زائد عن الحاجة',
+  'administration.stockReturns.reasonCodes.issuedInError': 'صُرف خطأً',
+  'administration.stockReturns.reasonCodes.defective': 'عيب في الصنف',
+  'administration.stockReturns.reasonCodes.other': 'أخرى',
+  'administration.stockReturns.lines.condition': 'حالة الصنف',
+  'administration.stockReturns.lines.unitNow':
+    'أصبحت وحدة هذا الصنف {{unit}}، وكمية هذا البند بوحدة إذن الصرف، فلا يُرحَّل المرتجع حتى تُعاد الوحدة كما كانت.',
+  'administration.stockReturns.lines.unitChanged':
+    'تغيَّرت وحدة هذا الصنف بعد كتابة إذن الصرف، فلا يُرحَّل المرتجع حتى تُعاد كما كانت.',
+  'administration.stockReturns.acts.post': 'ترحيل',
+  'administration.stockReturns.acts.cancel': 'إلغاء مرتجع الصرف',
+  'administration.stockReturns.reasons.outOfReach':
+    'لا تمتد صلاحيتك لهذا الإجراء إلى هذا المرتجع — إلى فرع مخزنه، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.stockReturns.dialogs.post.title': 'ترحيل مرتجع الصرف',
+  'administration.stockReturns.dialogs.post.body':
+    'تُضاف كميات هذه البنود إلى رصيد المخزن، ولا يمكن تعديل المرتجع بعد ترحيله أبدًا.',
+  'administration.stockReturns.dialogs.post.damaged':
+    'تُضاف الأصناف التالفة أيضًا، وتبقى في الرصيد حتى تُسجَّل لها تسوية هالك.',
+  'administration.stockReturns.dialogs.post.unread':
+    'تعذّرت قراءة المرتجع من جديد، فلا يمكن ترحيله الآن. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة.',
+  'administration.stockReturns.dialogs.post.landed':
+    'هذا الترحيل مسجَّل باسمك — راجع المرتجع في هذه الصفحة.',
+  'administration.stockReturns.dialogs.post.overtaken':
+    'لم يؤكد الخادم ترحيلك هذا المرتجع، وقد رحَّله مستخدم آخر.',
+  'administration.stockReturns.dialogs.post.notFound':
+    'تعذّر العثور على هذا المرتجع أو على من أعاد أصنافه. إن كان من أعادها قد حُذف من سجلات الموظفين، فألغِ هذا المرتجع.',
+  'administration.stockReturns.dialogs.cancel.body':
+    'يبقى المرتجع الملغى ظاهرًا في السجل بلا رقم، ولا يمكن إعادة فتحه، ولا يتغير به رصيد المخزن ولا المتاح للإرجاع من إذن الصرف.',
+  'administration.stockReturns.dialogs.cancel.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع المرتجع في هذه الصفحة.',
+  'administration.stockReturns.dialogs.cancel.overtaken':
+    'لم يؤكد الخادم إلغاءك هذا المرتجع، وقد ألغاه مستخدم آخر.',
+  'administration.stockReturns.outcomes.posted': 'رُحِّل مرتجع الصرف',
+  'administration.stockReturns.outcomes.cancelled': 'أُلغي مرتجع الصرف',
+  'administration.stockReturns.outcomes.gone': 'لم يعد بإمكانك فتح هذا المرتجع.',
+  'administration.stockReturns.refusals.stale':
+    'تغيّر المرتجع بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
+  'administration.stockReturns.refusals.staleUnread':
+    'تغيّر المرتجع بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
+  'administration.stockReturns.refusals.moved':
+    'تغيّر المرتجع بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
+  'administration.stockReturns.refusals.noLines': 'أضف بندًا واحدًا على الأقل قبل ترحيل المرتجع.',
+  'administration.stockReturns.refusals.notPosted':
+    'إذن الصرف هذا غير مُرحَّل، فلا يُكتب عليه مرتجع.',
+  'administration.stockReturns.refusals.unknownLine': 'هذا البند ليس في إذن الصرف.',
+  'administration.stockReturns.refusals.duplicateLine':
+    'هذا البند مكرر في المرتجع. أبقِه مرة واحدة.',
+  'administration.stockReturns.attachments.none': 'لم تُرفق بهذا المرتجع أي ملفات.',
+  'administration.stockReturns.attachments.full':
+    'يضم المرتجع عشرين ملفًا، وهو أقصى ما يتسع له — أزِل أحدها لإرفاق غيره.',
+  'administration.stockReturns.attachments.labelHint': 'ما هذا الملف — مثل صورة التلف.',
+  'administration.stockReturns.attachments.removeBody':
+    'يُزال الملف من مستندات هذا المرتجع، ويبقى محفوظًا في سجلات النظام.',
   // الأرصدة الافتتاحية (P5.W2): السجل، وصفحة الرصيد ومستنداته والترحيل والإلغاء، وما يقال عند الرفض،
   // ثم محرر المسودة.
   'administration.openingBalances.title': 'الأرصدة الافتتاحية',

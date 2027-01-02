@@ -37,6 +37,8 @@ import {
   ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS,
   ADMINISTRATION_STOCK_INTEGRITY_CHECKS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
+  ADMINISTRATION_STOCK_RETURN_CONDITIONS,
+  ADMINISTRATION_STOCK_RETURN_REASONS,
   ADMINISTRATION_SUPPLIER_RETURN_REASONS,
   ADMINISTRATION_WAREHOUSE_TYPES,
   type Locale,
@@ -59,8 +61,10 @@ import {
 import { GOODS_RECEIPT_RECORD_ACTS } from './lib/goods-receipt-view';
 import { MATERIAL_REFUSAL_KEYS } from './lib/material-request-refusals';
 import { ISSUE_REFUSAL_KEYS } from './lib/stock-issue-refusals';
+import { STOCK_RETURN_REFUSAL_KEYS } from './lib/stock-return-refusals';
 import { MATERIAL_RECORD_ACTS } from './lib/material-request-view';
 import { STOCK_ISSUE_RECORD_ACTS } from './lib/stock-issue-view';
+import { STOCK_RETURN_RECORD_ACTS } from './lib/stock-return-view';
 import { PURCHASE_ORDER_RECORD_ACTS } from './lib/purchase-order-view';
 import { REQUEST_RECORD_ACTS } from './lib/purchase-request-view';
 import { OFFER_MARKS, RFQ_RECORD_ACTS } from './lib/rfq-view';
@@ -366,6 +370,46 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'lines.askedNotes',
     ].map((word) => `administration.stockIssues.${word}`),
   },
+  // A stock return's acts and why the API holds one, in which condition and why its goods came back, what an
+  // empty register says, what its acts say when they are refused, and what became of one no answer came to
+  // (P6.W4a).
+  {
+    name: 'stock return act',
+    keys: STOCK_RETURN_RECORD_ACTS.map((act) => `administration.stockReturns.acts.${act}`),
+  },
+  // Nobody decides a return, and nobody is held from posting their own.
+  { name: 'stock return act reason', keys: ['administration.stockReturns.reasons.outOfReach'] },
+  {
+    name: 'the condition goods came back in',
+    keys: ADMINISTRATION_STOCK_RETURN_CONDITIONS.map(
+      (condition) => `administration.stockReturns.conditions.${condition}`,
+    ),
+  },
+  {
+    name: 'why goods came back',
+    keys: ADMINISTRATION_STOCK_RETURN_REASONS.map(
+      (reason) => `administration.stockReturns.reasonCodes.${reason}`,
+    ),
+  },
+  {
+    name: 'an empty register of stock returns',
+    keys: ['filtered', 'none', 'noneCreate'].map(
+      (word) => `administration.stockReturns.empty.${word}`,
+    ),
+  },
+  {
+    name: 'a stock return’s act refused, or answered by none',
+    keys: [
+      'refusals.stale',
+      'refusals.staleUnread',
+      'refusals.moved',
+      'dialogs.post.notFound',
+      ...['post', 'cancel'].flatMap((act) =>
+        ['landed', 'overtaken'].map((word) => `dialogs.${act}.${word}`),
+      ),
+    ].map((word) => `administration.stockReturns.${word}`),
+  },
+  { name: 'a stock return refusal’s detail', keys: STOCK_RETURN_REFUSAL_KEYS },
   // An adjustment's pill, the acts its record draws and why the API holds one of them, its steps, what
   // its refusals say, what became of an act no answer came to, and what its evidence lacks (P5.W1b).
   {
@@ -741,6 +785,7 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'stockAdjustments',
       'materialRequests',
       'stockIssues',
+      'stockReturns',
       'procurementPolicy',
     ].map((page) => `administration.nav.${page}`),
   },
@@ -864,6 +909,9 @@ describe('a toast’s title is read whole on a phone', () => {
       'stockIssues.outcomes.cancelled',
       // P6.W3b.
       'stockIssues.updated',
+      // P6.W4a.
+      'stockReturns.outcomes.posted',
+      'stockReturns.outcomes.cancelled',
       // P5.W6a.
       'stock.exportFailed',
       'stock.movements.exportFailed',
@@ -1238,6 +1286,11 @@ describe('the stock’s words that would mislead by another', () => {
     ['supplierReturns.reasonCodes.expired', 'منتهي الصلاحية', 'Expired'],
     ['supplierReturns.reasonCodes.entryError', 'خطأ في إدخال الاستلام', 'Receipt typed wrong'],
     ['supplierReturns.reasonCodes.other', 'أخرى', 'Other'],
+    // Why goods came back to the store, in the words of the movements' file (P6.W4a).
+    ['stockReturns.reasonCodes.surplus', 'زائد عن الحاجة', 'Surplus'],
+    ['stockReturns.reasonCodes.issuedInError', 'صُرف خطأً', 'Issued in error'],
+    ['stockReturns.reasonCodes.defective', 'عيب في الصنف', 'Defective'],
+    ['stockReturns.reasonCodes.other', 'أخرى', 'Other'],
     // How an order ends once goods came of it, and what its paper says of a cut (P5.W5b).
     ['purchaseOrders.acts.close', 'إنهاء أمر الشراء', 'End purchase order'],
     ['purchaseOrders.dialogs.close.title', 'إنهاء أمر الشراء', 'End the purchase order'],
@@ -1489,6 +1542,32 @@ describe('the stock’s words that would mislead by another', () => {
     expect(translate('ar', 'administration.stockIssues.fields.department')).toBe('الإدارة الطالبة');
   });
 
+  it('name the two returns apart, and each of a stock return’s people and departments (P6.W4a)', () => {
+    const said = (key: string): string[] =>
+      LOCALES.map((locale) => translate(locale, `administration.${key}`));
+    expect(said('nav.stockReturns')).toEqual(['Stock returns', 'مرتجعات الصرف']);
+    expect(said('nav.supplierReturns')).toEqual(['Supplier returns', 'مرتجعات المشتريات']);
+    // Whose consumption it was is the issue's asking department; these two are of whoever brought it back.
+    expect(said('stockReturns.fields.returnedBy')).toEqual(['Returned by', 'من أعاد الأصناف']);
+    expect(said('stockReturns.fields.returnedByDepartment')).toEqual([
+      'Returner’s department',
+      'إدارة من أعاد الأصناف',
+    ]);
+    expect(said('stockReturns.conditions.good')).toEqual(['Good', 'سليم']);
+    expect(said('stockReturns.conditions.damaged')).toEqual(['Damaged', 'تالف']);
+  });
+
+  it('say of damaged goods, before the posting and after it, what takes them off the balance by its own name (P6.W4a)', () => {
+    for (const key of ['damagedOnHand', 'dialogs.post.damaged']) {
+      expect(translate('ar', `administration.stockReturns.${key}`), key).toContain(
+        translate('ar', 'administration.stock.kind.writeOff'),
+      );
+      expect(translate('en', `administration.stockReturns.${key}`).toLowerCase(), key).toContain(
+        translate('en', 'administration.stock.kind.writeOff').toLowerCase(),
+      );
+    }
+  });
+
   it('name, of an item’s card, the box that is left empty for its whole history (P5.W6b)', () => {
     expect(translate('ar', 'administration.stock.itemCard.fromStart')).toContain(
       `«${translate('ar', 'administration.stock.movements.filters.from')}»`,
@@ -1498,7 +1577,7 @@ describe('the stock’s words that would mislead by another', () => {
     );
   });
 
-  it('say, of a receipt or a supplier return out of reach, that the top bar’s branch may be why (P5.W3a, P5.W4a)', () => {
+  it('say, of a receipt or a return of either kind out of reach, that the top bar’s branch may be why (P5.W3a, P5.W4a, P6.W4a)', () => {
     for (const [locale, permission, topBar] of [
       ['ar', /صلاحيتك/u, 'الفرع المختار في الشريط العلوي'],
       ['en', /your permission/iu, 'the branch chosen in the top bar'],
@@ -1509,6 +1588,7 @@ describe('the stock’s words that would mislead by another', () => {
         'goodsReceipts.notes.sameNoteClosed',
         'goodsReceipts.notes.sameNoteDraftClosed',
         'supplierReturns.reasons.outOfReach',
+        'stockReturns.reasons.outOfReach',
       ]) {
         const words = translate(locale, `administration.${key}`);
         expect(words, key).toMatch(permission);

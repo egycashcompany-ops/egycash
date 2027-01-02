@@ -90,34 +90,18 @@ describe('the record of a difference’s document', () => {
     'materialRequest',
   ] as const;
 
-  // Its record joins with its screens, in P6.W4a.
-  const TEXT = {
-    stockReturn: ['administrationStockReturn.view'],
-  };
-  const SHOWN = KINDS.filter((kind) => !(kind in TEXT));
-
   it('stands at an address the module serves, and opens by any one of that route’s keys', () => {
-    for (const kind of SHOWN) {
+    for (const kind of KINDS) {
       const { path, openedBy } = STOCK_DIFFERENCE_DOCUMENTS[kind];
-      const route = `${(path ?? '').replace('/administration/', '')}/:id`;
+      const route = `${path.replace('/administration/', '')}/:id`;
       expect([...openedBy].sort(), kind).toEqual(opensFor(route).sort());
-      const record = `${path ?? ''}/d-1`;
+      const record = `${path}/d-1`;
       for (const key of openedBy) {
         const holds = (keys: string[]): boolean => keys.includes(key);
         expect(stockDifferencePath({ kind, id: 'd-1' }, holds), key).toBe(record);
       }
       expect(
         stockDifferencePath({ kind, id: 'd-1' }, () => false),
-        kind,
-      ).toBeNull();
-    }
-  });
-
-  it('is text for a kind that has no screens yet, whatever the reader holds', () => {
-    for (const kind of ['stockReturn'] as const) {
-      expect(STOCK_DIFFERENCE_DOCUMENTS[kind].openedBy, kind).toEqual(TEXT[kind]);
-      expect(
-        stockDifferencePath({ kind, id: 'd-1' }, () => true),
         kind,
       ).toBeNull();
     }

@@ -595,11 +595,15 @@ describe('the material request’s realtime row', () => {
     ]);
   });
 
-  it('is reached by no other topic but a stock issue’s, whose drafts and papers a request’s page names', () => {
+  it('is reached by no other topic but a stock issue’s, which a request’s page names, and a stock return’s, whose goods it says came back', () => {
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(requests)),
     );
-    expect(reaching).toEqual(['administration.materialRequest', 'administration.stockIssue']);
+    expect(reaching).toEqual([
+      'administration.materialRequest',
+      'administration.stockIssue',
+      'administration.stockReturn',
+    ]);
   });
 
   it('says what its own writes re-read, and reaches the register, what awaits a decision and every record', () => {
@@ -637,11 +641,31 @@ describe('the stock issue’s realtime row', () => {
     ]);
   });
 
-  it('is the issues’ alone: nothing ends a request while a draft issue stands on it', () => {
+  it('is the issues’ and the returns’, which an issue’s record names: nothing ends a request while a draft issue stands on it', () => {
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(issues)),
     );
-    expect(reaching).toEqual(['administration.stockIssue']);
+    expect(reaching).toEqual(['administration.stockIssue', 'administration.stockReturn']);
+  });
+});
+
+// P6.4a: the stock returns' topic (P6 plan §10.1).
+describe('the stock return’s realtime row', () => {
+  const returns = [...administrationKeys.stockReturns];
+
+  it('refetches the returns; the issues, whose record names them; and the requests, whose page says what came back', () => {
+    expect(keysForTopic('administration.stockReturn')).toEqual([
+      returns,
+      [...administrationKeys.stockIssues],
+      [...administrationKeys.materialRequests],
+    ]);
+  });
+
+  it('is the returns’ alone: what another return brings back arrives by that return’s own signal', () => {
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(returns)),
+    );
+    expect(reaching).toEqual(['administration.stockReturn']);
   });
 });
 

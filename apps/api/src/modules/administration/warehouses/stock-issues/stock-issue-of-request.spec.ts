@@ -55,7 +55,7 @@ const issue = (issueId: string, over: object = {}) => ({
   postedAt: null,
   createdBy: id(MONA),
   createdAt: new Date('2027-01-01T10:00:00.000Z'),
-  lines: [{ mrLineId: id(LINE), qty: 3 }],
+  lines: [{ mrLineId: id(LINE), qty: 3, returnedQty: 0 }],
   ...over,
 });
 
@@ -84,7 +84,7 @@ describe('the issues of a request', () => {
   });
 
   it('are told to whoever holds no key of issues, in their order, their ids held back', async () => {
-    const lines = [{ mrLineId: LINE, qty: 3 }];
+    const lines = [{ mrLineId: LINE, qty: 3, returnedQty: 0 }];
     expect(await issuesOfRequest(REQUEST, reader())).toEqual([
       {
         opens: false,

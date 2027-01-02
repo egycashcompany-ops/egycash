@@ -301,7 +301,7 @@ describe('the feature graph inside the module (§3.6)', () => {
     expect([...new Set(importers)].sort()).toEqual(['', 'warehouses/stock-issues']);
   });
 
-  it('`stock-issues` imports the request it is written on, its items, its recipient, its store and the ledger, and nothing of `procurement`; and nothing imports it but the root (P6 plan §7.3, §12.3)', () => {
+  it('`stock-issues` imports the request it is written on, its items, its recipient, its store and the ledger, and nothing of `procurement`; and nothing imports it but the root and the returns written on one, which it asks through a registry (P6 plan §1.3 item 2, §12.3)', () => {
     const ISSUES = 'warehouses/stock-issues';
     const imported = new Set(
       internal
@@ -320,6 +320,29 @@ describe('the feature graph inside the module (§3.6)', () => {
     ]);
     const importers = internal
       .filter((entry) => entry.to === ISSUES && entry.from !== ISSUES)
+      .map((entry) => entry.from);
+    expect([...new Set(importers)].sort()).toEqual(['', 'warehouses/stock-returns']);
+  });
+
+  it('`stock-returns` imports the issue it is written on, its items, who hands the goods back and its store, and nothing of `procurement`; and nothing imports it but the root (P6 plan §1.3 item 2, §12.3)', () => {
+    const RETURNS = 'warehouses/stock-returns';
+    const imported = new Set(
+      internal
+        .filter((entry) => entry.from === RETURNS && entry.to !== RETURNS)
+        .map((entry) => entry.to),
+    );
+    // What may still come back is its issue's to say, so it asks the requests nothing; of the items it
+    // takes the unit each is counted in now.
+    expect([...imported].sort()).toEqual([
+      '',
+      'catalog/items',
+      'people',
+      'shared',
+      'warehouses/stock-issues',
+      'warehouses/warehouses',
+    ]);
+    const importers = internal
+      .filter((entry) => entry.to === RETURNS && entry.from !== RETURNS)
       .map((entry) => entry.from);
     expect([...new Set(importers)]).toEqual(['']);
   });

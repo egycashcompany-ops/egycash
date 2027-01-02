@@ -61,6 +61,7 @@ import {
   stockAdjustmentFileAuthorizer,
   stockAdjustmentSweeps,
 } from './warehouses/stock-adjustments/index';
+import { stockReturnFileAuthorizer } from './warehouses/stock-returns/index';
 import { supplierReturnFileAuthorizer } from './warehouses/supplier-returns/index';
 import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
 import {
@@ -87,6 +88,8 @@ const WAITING_KEYS = [
   'administrationMaterialRequest.cancel',
   'administrationStockIssue.view',
   'administrationStockIssue.create',
+  'administrationStockReturn.view',
+  'administrationStockReturn.create',
 ];
 
 describe('administration module manifest (Administrative Affairs)', () => {
@@ -144,6 +147,8 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationStockAdjustment.view',
       'administrationStockIssue.create',
       'administrationStockIssue.view',
+      'administrationStockReturn.create',
+      'administrationStockReturn.view',
       'administrationSupplier.create',
       'administrationSupplier.edit',
       'administrationSupplier.view',
@@ -156,8 +161,8 @@ describe('administration module manifest (Administrative Affairs)', () => {
     // §6.3's order: the warehouses first (10), then the items (20), the catalogs (30), the
     // suppliers (40), the purchase requests (50), the RFQs (60, P3.2), the purchase orders (65,
     // P4.2), the stock (66, P5.2), the goods receipts (67, P5.6), the supplier returns (68, P5.7), the
-    // stock adjustments (69, P5.3a), the material requests (70, P6.1), the stock issues (71, P6.3) and,
-    // last, the procurement policy (80; 70 until P6.1).
+    // stock adjustments (69, P5.3a), the material requests (70, P6.1), the stock issues (71, P6.3), the
+    // stock returns (72, P6.4a) and, last, the procurement policy (80; 70 until P6.1).
     expect(administrationPages.map((p) => p.id)).toEqual([
       'administration.warehouses',
       'administration.items',
@@ -172,10 +177,11 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration.stock-adjustments',
       'administration.material-requests',
       'administration.stock-issues',
+      'administration.stock-returns',
       'administration.procurement-policy',
     ]);
     expect(administrationPages.map((p) => p.sortOrder)).toEqual([
-      10, 20, 30, 40, 50, 60, 65, 66, 67, 68, 69, 70, 71, 80,
+      10, 20, 30, 40, 50, 60, 65, 66, 67, 68, 69, 70, 71, 72, 80,
     ]);
     expect(administrationModule.routes.map((r) => r.prefix).sort()).toEqual([
       '/administration/catalog-items',
@@ -194,6 +200,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       '/administration/stock-balances',
       '/administration/stock-issues',
       '/administration/stock-movements',
+      '/administration/stock-returns',
       '/administration/supplier-returns',
       '/administration/suppliers',
       '/administration/warehouses',
@@ -215,6 +222,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration_stock_balances',
       'administration_stock_issues',
       'administration_stock_movements',
+      'administration_stock_returns',
       'administration_supplier_returns',
       'administration_suppliers',
       'administration_warehouses',
@@ -234,7 +242,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
 
-  it('claims nine file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’, the order for its signed copy, the stock adjustment for its evidence and its signed copy, the opening balance for its evidence, the goods receipt for what came with the goods and its signed copy, the supplier return for its evidence and its signed copy, the material request for its files (§11.3; P3.4, P4.6, P5.3a, P5.3b, P5.4, P5.6, P5.7, P5.9, P6.1)', () => {
+  it('claims ten file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’, the order for its signed copy, the stock adjustment for its evidence and its signed copy, the opening balance for its evidence, the goods receipt for what came with the goods and its signed copy, the supplier return for its evidence and its signed copy, the material request for its files, the stock return for its evidence (§11.3; P3.4, P4.6, P5.3a, P5.3b, P5.4, P5.6, P5.7, P5.9, P6.1, P6.4a)', () => {
     expect(administrationModule.fileEntityAuthorizers).toEqual([
       supplierFileAuthorizer,
       purchaseRequestFileAuthorizer,
@@ -245,6 +253,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       goodsReceiptFileAuthorizer,
       supplierReturnFileAuthorizer,
       materialRequestFileAuthorizer,
+      stockReturnFileAuthorizer,
     ]);
     expect(supplierFileAuthorizer.entityType).toBe('supplier');
     // The request's audited entity type, so the files' own pair is one the registry classifies.
@@ -257,15 +266,17 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(goodsReceiptFileAuthorizer.entityType).toBe('goodsReceipt');
     expect(supplierReturnFileAuthorizer.entityType).toBe('supplierReturn');
     expect(materialRequestFileAuthorizer.entityType).toBe('materialRequest');
-    // These five opt into the separate delete intent: the order for a copy it keeps once it closes
+    expect(stockReturnFileAuthorizer.entityType).toBe('stockReturn');
+    // These six opt into the separate delete intent: the order for a copy it keeps once it closes
     // (OD-59 (iii)), the adjustment for a file its decision rests on, the opening for the sheet its
-    // figures do, the receipt for the paper its goods came with and the return for what shows why they
-    // went back (P5 plan §4.3). Of the others a removal is asked as a write (§11.3).
+    // figures do, the receipt for the paper its goods came with and the two returns for what shows
+    // why the goods went back or came back (P5 plan §4.3; P6 plan §4.3). Of the others a removal is asked as a write (§11.3).
     expect(purchaseOrderFileAuthorizer.understandsDelete).toBe(true);
     expect(stockAdjustmentFileAuthorizer.understandsDelete).toBe(true);
     expect(openingBalanceFileAuthorizer.understandsDelete).toBe(true);
     expect(goodsReceiptFileAuthorizer.understandsDelete).toBe(true);
     expect(supplierReturnFileAuthorizer.understandsDelete).toBe(true);
+    expect(stockReturnFileAuthorizer.understandsDelete).toBe(true);
     expect(supplierFileAuthorizer.understandsDelete).toBeUndefined();
     expect(purchaseRequestFileAuthorizer.understandsDelete).toBeUndefined();
     expect(materialRequestFileAuthorizer.understandsDelete).toBeUndefined();
@@ -669,6 +680,27 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationStockIssue.create': {
         en: 'Record and post stock issues',
         ar: 'تسجيل أذون الصرف وترحيلها',
+      },
+    });
+  });
+
+  it('names the stock return’s keys and page as P6 plan §9.1 does, after the issues', () => {
+    expect(administrationPages.find((p) => p.id === 'administration.stock-returns')).toEqual({
+      id: 'administration.stock-returns',
+      moduleId: 'administration',
+      name: { en: 'Stock returns', ar: 'مرتجعات الصرف' },
+      route: '/administration/stock-returns',
+      sortOrder: 72,
+    });
+    const keys = administrationPermissions.filter(
+      (p) => p.resource === 'administrationStockReturn',
+    );
+    expect(Object.fromEntries(keys.map((p) => [p.key, p.name]))).toEqual({
+      'administrationStockReturn.view': { en: 'View stock returns', ar: 'عرض مرتجعات الصرف' },
+      // What it opens comes in two slices: the draft, and its posting (P6.4b).
+      'administrationStockReturn.create': {
+        en: 'Record and post stock returns',
+        ar: 'تسجيل مرتجعات الصرف وترحيلها',
       },
     });
   });
@@ -1193,6 +1225,12 @@ describe('the realtime topics (§19.6)', () => {
     });
   });
 
+  it('classifies stock returns on their view key — a branch record, signalled with its store’s branch (P6.4a)', () => {
+    expect(REALTIME_TOPICS['administration.stockReturn']).toEqual({
+      permission: 'administrationStockReturn.view',
+    });
+  });
+
   it('names no other topic of this module yet', () => {
     expect(
       Object.keys(REALTIME_TOPICS)
@@ -1213,6 +1251,7 @@ describe('the realtime topics (§19.6)', () => {
       'administration.stock',
       'administration.stockAdjustment',
       'administration.stockIssue',
+      'administration.stockReturn',
       'administration.supplier',
       'administration.supplierReturn',
       'administration.warehouse',
@@ -1841,7 +1880,7 @@ describe('the stock-issue routes (P6 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P6.3’s seven, each under its keys and its schema, and deletes no issue', () => {
+  it('serves its eight, each under its keys and its schema, and deletes no issue (P6.3, P6.4a)', () => {
     expect(
       routes.map((r) =>
         [
@@ -1853,8 +1892,10 @@ describe('the stock-issue routes (P6 plan §4.1)', () => {
       ),
     ).toEqual([
       'GET / administrationStockIssue.view ListAdministrationStockIssuesQuerySchema',
-      // Before `/:id`, or its word is read as an id.
+      // These two before `/:id`, or their words are read as ids. The second is also asked by whoever writes
+      // a return, who may hold no key of the issues.
       'GET /issuable-lines administrationStockIssue.create AdministrationIssuableLinesQuerySchema',
+      'GET /returnable-lines administrationStockIssue.view,administrationStockReturn.create AdministrationIssueReturnableLinesQuerySchema',
       // The list on a request's page, for whoever may open that request.
       'GET /of-request/:id administrationMaterialRequest.view,administrationMaterialRequest.approve ',
       'GET /:id administrationStockIssue.view ',
@@ -1878,6 +1919,60 @@ describe('the stock-issue routes (P6 plan §4.1)', () => {
     );
     expect(read('warehouses/stock-issues/stock-issue-request-answer.ts')).toContain(
       'registerMaterialRequestIssueReader(draftIssuesOnRequest);',
+    );
+  });
+});
+
+describe('the stock-return routes (P6 plan §4.1)', () => {
+  const source = read('warehouses/stock-returns/stock-return.routes.ts');
+  const routes = [
+    ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
+  ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
+
+  it('serves P6.4a’s eight, each under its key and its schema, and deletes no return', () => {
+    expect(
+      routes.map((r) =>
+        [
+          r.method.toUpperCase(),
+          r.path,
+          /authorize\('([^']+)'\)/.exec(r.body)?.[1] ?? '',
+          /(?:body|query): (\w+)/.exec(r.body)?.[1] ?? '',
+        ].join(' '),
+      ),
+    ).toEqual([
+      'GET / administrationStockReturn.view ListAdministrationStockReturnsQuerySchema',
+      'GET /:id administrationStockReturn.view ',
+      'POST / administrationStockReturn.create CreateAdministrationStockReturnSchema',
+      'PATCH /:id administrationStockReturn.create UpdateAdministrationStockReturnSchema',
+      'POST /:id/cancel administrationStockReturn.create CancelAdministrationStockDocumentSchema',
+      'POST /:id/attachments administrationStockReturn.create AddAdministrationStockDocumentFileSchema',
+      'GET /:id/attachments/:attachmentId administrationStockReturn.view ',
+      // It takes a file's link off a draft: no return is ever deleted.
+      'DELETE /:id/attachments/:attachmentId administrationStockReturn.create AdministrationStockDocumentFileVersionSchema',
+    ]);
+    // The key is asked before a byte of the file is read.
+    expect(routes.find((r) => r.path === '/:id/attachments' && r.method === 'post')?.body).toMatch(
+      /authorize\([^)]*\),\s*multipartUpload\(ADMINISTRATION_EVIDENCE_MAX_MB\),\s*validate\(/,
+    );
+    for (const route of routes) expect(route.body, route.path).toContain('authenticate,');
+    for (const route of routes.filter((r) => r.path.includes(':'))) {
+      const params = route.path.includes(':attachmentId')
+        ? 'AttachmentParamSchema'
+        : 'IdParamSchema';
+      expect(route.body, route.path).toContain(`params: ${params}`);
+    }
+  });
+
+  it('registers its hold on a store, and what it answers its issue, as its index loads (design §3.6; P6 plan §6.6)', () => {
+    const index = read('warehouses/stock-returns/index.ts');
+    for (const file of ['issue-answer', 'warehouse-hold']) {
+      expect(index).toContain(`import './stock-return-${file}';`);
+    }
+    expect(read('warehouses/stock-returns/stock-return-warehouse-hold.ts')).toMatch(
+      /registerWarehouseHoldChecker\('openDocument', \(warehouseId\) =>\s*repository\.namesWarehouse\(warehouseId\),/,
+    );
+    expect(read('warehouses/stock-returns/stock-return-issue-answer.ts')).toContain(
+      'registerStockIssueReturnReader(returnsOfIssue);',
     );
   });
 });
@@ -2105,11 +2200,12 @@ describe('the warehouse routes (§19.3)', () => {
     }
   });
 
-  it('opens the box of people to whoever writes a warehouse or a stock issue, each to its own document’s reach (§7.8; P6 plan §4.1)', () => {
+  it('opens the box of people to whoever writes a warehouse, a stock issue or a stock return, each to its own document’s reach (§7.8; P6 plan §4.1)', () => {
     expect(ADMINISTRATION_PEOPLE_GRANTS).toEqual([
       'administrationWarehouse.create',
       'administrationWarehouse.edit',
       'administrationStockIssue.create',
+      'administrationStockReturn.create',
     ]);
     // Which of them answers is the document's that asks: never the gate's whole list.
     const people = read('people/people.controller.ts');

@@ -1,6 +1,7 @@
 // Stock issues' draft half (P6 plan §7.1–§7.3). The repository and the audit belong to this feature alone. It
 // reads the request, the stores and the people through their own indexes, and hands none of its own back: what
-// the request asks of it is registered (`stock-issue-request-answer.ts`).
+// the request asks of it is registered (`stock-issue-request-answer.ts`), and what a stock return reads of an
+// issue is `stock-issue-returnable.ts`'s.
 //
 // A DRAFT MOVES NOTHING AND HOLDS NOTHING. Several may stand on one request, and a line on two of them, for
 // each store window is its own: what is left is asked of the request whenever lines are saved, and again by the
@@ -11,10 +12,12 @@ import { Types } from 'mongoose';
 import {
   MR_ISSUABLE,
   POSTING_CONTENT_EDITABLE,
+  POSTING_IS_POSTED,
   type AdministrationAvailableActionDto,
   type AdministrationLineUnitDto,
   type AdministrationPostingGuardSet,
   type AdministrationStockIssueDraftRefDto,
+  type AdministrationStockIssueReturnDto,
   type CancelAdministrationStockDocument,
   type CreateAdministrationStockIssue,
   type ListAdministrationStockIssuesQuery,
@@ -37,7 +40,7 @@ import {
 } from '../../../../shared/types';
 import { itemSnapsOf, unitsNowOf } from '../../catalog/items/index';
 import { administrationPeopleService, peopleScopesOf, personCopied } from '../../people/index';
-import { grantsOver } from '../../shared/branch-scope';
+import { findsBranchOf, grantsOver } from '../../shared/branch-scope';
 import { addDaysYmd, cairoDayStart } from '../../shared/cairo-day';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { draftRefOf } from '../../shared/draft-refs';
@@ -55,13 +58,16 @@ import {
   auditStockIssueCreated,
   auditStockIssueEdited,
 } from './stock-issue-audit';
-import { CREATE, VIEW } from './stock-issue-lifecycle';
+import { CREATE, RETURN_VIEW, VIEW } from './stock-issue-lifecycle';
+import { stockIssueReturnsOf } from './stock-issue-returns';
 import {
   draftRefusal,
   invalidTransition,
   linesFrom,
   recipientRefusal,
   requestFactsOf,
+  returnOf,
+  returnableOf,
   stockIssueActions,
 } from './stock-issue-rules';
 import { type AdministrationStockIssueDoc } from './stock-issue.model';
@@ -75,7 +81,10 @@ export const ensureStockIssueNumberCounter = async (at = new Date()): Promise<vo
   await ensureSeriesCounter(documentNumberAt('stockIssue', at).series);
 };
 
-/** What the record says beside the issue: of a draft, as its request and the store stand now; else nothing. */
+/**
+ * What the record says beside the issue: of a draft, as its request and the store stand now; of a posted one,
+ * what came back of it; of one cancelled, nothing.
+ */
 export interface StockIssueRecord {
   /** Whether its request takes it now. */
   issuable: boolean | null;
@@ -86,15 +95,20 @@ export interface StockIssueRecord {
   /** The unit each item is counted in now. */
   units: ReadonlyMap<string, AdministrationLineUnitDto> | null;
   otherDrafts: AdministrationStockIssueDraftRefDto[];
+  /** Of a posted one: what may still come back of each line, by its id. */
+  returnable: ReadonlyMap<string, number> | null;
+  returns: AdministrationStockIssueReturnDto[];
 }
 
-/** An ended issue's: what it holds is what was. */
+/** A cancelled issue's: what it holds is what was. */
 const ENDED: StockIssueRecord = {
   issuable: null,
   left: null,
   onHand: null,
   units: null,
   otherDrafts: [],
+  returnable: null,
+  returns: [],
 };
 
 type RecipientCopy = Pick<
@@ -166,16 +180,26 @@ class AdministrationStockIssueService {
     { issuable }: Pick<StockIssueRecord, 'issuable'>,
     ctx: AuthContext,
   ): AdministrationAvailableActionDto[] {
-    return stockIssueActions(doc.status, issuable, grantsOver(ctx, String(doc.branchId)));
+    return stockIssueActions(doc, issuable, grantsOver(ctx, String(doc.branchId)));
   }
 
   /**
    * What the record says beside the issue (P6 plan §6.6). Of a draft: whether its request takes it now, what
    * is left of each line there, the unit each item is counted in now, and the other drafts of the request;
    * and what the store holds of each item, which is the stock's to tell, to whoever may edit the draft alone
-   * (§1.3 item 8). Once the issue has ended nothing of that is said.
+   * (§1.3 item 8). Once the issue has ended nothing of that is said, and of a posted one what may still come
+   * back, and the returns posted of it, whichever of them this reader may open.
    */
   async recordOf(doc: AdministrationStockIssueDoc, ctx: AuthContext): Promise<StockIssueRecord> {
+    if (POSTING_IS_POSTED[doc.status]) {
+      const opens = findsBranchOf(ctx, RETURN_VIEW);
+      const returns = await stockIssueReturnsOf(String(doc._id));
+      return {
+        ...ENDED,
+        returnable: returnableOf(doc),
+        returns: returns.map((ref) => returnOf(ref, opens(ref.branchId))),
+      };
+    }
     if (!POSTING_CONTENT_EDITABLE[doc.status]) return ENDED;
     const requestId = String(doc.materialRequestId);
     const { holds, reaches } = grantsOver(ctx, String(doc.branchId));
@@ -196,6 +220,8 @@ class AdministrationStockIssueService {
       onHand,
       units: unitsNowOf(items),
       otherDrafts: others.map((draft) => draftRefOf(draft, writers)),
+      returnable: null,
+      returns: [],
     };
   }
 

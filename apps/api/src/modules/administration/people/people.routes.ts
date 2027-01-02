@@ -14,9 +14,10 @@ import { ADMINISTRATION_PEOPLE_GRANTS } from './people.service';
 
 /**
  * `/administration/people` — the picker of the people a form names (§7.8, §19.3; P6 plan §4.1): a
- * warehouse's keeper, by `administrationWarehouse.create` or `.edit`, and a stock issue's recipient, by
- * `administrationStockIssue.create`. `for` says whose, and the answer is within the reach of that
- * document's own keys. A reader of either alone has no use for it and does not get it — each record
+ * warehouse's keeper, by `administrationWarehouse.create` or `.edit`, a stock issue's recipient, by
+ * `administrationStockIssue.create`, and whoever hands the goods of a stock return back, by
+ * `administrationStockReturn.create`. `for` says whose, and the answer is within the reach of that
+ * document's own keys. A reader of any of them alone has no use for it and does not get it — each record
  * already carries the person it names.
  */
 export const buildAdministrationPeopleRouter = (): Router => {

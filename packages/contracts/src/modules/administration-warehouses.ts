@@ -765,9 +765,9 @@ export type AdministrationStockDocumentActionReason =
   (typeof ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS)[number];
 
 /**
- * A goods receipt, a supplier return or an opening balance posted, and a draft of one, or of a stock issue,
- * cancelled: the version it was read at, and nothing else (phase-5 §7.2). The number, its date and the instant are the
- * server's, and a draft has told nobody, so its cancel gives no reason.
+ * A goods receipt, a supplier return or an opening balance posted, and a draft of one, of a stock issue or
+ * of a stock return cancelled: the version it was read at, and nothing else (phase-5 §7.2). The number, its
+ * date and the instant are the server's, and a draft has told nobody, so its cancel gives no reason.
  */
 export const PostAdministrationStockDocumentSchema = z
   .object({ version: zod3Number().check(integer()).min(0) })
@@ -2556,8 +2556,11 @@ export interface AdministrationMaterialRequestDetailDto extends AdministrationMa
 // department, its items and their units are the request's own, so the client names lines of the request,
 // quantities and the recipient alone. It is a draft and no more until P6.5 posts it.
 
-/** The acts an issue's record may offer (phase-6 §4.4): each joins with the slice that ships it. */
-export const ADMINISTRATION_STOCK_ISSUE_ACTIONS = ['edit', 'cancel'] as const;
+/**
+ * The acts an issue's record may offer (phase-6 §4.4): each joins with the slice that ships it. `return`
+ * begins a return of a posted one, while something of it may still come back.
+ */
+export const ADMINISTRATION_STOCK_ISSUE_ACTIONS = ['edit', 'cancel', 'return'] as const;
 export type AdministrationStockIssueAction = (typeof ADMINISTRATION_STOCK_ISSUE_ACTIONS)[number];
 
 /**
@@ -2689,6 +2692,9 @@ export interface AdministrationStockIssueLineDto {
   unitName: LocalizedString | null;
   qty: number;
   notes: string | null;
+  /** What its posted returns brought back, and what may still come back. Both null until it is posted. */
+  returnedQty: number | null;
+  returnableQty: number | null;
   /**
    * What is left to issue of the request's line now: no draft holds any of it back, this one among them.
    * Null once the issue has ended.
@@ -2706,6 +2712,22 @@ export interface AdministrationStockIssueLineDto {
 /** Another draft issue of the same request: whoever wrote it and the day say which, as of a receipt's. */
 export type AdministrationStockIssueDraftRefDto = AdministrationGoodsReceiptDraftRefDto;
 
+/**
+ * A posted return of the issue (phase-6 §6.6). One that the reader may not open is told all the same,
+ * without its `id`: what it brought back is in the issue's own lines.
+ */
+export interface AdministrationStockIssueReturnDto {
+  /** Whether the reader may open it: their key of returns reaches its store. */
+  opens: boolean;
+  /** Null where `opens` is false. */
+  id: string | null;
+  number: string;
+  /** The Cairo day it was posted, YYYY-MM-DD. */
+  day: string;
+  /** Whether some of what it brought back is damaged. */
+  hasDamaged: boolean;
+}
+
 /** The record (phase-6 §6.6). */
 export interface AdministrationStockIssueDetailDto extends AdministrationStockIssueDto {
   /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is posted. */
@@ -2718,6 +2740,8 @@ export interface AdministrationStockIssueDetailDto extends AdministrationStockIs
   issuable: boolean | null;
   /** The other drafts of the request, oldest first; empty once the issue has ended. */
   otherDrafts: AdministrationStockIssueDraftRefDto[];
+  /** Its posted returns, oldest first; empty with none, and until the issue is posted. */
+  returns: AdministrationStockIssueReturnDto[];
   postedByUserId: string | null;
   cancelledAt: string | null;
   cancelledByUserId: string | null;
@@ -2774,5 +2798,221 @@ export interface AdministrationRequestStockIssueDto {
   /** The Cairo day it was posted, or a draft's was begun, YYYY-MM-DD. */
   day: string;
   recipientName: string;
-  lines: { mrLineId: string; qty: number }[];
+  /** `returnedQty` is what its posted returns brought back: 0 while nothing did, and of a draft. */
+  lines: { mrLineId: string; qty: number; returnedQty: number }[];
+}
+
+// ── The stock return, «مرتجع صرف» (phase-6 §6.3, §7.7) ──
+//
+// Goods of one posted issue brought back to the store that gave them out. Its store, its department, its
+// items and their units are the issue's own, so the client names lines of the issue, quantities, in what
+// condition the goods came back and why, and who brought them. It is a draft and no more until P6.4b posts
+// it.
+
+/**
+ * In what condition the goods came back (OD-43 A). Either goes back on the store's balance: what is damaged
+ * leaves it again by an approved write-off.
+ */
+export const ADMINISTRATION_STOCK_RETURN_CONDITIONS = ['good', 'damaged'] as const;
+export type AdministrationStockReturnCondition =
+  (typeof ADMINISTRATION_STOCK_RETURN_CONDITIONS)[number];
+
+/** Why they came back (phase-6 §2, P6Q-5). `other` needs the reason in words before the return is posted. */
+export const ADMINISTRATION_STOCK_RETURN_REASONS = [
+  'surplus',
+  'issuedInError',
+  'defective',
+  'other',
+] as const;
+export type AdministrationStockReturnReason = (typeof ADMINISTRATION_STOCK_RETURN_REASONS)[number];
+
+/** The acts a return's record may offer (phase-6 §4.4): each joins with the slice that ships it. */
+export const ADMINISTRATION_STOCK_RETURN_ACTIONS = ['edit', 'cancel'] as const;
+export type AdministrationStockReturnAction = (typeof ADMINISTRATION_STOCK_RETURN_ACTIONS)[number];
+
+/**
+ * Why a draft return is not saved (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on its create and its
+ * edit): 'stockIssueId' with 'notPosted'; 'lines.<i>.issueLineId' with 'unknownLine', a line the issue does
+ * not have, or 'duplicateLine', one sent twice; and 'lines.<i>.qty' with 'qtyTooLarge', `message` what may
+ * still come back. `<i>` is the line's place in the body.
+ */
+export const ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS = [
+  'notPosted',
+  'unknownLine',
+  'duplicateLine',
+  'qtyTooLarge',
+] as const;
+export type AdministrationStockReturnDraftProblem =
+  (typeof ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS)[number];
+
+/**
+ * How much of one line of the issue came back, how and why. A line of the issue stands once on a return, so
+ * an edit keeps its line by `issueLineId`, and goods of it that came back in two conditions are two returns.
+ * `other` without its words is a draft's right.
+ */
+export const AdministrationStockReturnLineSchema = z
+  .object({
+    issueLineId: objectId(),
+    qty: zod3Number().check(integer()).min(1).max(1_000_000),
+    condition: z.enum(ADMINISTRATION_STOCK_RETURN_CONDITIONS),
+    reasonCode: z.enum(ADMINISTRATION_STOCK_RETURN_REASONS),
+    reason: reasonWords.optional(),
+    notes: lineNotes.optional(),
+  })
+  .strict();
+export type AdministrationStockReturnLine = z.infer<typeof AdministrationStockReturnLineSchema>;
+
+/**
+ * A draft, for good on the issue it names, brought by the person it names: anybody the writer's own key
+ * reaches, or the issue's recipient wherever they are, and either of them after they have left. No store,
+ * branch, department, item, unit, number or status: each is the server's. It may hold no line yet.
+ */
+export const CreateAdministrationStockReturnSchema = z
+  .object({
+    stockIssueId: objectId(),
+    returnedByEmployeeId: objectId(),
+    notes: notes.nullable().optional(),
+    lines: z.array(AdministrationStockReturnLineSchema).max(ADMINISTRATION_MAX_DOCUMENT_LINES),
+  })
+  .strict();
+export type CreateAdministrationStockReturn = z.infer<typeof CreateAdministrationStockReturnSchema>;
+
+/**
+ * A draft's edit: a field left out is kept, `null` clears the notes, and `lines` replaces the whole list.
+ * The issue never changes: a body that names one is refused rather than dropped.
+ */
+export const UpdateAdministrationStockReturnSchema = z
+  .object({
+    returnedByEmployeeId: objectId().optional(),
+    notes: notes.nullable().optional(),
+    lines: z
+      .array(AdministrationStockReturnLineSchema)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+      .optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
+  .strict();
+export type UpdateAdministrationStockReturn = z.infer<typeof UpdateAdministrationStockReturnSchema>;
+
+/**
+ * The register's query, newest first, as the issues' register takes it: `status` and `departmentIds` are
+ * comma lists, `from` and `to` are Cairo days of the posting, both included, so a draft is in no list
+ * filtered by them, and `search` is the start of the return's number or of its issue's, without regard to
+ * case.
+ */
+export const ListAdministrationStockReturnsQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    status: listQuery(z.enum(ADMINISTRATION_POSTING_STATUSES)),
+    warehouseId: objectId().optional(),
+    stockIssueId: objectId().optional(),
+    departmentIds: listQuery(objectId(), 200),
+    from: cairoDay.optional(),
+    to: cairoDay.optional(),
+    search: administrationSearch(200),
+  })
+  .strict();
+export type ListAdministrationStockReturnsQuery = z.infer<
+  typeof ListAdministrationStockReturnsQuerySchema
+>;
+
+/** A row of the register. */
+export interface AdministrationStockReturnDto {
+  id: string;
+  /** Null until it is posted. */
+  number: string | null;
+  status: AdministrationPostingStatus;
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  branchId: string;
+  branchName: LocalizedString;
+  stockIssueId: string;
+  stockIssueNumber: string;
+  /** The department that had asked for the goods, as the issue names it. */
+  departmentId: string;
+  departmentName: LocalizedString | null;
+  returnedByEmployeeId: string;
+  returnedByName: string;
+  /** Whether some of what came back is damaged. */
+  hasDamaged: boolean;
+  lineCount: number;
+  postedAt: string | null;
+  createdByUserId: string | null;
+  createdAt: string;
+  version: number;
+}
+
+/** A line, its item and the unit as the issue's line names them. */
+export interface AdministrationStockReturnLineDto {
+  lineId: string;
+  issueLineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  qty: number;
+  condition: AdministrationStockReturnCondition;
+  reasonCode: AdministrationStockReturnReason;
+  reason: string | null;
+  notes: string | null;
+  /**
+   * What may still come back of the issue's line now: no draft holds any of it, this one among them. Null
+   * once the return has ended.
+   */
+  returnableQty: number | null;
+  /**
+   * The unit its item is counted in now, where that is no longer the line's own: such a line cannot be
+   * posted. Null where they agree, and once the return has ended.
+   */
+  unitNow: AdministrationLineUnitDto | null;
+}
+
+/** The record (phase-6 §6.6). */
+export interface AdministrationStockReturnDetailDto extends AdministrationStockReturnDto {
+  /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is posted. */
+  businessDate: string | null;
+  notes: string | null;
+  /** What is printed beside the returner's name, as HR had it at the last save that named them. */
+  returnedBy: AdministrationPersonCopyDto;
+  lines: AdministrationStockReturnLineDto[];
+  attachments: AdministrationStockDocumentFileDto[];
+  postedByUserId: string | null;
+  cancelledAt: string | null;
+  cancelledByUserId: string | null;
+  availableActions: AdministrationAvailableActionDto[];
+}
+
+/** What a return of one posted issue starts from (phase-6 §4.1). */
+export const AdministrationIssueReturnableLinesQuerySchema = z
+  .object({ stockIssueId: objectId() })
+  .strict();
+export type AdministrationIssueReturnableLinesQuery = z.infer<
+  typeof AdministrationIssueReturnableLinesQuerySchema
+>;
+
+/** A line of the issue of which something may still come back. */
+export interface AdministrationIssueReturnableLineDto {
+  issueLineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  issuedQty: number;
+  returnedQty: number;
+  /** The first less the second. A draft return holds none of it. */
+  returnableQty: number;
+}
+
+/** What may still come back of a posted issue; no line once all of it did. */
+export interface AdministrationIssueReturnableLinesDto {
+  stockIssueId: string;
+  stockIssueNumber: string;
+  departmentName: LocalizedString | null;
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  /** Whom the returner's box starts with: who received the goods, who may have left since. */
+  recipient: { employeeId: string; name: string };
+  lines: AdministrationIssueReturnableLineDto[];
 }

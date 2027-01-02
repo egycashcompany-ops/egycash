@@ -52,6 +52,10 @@ import {
   ADMINISTRATION_STOCK_INTEGRITY_LISTED_MAX,
   ADMINISTRATION_STOCK_ISSUE_ACTIONS,
   ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS,
+  ADMINISTRATION_STOCK_RETURN_ACTIONS,
+  ADMINISTRATION_STOCK_RETURN_CONDITIONS,
+  ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS,
+  ADMINISTRATION_STOCK_RETURN_REASONS,
   ADMINISTRATION_STOCK_LEG_PROBLEMS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
@@ -63,6 +67,7 @@ import {
   ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS,
   AddAdministrationStockDocumentFileSchema,
   AdministrationIssuableLinesQuerySchema,
+  AdministrationIssueReturnableLinesQuerySchema,
   AdministrationItemCardQuerySchema,
   AdministrationReturnableLinesQuerySchema,
   AdministrationStockDocumentFileVersionSchema,
@@ -76,6 +81,7 @@ import {
   CreateAdministrationOpeningBalanceSchema,
   CreateAdministrationStockAdjustmentSchema,
   CreateAdministrationStockIssueSchema,
+  CreateAdministrationStockReturnSchema,
   CreateAdministrationSupplierReturnSchema,
   CreateAdministrationWarehouseSchema,
   DecideAdministrationMaterialRequestSchema,
@@ -95,6 +101,7 @@ import {
   ListAdministrationStockAdjustmentsQuerySchema,
   ListAdministrationStockBalancesQuerySchema,
   ListAdministrationStockIssuesQuerySchema,
+  ListAdministrationStockReturnsQuerySchema,
   ListAdministrationStockMovementsQuerySchema,
   ListAdministrationSupplierReturnsQuerySchema,
   ListAdministrationWarehousesQuerySchema,
@@ -120,6 +127,7 @@ import {
   UpdateAdministrationOpeningBalanceSchema,
   UpdateAdministrationStockAdjustmentSchema,
   UpdateAdministrationStockIssueSchema,
+  UpdateAdministrationStockReturnSchema,
   UpdateAdministrationSupplierReturnSchema,
   UpdateAdministrationWarehouseSchema,
   adjustmentReasonFits,
@@ -1933,8 +1941,8 @@ describe('a stock issue (P6 plan §4.1, §6.2; P6.3)', () => {
   };
 
   it('names its acts and why it is not saved', () => {
-    // Its posting joins with its route (P6.5).
-    expect(ADMINISTRATION_STOCK_ISSUE_ACTIONS).toEqual(['edit', 'cancel']);
+    // Its posting joins with its route (P6.5); `return` begins a return of a posted one (P6.4a).
+    expect(ADMINISTRATION_STOCK_ISSUE_ACTIONS).toEqual(['edit', 'cancel', 'return']);
     expect(ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS).toEqual([
       'notIssuable',
       'unknownLine',
@@ -2082,6 +2090,209 @@ describe('a stock issue (P6 plan §4.1, §6.2; P6.3)', () => {
       { materialRequestId: 'MR-2026-000001' },
       { materialRequestId: oid(1), page: 1 },
       { materialRequestId: oid(1), warehouseId: oid(2) },
+    ]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+});
+
+describe('a stock return (P6 plan §4.1, §6.3; P6.4a)', () => {
+  const line = { issueLineId: oid(5), qty: 3, condition: 'good', reasonCode: 'surplus' };
+  const body = {
+    stockIssueId: oid(1),
+    returnedByEmployeeId: oid(7),
+    lines: [line, { ...line, issueLineId: oid(6), condition: 'damaged', reasonCode: 'defective' }],
+  };
+  const create = CreateAdministrationStockReturnSchema;
+  const update = UpdateAdministrationStockReturnSchema;
+  /** Where a body of one such line is refused, on a create and on an edit alike. */
+  const refusedAt = (sent: object) => {
+    const lines = [sent];
+    const [made, edited] = [
+      create.safeParse({ ...body, lines }),
+      update.safeParse({ version: 0, lines }),
+    ].map((result) => (result.success ? [] : result.error.issues.map((i) => i.path.join('.'))));
+    expect(edited).toEqual(made);
+    return made;
+  };
+
+  it('names its acts, in what condition goods come back and why, and why it is not saved', () => {
+    // Its posting joins with its route (P6.4b), its paper and its signed copy with theirs (P6.6).
+    expect(ADMINISTRATION_STOCK_RETURN_ACTIONS).toEqual(['edit', 'cancel']);
+    expect(ADMINISTRATION_STOCK_RETURN_CONDITIONS).toEqual(['good', 'damaged']);
+    expect(ADMINISTRATION_STOCK_RETURN_REASONS).toEqual([
+      'surplus',
+      'issuedInError',
+      'defective',
+      'other',
+    ]);
+    expect(ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS).toEqual([
+      'notPosted',
+      'unknownLine',
+      'duplicateLine',
+      'qtyTooLarge',
+    ]);
+  });
+
+  it('takes an issue, whoever brings the goods, notes and lines, trimmed; a draft may hold no line yet', () => {
+    expect(create.parse(body)).toEqual(body);
+    const bare = { ...body, notes: null, lines: [] };
+    expect(create.parse(bare)).toEqual(bare);
+    expect(
+      create.parse({
+        ...body,
+        notes: ' سُلّم صباحًا ',
+        lines: [{ ...line, reasonCode: 'other', reason: ' تغيّر الطلب ', notes: ' الرف 2 ' }],
+      }),
+    ).toEqual({
+      ...body,
+      notes: 'سُلّم صباحًا',
+      lines: [{ ...line, reasonCode: 'other', reason: 'تغيّر الطلب', notes: 'الرف 2' }],
+    });
+    for (const missing of Object.keys(body)) {
+      const rest = Object.fromEntries(Object.entries(body).filter(([key]) => key !== missing));
+      expect(create.safeParse(rest).success, missing).toBe(false);
+    }
+    expect(create.safeParse({ ...body, stockIssueId: 'ISS-2026-000001' }).success).toBe(false);
+    expect(create.safeParse({ ...body, returnedByEmployeeId: null }).success).toBe(false);
+  });
+
+  it('brings back from one to a million of a line, in whole units, and says how and why', () => {
+    for (const [change, refused] of [
+      [{ qty: 1 }, []],
+      [{ qty: 1_000_000 }, []],
+      [{ qty: 0 }, ['lines.0.qty']],
+      [{ qty: -1 }, ['lines.0.qty']],
+      [{ qty: 1.5 }, ['lines.0.qty']],
+      [{ qty: '3' }, ['lines.0.qty']],
+      [{ qty: 1_000_001 }, ['lines.0.qty']],
+      [{ condition: 'lost' }, ['lines.0.condition']],
+      [{ condition: undefined }, ['lines.0.condition']],
+      [{ reasonCode: 'wrongItem' }, ['lines.0.reasonCode']],
+      [{ reasonCode: undefined }, ['lines.0.reasonCode']],
+    ] as const) {
+      expect(refusedAt({ ...line, ...change }), JSON.stringify(change)).toEqual(refused);
+    }
+  });
+
+  it('leaves «other» without its words to the posting: a draft may be saved unfinished', () => {
+    expect(refusedAt({ ...line, reasonCode: 'other' })).toEqual([]);
+    // Words that say nothing are no words.
+    expect(refusedAt({ ...line, reasonCode: 'other', reason: '   ' })).toEqual(['lines.0.reason']);
+    expect(refusedAt({ ...line, reason: 'أ'.repeat(1000) })).toEqual([]);
+    expect(refusedAt({ ...line, reason: 'أ'.repeat(1001) })).toEqual(['lines.0.reason']);
+  });
+
+  it('refuses what the server sets: the store, the department, the returner’s name, and each line’s item and unit', () => {
+    for (const extra of [
+      { warehouseId: oid(2) },
+      { branchId: oid(2) },
+      { departmentId: oid(3) },
+      { returnedByName: 'منى سمير' },
+      { number: 'RTN-2026-000001' },
+      { status: 'posted' },
+    ]) {
+      expect(create.safeParse({ ...body, ...extra }).success, JSON.stringify(extra)).toBe(false);
+    }
+    for (const extra of [
+      { lineId: oid(9) },
+      { mrLineId: oid(9) },
+      { itemId: oid(9) },
+      { unitId: oid(9) },
+      { unitPrice: 100 },
+    ]) {
+      expect(refusedAt({ ...line, ...extra }), JSON.stringify(extra)).toEqual(['lines.0']);
+    }
+  });
+
+  it('holds a hundred lines, and leaves a line named twice to the server, which says which one', () => {
+    const lines = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ ...line, issueLineId: oid(i + 1) }));
+    for (const [count, taken] of [
+      [100, true],
+      [101, false],
+    ] as const) {
+      expect(create.safeParse({ ...body, lines: lines(count) }).success).toBe(taken);
+      expect(update.safeParse({ version: 0, lines: lines(count) }).success).toBe(taken);
+    }
+    expect(create.safeParse({ ...body, lines: [line, line] }).success).toBe(true);
+    expect(refusedAt({ ...line, notes: 'أ'.repeat(500) })).toEqual([]);
+    expect(refusedAt({ ...line, notes: 'أ'.repeat(501) })).toEqual(['lines.0.notes']);
+    for (const [notes, taken] of [
+      ['أ'.repeat(2000), true],
+      ['أ'.repeat(2001), false],
+    ] as const) {
+      expect(create.safeParse({ ...body, notes }).success).toBe(taken);
+      expect(update.safeParse({ version: 0, notes }).success).toBe(taken);
+    }
+  });
+
+  it('edits under a version: what is left out is kept, null clears the notes, and the issue never changes', () => {
+    expect(update.parse({ version: 4 })).toEqual({ version: 4 });
+    const edit = { version: 4, returnedByEmployeeId: oid(8), notes: null, lines: [line] };
+    expect(update.parse(edit)).toEqual(edit);
+    for (const refused of [
+      { lines: [] },
+      { version: -1 },
+      { version: 1.5 },
+      { version: 4, stockIssueId: oid(1) },
+      { version: 4, warehouseId: oid(2) },
+      { version: 4, returnedByEmployeeId: null },
+      { version: 4, lines: null },
+    ]) {
+      expect(update.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('is listed by status, store, issue, departments, days of posting and number, newest first and in no other order', () => {
+    const query = ListAdministrationStockReturnsQuerySchema;
+    expect(query.parse({})).toEqual({ page: 1, pageSize: 25 });
+    const filters = {
+      warehouseId: oid(2),
+      stockIssueId: oid(1),
+      from: '2026-01-01',
+      to: '2026-01-31',
+    };
+    expect(
+      query.parse({
+        ...filters,
+        status: 'draft,posted',
+        departmentIds: `${oid(3)},${oid(4)}`,
+        search: ' iss-2026 ',
+      }),
+    ).toEqual({
+      ...filters,
+      status: ['draft', 'posted'],
+      departmentIds: [oid(3), oid(4)],
+      search: 'iss-2026',
+      page: 1,
+      pageSize: 25,
+    });
+    for (const refused of [
+      { status: 'pendingApproval' },
+      { from: '2026-02-30' },
+      { stockIssueId: 'ISS-2026-000001' },
+      { departmentIds: 'hr' },
+      // One of its name in each branch: a list, and never one alone.
+      { departmentId: oid(3) },
+      // A return names whoever handed the goods back, and is not looked up by them.
+      { returnedByEmployeeId: oid(7) },
+      { sortBy: 'number' },
+      { branchId: oid(2) },
+      { search: 'x'.repeat(201) },
+    ]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('what may still come back is asked of one issue, and by nothing else', () => {
+    const query = AdministrationIssueReturnableLinesQuerySchema;
+    expect(query.parse({ stockIssueId: oid(1) })).toEqual({ stockIssueId: oid(1) });
+    for (const refused of [
+      {},
+      { stockIssueId: 'ISS-2026-000001' },
+      { stockIssueId: oid(1), page: 1 },
+      { stockIssueId: oid(1), warehouseId: oid(2) },
     ]) {
       expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
     }

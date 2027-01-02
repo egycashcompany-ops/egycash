@@ -1,9 +1,11 @@
-// A stock issue's pure rules (P6 plan §4.2, §4.4, §7.3): who may receive its goods, what its lines copy of the
-// request, why a draft of it is refused, what its request's page is told of it, and what its record offers
-// each reader. No database and no clock: the service reads the facts, and these decide. What the request
-// refuses of the lines is the requests' `issuingProblems`, said there once.
+// A stock issue's pure rules (P6 plan §4.2, §4.4, §7.3, §7.7): who may receive its goods, what its lines copy
+// of the request, why a draft of it is refused, what may still come back of it and why it refuses a return,
+// what its request's page is told of it, and what its record offers each reader. No database and no clock: the
+// service reads the facts, and these decide. What the request refuses of the lines is the requests'
+// `issuingProblems`, said there once.
 import {
   ErrorCodes,
+  POSTING_IS_POSTED,
   type AdministrationAvailableActionDto,
   type AdministrationPersonStatus,
   type AdministrationPostingStatus,
@@ -11,6 +13,8 @@ import {
   type AdministrationStockDocumentActionReason,
   type AdministrationStockIssueAction,
   type AdministrationStockIssueLine,
+  type AdministrationStockIssueReturnDto,
+  type AdministrationStockReturnDraftProblem,
   type ApiErrorDetail,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
@@ -20,7 +24,8 @@ import { writerOf, type Writers } from '../../shared/draft-refs';
 import { availableActions } from '../../shared/lifecycle';
 // `import type`: the requests' index and the model load the database, and nothing here asks it.
 import type { AdministrationMaterialRequestDoc } from '../material-requests/index';
-import { CREATE, STOCK_ISSUE_ACTS } from './stock-issue-lifecycle';
+import { STOCK_ISSUE_ACTS, STOCK_ISSUE_ACT_KEYS } from './stock-issue-lifecycle';
+import type { StockIssueReturnRef } from './stock-issue-returns';
 import type {
   AdministrationStockIssueDoc,
   AdministrationStockIssueLineSub,
@@ -117,6 +122,67 @@ export const linesFrom = (
   });
 };
 
+/** An issue as its returns are judged by it: where it stands, and what each line gave out and had back. */
+interface ReturningIssue {
+  status: AdministrationPostingStatus;
+  lines: readonly Pick<AdministrationStockIssueLineSub, '_id' | 'qty' | 'returnedQty'>[];
+}
+
+/** What may still come back of each line of a posted issue, by the line's id: given out, less what came back. */
+export const returnableOf = ({ lines }: Pick<ReturningIssue, 'lines'>): Map<string, number> =>
+  new Map(lines.map(({ _id, qty, returnedQty }) => [String(_id), qty - returnedQty]));
+
+/**
+ * Why an issue does not take back what a return names (P6 plan §4.4), as the details of the return's one
+ * refusal, or none: it is not posted; else every line that is not the issue's, is named twice, or brings back
+ * more than may still come of it, at its place in the return. A line that is not the issue's, or is named
+ * again, is not asked its quantity.
+ */
+export const returningProblems = (
+  issue: ReturningIssue,
+  lines: readonly { issueLineId: string; qty: number }[],
+): ApiErrorDetail[] => {
+  const problem = (
+    field: string,
+    code: AdministrationStockReturnDraftProblem,
+    message: string,
+  ): ApiErrorDetail[] => [{ field, code, message }];
+  if (!POSTING_IS_POSTED[issue.status]) {
+    return problem('stockIssueId', 'notPosted', 'goods come back of a posted stock issue alone');
+  }
+  const left = returnableOf(issue);
+  const seen = new Set<string>();
+  return lines.flatMap(({ issueLineId, qty }, i) => {
+    const id = issueLineId.toLowerCase();
+    const at = `lines.${String(i)}`;
+    const returnable = left.get(id);
+    if (returnable === undefined) {
+      return problem(`${at}.issueLineId`, 'unknownLine', 'the stock issue has no such line');
+    }
+    if (seen.has(id)) {
+      return problem(
+        `${at}.issueLineId`,
+        'duplicateLine',
+        'a line of the issue stands once on a return',
+      );
+    }
+    seen.add(id);
+    return qty > returnable ? problem(`${at}.qty`, 'qtyTooLarge', String(returnable)) : [];
+  });
+};
+
+/** A posted return as its issue's record names it, without its id to a reader who may not open it. */
+export const returnOf = (
+  { id, number, postedAt, hasDamaged }: StockIssueReturnRef,
+  opens: boolean,
+): AdministrationStockIssueReturnDto => ({
+  opens,
+  id: opens ? id : null,
+  number,
+  day: cairoYmd(postedAt),
+  hasDamaged,
+});
+
 /**
  * An issue as whoever reads its request is told of it (P6 plan §4.1): whoever began it, for whom, what of each
  * line, and the day of its posting, or of its beginning while it is a draft, whether or not they may open it.
@@ -134,29 +200,38 @@ export const issueOnRequestOf = (
   writtenBy: writerOf(ref, writers),
   day: cairoYmd(ref.postedAt ?? ref.createdAt),
   recipientName: ref.recipientName,
-  lines: ref.lines.map(({ mrLineId, qty }) => ({ mrLineId: String(mrLineId), qty })),
+  lines: ref.lines.map(({ mrLineId, qty, returnedQty }) => ({
+    mrLineId: String(mrLineId),
+    qty,
+    returnedQty,
+  })),
 });
 
 /**
- * What the record offers this reader now (P6 plan §4.4): each act its status allows to a holder of the issues'
- * key, disabled with `outOfReach` when that key does not write in its store's branch, and else, of an edit,
- * with `notIssuable` once its request takes no issue. A cancel is how the draft is then let go, so nothing
- * of the request holds it back. `issuable` is what the record just read: null once the issue has ended.
+ * What the record offers this reader now (P6 plan §4.4): each act its status allows to a holder of its key,
+ * disabled with `outOfReach` when that key does not write in its store's branch, and else, of an edit, with
+ * `notIssuable` once its request takes no issue. A cancel is how the draft is then let go, so nothing of the
+ * request holds it back. `issuable` is what the record just read: null once the issue has ended. A return is
+ * offered while something may still come back.
  */
 export const stockIssueActions = (
-  status: AdministrationPostingStatus,
+  issue: ReturningIssue,
   issuable: boolean | null,
   { holds, reaches }: { holds: (key: string) => boolean; reaches: (key: string) => boolean },
 ): AdministrationAvailableActionDto[] => {
   const heldBack = (
     act: AdministrationStockIssueAction,
   ): AdministrationStockDocumentActionReason | null => {
-    if (!reaches(CREATE)) return 'outOfReach';
+    if (!reaches(STOCK_ISSUE_ACT_KEYS[act])) return 'outOfReach';
     return act === 'edit' && issuable !== true ? 'notIssuable' : null;
   };
-  return availableActions(STOCK_ISSUE_ACTS, status, (act) => {
-    if (!holds(CREATE)) return null;
+  return availableActions(STOCK_ISSUE_ACTS, issue.status, (act) => {
+    const key = STOCK_ISSUE_ACT_KEYS[act];
+    if (!holds(key)) return null;
+    if (act === 'return' && [...returnableOf(issue).values()].every((qty) => qty <= 0)) {
+      return null;
+    }
     const reason = heldBack(act);
-    return { permission: CREATE, enabled: reason === null, reason };
+    return { permission: key, enabled: reason === null, reason };
   });
 };

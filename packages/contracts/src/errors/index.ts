@@ -999,15 +999,16 @@ export const ErrorCodes = {
    * (P4.4), a stock adjustment that has not ended the one it puts right (P5.3), a draft opening balance
    * the one it opens (P5.4), a draft goods receipt the one it brings goods to (P5.6), a draft supplier
    * return the one it takes them from (P5.7), a material request that has not ended the one it asks
-   * (P6.1), and a draft stock issue the one it takes goods out of (P6.3).
+   * (P6.1), a draft stock issue the one it takes goods out of (P6.3), and a draft stock return the one it
+   * brings them back to (P6.4a).
    */
   ADMINISTRATION_DEACTIVATION_BLOCKED: 'ADMINISTRATION_DEACTIVATION_BLOCKED',
   /**
    * 422 — a typed attachment list already holds `ADMINISTRATION_MAX_LIST_ATTACHMENTS` (20) entries
-   * (a supplier's papers, a purchase request's files, the evidence of a stock adjustment, of an
-   * opening balance or of a supplier return, what came with a goods receipt; design §11.4); the file
-   * was not linked and nothing of it is kept (an upload that raced past the check is withdrawn). One
-   * detail, `field` 'attachments', `code` 'limit'. Remove an entry first.
+   * (a supplier's papers, a purchase or a material request's files, the evidence of a stock adjustment,
+   * of an opening balance, of a supplier return or of a stock return, what came with a goods receipt;
+   * design §11.4); the file was not linked and nothing of it is kept (an upload that raced past the check
+   * is withdrawn). One detail, `field` 'attachments', `code` 'limit'. Remove an entry first.
    */
   ADMINISTRATION_ATTACHMENT_LIMIT: 'ADMINISTRATION_ATTACHMENT_LIMIT',
 
@@ -1086,7 +1087,8 @@ export const ErrorCodes = {
    * `ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS`: 'approvalSteps' with 'decided',
    * 'lines.<i>.issuedQty' with 'issued', or 'issues' with 'draft' (`message` who wrote the stock issue and
    * the day). On a stock issue's create or draft edit, one of `ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS`,
-   * as listed there.
+   * as listed there; on a stock return's, one of `ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS`, and the read
+   * of what may still come back of an issue also answers 'stockIssueId' with 'notPosted'.
    * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',

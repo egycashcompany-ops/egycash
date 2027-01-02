@@ -1,9 +1,9 @@
 // What the issues' service answers and hands to its repository (P6 plan §4.2, §6.6, §7.3), over mocked reads:
 // each refusal of a create before the next thing is read, what a draft stores of its request, of whoever
 // takes the goods and of what was sent, what an edit leaves alone, why an act that missed is refused, what
-// the record says beside the issue and who is told what the store holds, and what the register is asked. The
-// requests' own rules are the real ones. The same acts run through their routes, on a real database, in
-// `administration-stock-issues.spec.ts`.
+// the record says beside the issue, of a posted one what came back of it, and who is told what the store
+// holds, and what the register is asked. The requests' own rules are the real ones. The same acts run through
+// their routes, on a real database, in `administration-stock-issues.spec.ts`.
 import {
   ADMINISTRATION_MATERIAL_REQUEST_STATUSES,
   MR_ISSUABLE,
@@ -35,7 +35,9 @@ const mocks = vi.hoisted(() => ({
   created: vi.fn(),
   edited: vi.fn(),
   cancelled: vi.fn(),
+  returns: vi.fn(),
 }));
+vi.mock('./stock-issue-returns', () => ({ stockIssueReturnsOf: mocks.returns }));
 vi.mock('./stock-issue.repository', () => ({
   administrationStockIssueRepository: {
     ensureCollection: mocks.ready,
@@ -83,6 +85,10 @@ const { toAdministrationStockIssueDetailDto } = await import('../../administrati
 
 const VIEW = 'administrationStockIssue.view';
 const CREATE = 'administrationStockIssue.create';
+const [RETURN, RETURN_VIEW] = [
+  'administrationStockReturn.create',
+  'administrationStockReturn.view',
+];
 const id = (hex: string) => new Types.ObjectId(hex);
 const [CAIRO_BRANCH, GIZA_BRANCH] = ['64a0000000000000000000b1', '64a0000000000000000000b2'];
 const CAIRO = '64a0000000000000000000d1';
@@ -232,6 +238,7 @@ beforeEach(() => {
   mocks.names.mockResolvedValue(new Map());
   mocks.findById.mockResolvedValue(stockIssue());
   mocks.draftsOn.mockResolvedValue([]);
+  mocks.returns.mockResolvedValue([]);
   mocks.create.mockImplementation(async (row: object) => row);
   mocks.updateById.mockImplementation(async () => stockIssue({ __v: 3 }));
 });
@@ -572,6 +579,9 @@ describe('the record (P6 plan §6.6)', () => {
     unitName: names('قطعة'),
     qty: 3,
     notes: null,
+    // Of a posted one alone.
+    returnedQty: null,
+    returnableQty: null,
   };
   const row = {
     id: ISSUE,
@@ -606,6 +616,7 @@ describe('the record (P6 plan §6.6)', () => {
       lines: [{ ...line, leftQty: 6, onHandQty: 4, unitNow: null }],
       issuable: true,
       otherDrafts: [{ id: TWIN, writtenBy: names('عمر فؤاد'), day: '2027-01-01' }],
+      returns: [],
       availableActions: [
         { key: 'edit', permission: CREATE, enabled: true, reason: null },
         { key: 'cancel', permission: CREATE, enabled: true, reason: null },
@@ -663,31 +674,88 @@ describe('the record (P6 plan §6.6)', () => {
     }
   });
 
-  it('of one that ended says what was, and reads nothing', async () => {
+  it('of one that ended says what was, and reads nothing of its request or its store', async () => {
     const ended = {
       ...row,
       lines: [{ ...line, leftQty: null, onHandQty: null, unitNow: null }],
       issuable: null,
       otherDrafts: [],
+      returns: [],
       availableActions: [],
     };
     expect(await leaves(posted, keeper())).toMatchObject({
       ...ended,
+      lines: [{ ...ended.lines[0], returnedQty: 0, returnableQty: 3 }],
       status: 'posted',
       number: 'ISS-2027-000001',
       businessDate: '2027-01-02',
       postedAt: '2027-01-02T08:00:00.000Z',
       postedByUserId: KEEPER,
     });
+    mocks.returns.mockClear();
     expect(await leaves(cancelled, keeper())).toMatchObject({
       ...ended,
       status: 'cancelled',
       cancelledAt: '2027-01-02T08:00:00.000Z',
       cancelledByUserId: KEEPER,
     });
+    // Nothing ever went out of it, so nothing is asked of what came back.
+    expect(mocks.returns).not.toHaveBeenCalled();
     for (const unread of [mocks.request, mocks.items, mocks.draftsOn, mocks.onHand]) {
       expect(unread).not.toHaveBeenCalled();
     }
+  });
+
+  it('of a posted one says what came back of each line, and every return posted of it, each opening by the returns’ own key', async () => {
+    const back = (over: object) => ({
+      id: '64a0000000000000000000f5',
+      number: 'RTN-2027-000001',
+      // Half past midnight in Cairo, of the day after.
+      postedAt: new Date('2027-01-02T22:30:00.000Z'),
+      branchId: CAIRO_BRANCH,
+      hasDamaged: false,
+      ...over,
+    });
+    mocks.returns.mockResolvedValue([
+      back({}),
+      back({ id: '64a0000000000000000000f6', number: 'RTN-2027-000002', hasDamaged: true }),
+    ]);
+    const lines = [{ ...copied(PENS), _id: id(KEPT_LINE), qty: 3, returnedQty: 2 }];
+    const told = async (ctx: AuthContext) => leaves({ ...posted, lines }, ctx);
+
+    const writer = await told(keeper());
+    expect(writer.lines).toMatchObject([{ qty: 3, returnedQty: 2, returnableQty: 1 }]);
+    expect(writer.returns).toEqual([
+      { opens: false, id: null, number: 'RTN-2027-000001', day: '2027-01-03', hasDamaged: false },
+      { opens: false, id: null, number: 'RTN-2027-000002', day: '2027-01-03', hasDamaged: true },
+    ]);
+    expect(writer.availableActions).toEqual([]);
+    expect(mocks.returns.mock.calls).toEqual([[ISSUE]]);
+
+    const reader = await told(caller({ [VIEW]: 'branch', [RETURN_VIEW]: 'branch' }));
+    expect(reader.returns.map(({ opens, id: shown }) => [opens, shown])).toEqual([
+      [true, '64a0000000000000000000f5'],
+      [true, '64a0000000000000000000f6'],
+    ]);
+    // A key of returns over another branch opens none of them, and writes none of them either.
+    const elsewhere = caller(
+      { [VIEW]: 'organization', [RETURN_VIEW]: 'branch', [RETURN]: 'branch' },
+      { branchId: GIZA_BRANCH },
+    );
+    const away = await told(elsewhere);
+    expect(away.returns.map(({ opens }) => opens)).toEqual([false, false]);
+    expect(away.availableActions).toEqual([
+      { key: 'return', permission: RETURN, enabled: false, reason: 'outOfReach' },
+    ]);
+    const returner = await told(caller({ [VIEW]: 'branch', [RETURN]: 'branch' }));
+    expect(returner.availableActions).toEqual([
+      { key: 'return', permission: RETURN, enabled: true, reason: null },
+    ]);
+  });
+
+  it('and where the returns cannot be read, the record is not: what came back is never told as none', async () => {
+    mocks.returns.mockRejectedValue(new Error('the read failed'));
+    await expect(leaves(posted, keeper())).rejects.toThrow('the read failed');
   });
 });
 

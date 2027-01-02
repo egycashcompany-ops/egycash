@@ -192,6 +192,11 @@ describe('the reach', () => {
       expect.objectContaining({ scope: 'branch', branchId: 'bA' }),
     ]);
     expect(peopleScopesOf(issues, 'warehouse')).toEqual([]);
+    // Nor do the issues' keys find who hands goods back: a return is written under its own (P6.4a).
+    expect(peopleScopesOf(issues, 'stockReturn')).toEqual([]);
+    expect(
+      peopleScopesOf(ctx({ 'administrationStockReturn.create': 'branch' }), 'stockReturn'),
+    ).toEqual([expect.objectContaining({ scope: 'branch', branchId: 'bA' })]);
   });
 
   it('is narrowed by the top bar as each register is', () => {

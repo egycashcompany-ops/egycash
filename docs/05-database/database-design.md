@@ -884,7 +884,7 @@ Their indexes are built at boot (`modules/executive/executive-indexes.ts`), in e
   the day it was written.
 - `{ subjectId: 1, createdAt: -1 }`.
 
-## 4D. Administrative Affairs — purchase orders, the stock ledger, material requests and stock issues
+## 4D. Administrative Affairs — purchase orders, the stock ledger, material requests, stock issues and returns
 
 Module `administration` ([design](../12-planning/administration-module-design.md) §2.5, §2.6; the fields one
 by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6,
@@ -1143,6 +1143,34 @@ prefixed `administration_` and their indexes are built at boot
   `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in a
   store; `{ materialRequestId: 1 }` what stands on a request; `{ recipientEmployeeId: 1, postedAt: -1 }` what one
   person took; `{ 'department.departmentId': 1, postedAt: -1 }` what one department was given.
+
+### administration_stock_returns
+```
+{ number: 'RTN-YYYY-NNNNNN'|null, businessDate|null, status: draft|posted|cancelled,
+  warehouseId, warehouse (snapshot), branchId, branch (snapshot),
+  stockIssueId, stockIssueNumber, department: { departmentId (reference only), departmentName|null },
+  returnedByEmployeeId, returnedByName, returnedBy (snapshot), notes|null,
+  lines: [{ _id, issueLineId, itemId, itemCode, itemName, unitId, unitName|null, qty,
+            condition: good|damaged, reasonCode: surplus|issuedInError|defective|other, reason|null, notes|null }],
+  attachments: [{ attachmentId, fileId, categoryKey, label, fileName, mime, size, addedByUserId, addedAt }],
+  signedCopy|null, postedAt|null, postedByUserId|null, postedByName|null,
+  keeperEmployeeId|null, keeperName|null, cancelledAt|null, cancelledByUserId|null, + base fields }
+```
+- What comes back to a store of one posted issue. Since P6.4a a return is written, edited and cancelled as a draft; what
+  its posting and its paper write is in the collection already, null, until the slices that write it.
+- A draft moves nothing and keeps nothing back of its issue. What may still come back of a line, `qty` less
+  `returnedQty` there, is asked when the draft's lines are saved.
+- `stockIssueId` is named at the create and never changes, and with it the store, the department that had asked for the
+  goods and the issue's number. `branchId` is the store's branch, the one scope field; `department.departmentId` scopes
+  nothing.
+- A line is of the issue's line, `issueLineId`, once in a return: its item and its unit are that line's, whatever the
+  item is now. `qty` is a whole number from 1. Goods of one line that came back in two conditions are two returns.
+- The store's name is copied again by each edit of a draft. The returner's name, code, job title and department are HR's
+  as of the save that named them; HR's permanent delete of a person rewrites the names and leaves the id beside them.
+- While a return is a draft its store does not retire. Its evidence changes while it is a draft and never afterwards.
+- `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the posting.
+  `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in a
+  store; `{ stockIssueId: 1 }` the returns of an issue.
 
 ## 4E. Marketing and Contracts — clients, lists, the branches' areas, contracts and prices
 

@@ -6,8 +6,8 @@
 //      code of its own already given, and this Cairo year's series of each numbered document, the
 //      purchase request's (OD-58 A, P2.2), the RFQ's (P3.3), the purchase order's (P4.4), the stock
 //      adjustment's (P5.3a), the opening balance's (P5.4), the goods receipt's (P5.6), the supplier
-//      return's (P5.7), the material request's (P6.1) and the stock issue's (P6.3), raised to its
-//      highest number;
+//      return's (P5.7), the material request's (P6.1), the stock issue's (P6.3) and the stock return's
+//      (P6.4a), raised to its highest number;
 //   3. its file categories: the suppliers' papers (OD-11 A), the requests' files (OD-76 A, P2.6),
 //      the suppliers' quotations (P3.4), the signed papers (P3.6), the evidence of what puts stock
 //      right (P5.3a) and what comes with a delivery (P5.6), before any upload asks for one;
@@ -51,6 +51,7 @@ import { ensureMaterialRequestNumberCounter } from './warehouses/material-reques
 import { ensureOpeningBalanceNumberCounter } from './warehouses/opening-balances/index';
 import { ensureStockAdjustmentNumberCounter } from './warehouses/stock-adjustments/index';
 import { ensureStockIssueNumberCounter } from './warehouses/stock-issues/index';
+import { ensureStockReturnNumberCounter } from './warehouses/stock-returns/index';
 import { ensureSupplierReturnNumberCounter } from './warehouses/supplier-returns/index';
 
 /**
@@ -761,6 +762,14 @@ export const seedAdministration = async (): Promise<void> => {
     logger.warn(
       { module: 'administration', err },
       'the stock-issue number counter was not ensured',
+    );
+  }
+  try {
+    await ensureStockReturnNumberCounter();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the stock-return number counter was not ensured',
     );
   }
   try {

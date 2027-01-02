@@ -245,7 +245,9 @@ describe('the issues of one request, on its own page (P6 plan §4.1, §6.6)', ()
       recipientEmployeeId: neighbour.employeeId,
     });
     const number = await plantPosted(given, new Date('2024-04-30T21:02:00.000Z'));
-    const line = (place: number, qty: number) => ({ mrLineId: of.lines[place]?.lineId, qty });
+    const line = (place: number, qty: number) => ({
+      ...{ mrLineId: of.lines[place]?.lineId, qty, returnedQty: 0 },
+    });
     const shown = [
       {
         ...{ opens: false, id: null, number: null, status: 'draft' },

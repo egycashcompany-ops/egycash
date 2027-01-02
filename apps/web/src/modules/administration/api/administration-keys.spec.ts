@@ -538,6 +538,7 @@ describe('the module’s query keys', () => {
       supplierReturns: ['administration', 'supplierReturns'],
       materialRequests: ['administration', 'materialRequests'],
       stockIssues: ['administration', 'stockIssues'],
+      stockReturns: ['administration', 'stockReturns'],
     });
   });
 });

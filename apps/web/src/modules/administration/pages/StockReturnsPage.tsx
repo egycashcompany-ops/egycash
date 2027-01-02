@@ -226,18 +226,17 @@ export const StockReturnsPage = (): JSX.Element => {
         ]
       : []),
     {
-      key: 'damaged',
-      header: t(`${P}.conditions.damaged`),
-      render: (stockReturn) => (stockReturn.hasDamaged ? <DamagedMark /> : '—'),
-    },
-    {
       key: 'lines',
       header: t(`${STOCK}.columns.lines`),
       align: 'end',
+      // The mark stands under the count, for it is of the lines: a tenth column would not fit at 1280.
       render: (stockReturn) => (
-        <span className="whitespace-nowrap tabular-nums">
-          {formatNumber(stockReturn.lineCount, locale)}
-        </span>
+        <>
+          <span className="block whitespace-nowrap tabular-nums">
+            {formatNumber(stockReturn.lineCount, locale)}
+          </span>
+          {stockReturn.hasDamaged && <DamagedMark />}
+        </>
       ),
     },
     {

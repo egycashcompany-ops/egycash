@@ -277,14 +277,13 @@ const addressAfter = (press: () => void): string => {
   return decodeURIComponent(String(goTo.mock.lastCall?.[0]));
 };
 
-const NINE = [
+const EIGHT = [
   `${STOCK}.columns.number`,
   `${STOCK}.columns.status`,
   `${P}.fields.issue`,
   'administration.stockIssues.fields.department',
   `${P}.fields.returnedBy`,
   `${STOCK}.columns.warehouse`,
-  `${P}.conditions.damaged`,
   `${STOCK}.columns.lines`,
   `${STOCK}.fields.postedAt`,
 ].map((key) => ar(key));
@@ -335,13 +334,13 @@ describe('the register of stock returns', () => {
     const head = (me: Partial<MeDto>): string[] =>
       headings(render(undefined, undefined, undefined, { me }));
     // By the register's own key: what they may ask of other branches says nothing of this list.
-    expect(head(reaching(['b-1']))).toEqual(NINE);
-    const ten = [...NINE.slice(0, 6), ar(`${STOCK}.columns.branch`), ...NINE.slice(6)];
-    expect(head(reaching(['b-1', 'b-2']))).toEqual(ten);
+    expect(head(reaching(['b-1']))).toEqual(EIGHT);
+    const nine = [...EIGHT.slice(0, 6), ar(`${STOCK}.columns.branch`), ...EIGHT.slice(6)];
+    expect(head(reaching(['b-1', 'b-2']))).toEqual(nine);
     // Everybody's, for the organization's reader, until one branch is chosen in the top bar.
-    expect(headings(render())).toEqual(ten);
+    expect(headings(render())).toEqual(nine);
     expect(rowOf(render(), 'RTN-2027-000001')[6]).toBe('فرع القاهرة');
-    expect(withBranchChosen(() => headings(render()))).toEqual(NINE);
+    expect(withBranchChosen(() => headings(render()))).toEqual(EIGHT);
   });
 
   it('shows in each cell what it is, in its own direction', () => {
@@ -362,11 +361,11 @@ describe('the register of stock returns', () => {
     expect(cells[5]).toMatch(
       /^<span class="block">مخزن القاهرة الرئيسي<\/span><span class="block [^"]*"><span dir="ltr" class="whitespace-nowrap font-mono">CAI-01<\/span><\/span>$/u,
     );
-    expect(text(cells[6] ?? '')).toBe(ar(`${P}.hasDamaged`));
+    // How many lines, and under it that some of them came back damaged.
+    const count = `<span class="block whitespace-nowrap tabular-nums">${formatNumber(2, 'ar')}</span>`;
+    expect(cells[6]?.startsWith(count)).toBe(true);
+    expect(text(cells[6]?.slice(count.length) ?? '')).toBe(ar(`${P}.hasDamaged`));
     expect(cells[7]).toBe(
-      `<span class="whitespace-nowrap tabular-nums">${formatNumber(2, 'ar')}</span>`,
-    );
-    expect(cells[8]).toBe(
       `<span class="whitespace-nowrap">${formatDate(POSTED.postedAt ?? '', 'ar')}</span>`,
     );
     expect(html).not.toContain('href="/administration/stock-issues');
@@ -384,8 +383,7 @@ describe('the register of stock returns', () => {
     expect(text(draft[1] ?? '')).toBe(ar('administration.postingStatus.draft'));
     // Its department left its branch since, or never had a name; nothing of it is damaged; and a draft was
     // posted on no day.
-    expect([3, 6, 7, 8].map((cell) => text(draft[cell] ?? ''))).toEqual([
-      '—',
+    expect([3, 6, 7].map((cell) => text(draft[cell] ?? ''))).toEqual([
       '—',
       formatNumber(0, 'ar'),
       '—',

@@ -9,12 +9,8 @@
 // record's own sentence; then how much, line by line. What never entered the balance takes nothing off it:
 // such a line is not listed, and where no line did, that is what is said. A draft with no line says that it
 // has none. No cost is named (OD-37 A).
-//   • A PRESS NO ANSWER CAME TO is not sent again on the same reading, over a close too: it may have
-//     landed. The confirm waits until the record is read again, and stays shut while that reading has
-//     failed. Where the record then shows it posted, the dialog closes and says in whose name it stands.
-//   • A VERSION THAT MOVES UNDER THE OPEN DIALOG is said, and the press is not held.
-//   • THE PRESS IS HELD WHENEVER THE RECORD NOW LISTS NO POSTING that this reader may make, whether its
-//     version moved or not. One still listed says its own reason; one listed no more, that it moved on.
+//   • WHEN IT IS SENT, SENT AGAIN, WAITED FOR AND HELD is every posting's rule (`use-posting.ts`). One held and
+//     still listed says its own reason; one listed no more, that the return moved on.
 //   • WHAT IS LEFT TO RETURN, OR ON HAND, may have changed since the draft was written: the server says the
 //     figure, and it is told by the item. An item or a store retired since is not warned of here.
 //
@@ -23,7 +19,6 @@
 //
 // A WRITE MAY ANSWER 204 with no body, to a caller who may write returns and not read them: the outcome is
 // said and, under it, that the return is out of reach.
-import { useEffect, useState } from 'react';
 import {
   type AdministrationSupplierReturnDetailDto,
   type AdministrationSupplierReturnLineDto,
@@ -38,9 +33,9 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { useCancelSupplierReturn, usePostSupplierReturn } from '../api/supplier-returns-queries';
 import { quantitiesByUnit } from '../lib/opening-balance-view';
 import { actOf } from '../lib/purchase-request-view';
-import { isStaleRefusal, maybeStored, returnRefusalAlert } from '../lib/refusals';
+import { maybeStored, returnRefusalAlert } from '../lib/refusals';
 import { returnKindOf, returnLineMarks } from '../lib/supplier-return-view';
-import { AdministrationDialogFrame, usePress } from './AdministrationDialogFrame';
+import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { isolatedLabel } from './DocumentAttachments';
 import { Fact } from './DocumentFacts';
 import { StockMoves } from './StockMoves';
@@ -52,6 +47,7 @@ import {
   useClosedWhenLanded,
   useRefusedPress,
 } from './act-dialogs';
+import { usePosting } from './use-posting';
 
 const P = 'administration.supplierReturns';
 /** What every stock document says alike is said in the adjustment's words, and a posting in the opening's. */
@@ -150,10 +146,7 @@ export const PostSupplierReturnDialog = ({
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const readerId = useAppSelector((state) => state.auth.me?.id);
   const posting = usePostSupplierReturn();
-  const [sending, press] = usePress();
-  const title = t(`${P}.dialogs.post.title`);
   /** All that was named, each line by its item. */
   const say = ({ error, supplierReturn: { lines } }: RefusedPress): string =>
     returnRefusalAlert(error, locale, t, {
@@ -162,82 +155,16 @@ export const PostSupplierReturnDialog = ({
         return line === undefined ? undefined : isolatedLabel(localized(line.itemName, locale));
       },
     });
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(
-    open,
-    { act: title, of: nameOfSupplierReturn(supplierReturn) },
+  const frame = usePosting<RefusedPress>({ open, onClose, unread, rereading }, supplierReturn, {
+    words: P,
+    name: nameOfSupplierReturn(supplierReturn),
+    saysReason: true,
+    refused: (error) => ({ error, supplierReturn }),
+    madeOn: (refused) => refused.supplierReturn,
     say,
-  );
-  /**
-   * A press no answer came to, until the record moves on. A close forgets a refusal; this one may have
-   * moved the stock, so the next opening of the dialog waits for the same reading.
-   */
-  const [lost, setLost] = useState<RefusedPress | null>(null);
-  /** The version the reader has been told of: the one they opened the dialog on, or last pressed on. */
-  const [seen, setSeen] = useState(supplierReturn.version);
-  useEffect(() => {
-    if (open) return;
-    setSeen(supplierReturn.version);
-    // Told on this opening, or read while the dialog was closed: the next one is on another version.
-    if (lost !== null && lost.supplierReturn.version !== supplierReturn.version) setLost(null);
-  }, [open, supplierReturn.version]);
-  const pressed = failure ?? lost;
-  /** A press the server never confirmed, on a return that stands posted: it landed, or another's did. */
-  const mine = supplierReturn.postedByUserId === readerId;
-  const landed =
-    pressed !== null &&
-    supplierReturn.status === 'posted' &&
-    (mine || lost !== null || maybeStored(pressed.error));
-  const required = useRequiredFields([], open);
-  const listed = actOf(supplierReturn, 'post');
-  /** Why the record offers this reader no posting now: its own reason while listed, else that it moved on. */
-  const heldWords = listed?.reason ? t(`${P}.reasons.${listed.reason}`) : t(`${P}.refusals.moved`);
-  useClosedWhenActGone(open, landed ? null : pressed, supplierReturn, 'post', heldWords, onClose);
-  useClosedWhenLanded(
-    open,
-    landed,
-    t(`${P}.outcomes.posted`),
-    t(`${P}.dialogs.post.${mine ? 'landed' : 'overtaken'}`),
-    onClose,
-  );
-  const waits =
-    landed ||
-    awaitsReread(failure?.error, failure?.supplierReturn, supplierReturn, rereading) ||
-    awaitsReread(lost?.error, lost?.supplierReturn, supplierReturn, rereading, maybeStored);
-  /** While a press is out the record may already show what it made. */
-  const held = !sending && listed?.enabled !== true;
-  const moved = !sending && seen !== supplierReturn.version;
-  const alert = held
-    ? heldWords
-    : moved
-      ? t(`${P}.refusals.stale`)
-      : actAlert(failure, unread, supplierReturn, t, say);
-  /** A moved version the page could not read again says so in its own words. */
-  const saysUnread =
-    isStaleRefusal(failure?.error) && rereadFailed(unread, failure?.supplierReturn, supplierReturn);
-  const said = [
-    ...(alert === null ? [] : [alert]),
-    ...(unread && !saysUnread ? [t(`${P}.dialogs.post.unread`)] : []),
-  ];
-
-  const save = (): Promise<void> =>
-    press(async () => {
-      setFailure(null);
-      setLost(null);
-      setSeen(supplierReturn.version);
-      try {
-        const answered = await posting.mutateAsync({
-          id: supplierReturn.id,
-          body: { version: supplierReturn.version },
-        });
-        saySupplierReturnOutcome(t, t(`${P}.outcomes.posted`), answered);
-        onClose();
-      } catch (error) {
-        const refused = { error, supplierReturn };
-        // A press that never left says nothing of the one before it, which is still not known.
-        setLost(maybeStored(error) ? refused : lost);
-        setFailure(refused);
-      }
-    });
+    send: posting.mutateAsync,
+    sayOutcome: (outcome, answered) => saySupplierReturnOutcome(t, outcome, answered),
+  });
 
   const { lines, warehouse } = supplierReturn;
   const moving = lines.filter(({ movedStock }) => movedStock);
@@ -249,18 +176,7 @@ export const PostSupplierReturnDialog = ({
         : 'body';
 
   return (
-    <AdministrationDialogFrame
-      open={open}
-      onClose={onClose}
-      size="lg"
-      title={title}
-      required={required}
-      onSave={save}
-      busy={sending || waits}
-      error={waits || said.length === 0 ? null : said.join('\n')}
-      saveLabel={t(`${P}.acts.post`)}
-      saveDisabled={unread || held}
-    >
+    <AdministrationDialogFrame {...frame}>
       <p className={SENTENCE}>
         {t(lines.length === 0 ? `${P}.noLines` : `${P}.dialogs.post.${body}`)}
       </p>

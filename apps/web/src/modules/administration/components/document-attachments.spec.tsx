@@ -1,6 +1,6 @@
 // The card of a document's files, proven where it is not the purchase request's own (P5 plan §9.4; P5.W1b):
-// given an adjustment, an opening balance (P5.W2), a goods receipt (P5.W3a) or a supplier return (P5.W4a),
-// its marks, its words, its limits and its calls; what the files still lack, first in the card and said only
+// given an adjustment, an opening balance (P5.W2), a goods receipt (P5.W3a), a supplier return (P5.W4a) or a
+// material request (P6.W1a), its marks, its words, its limits and its calls; what the files still lack, first in the card and said only
 // to whoever may attach it; and a write's outcome handed on with its answer, which a request's card says
 // alone. Who may change the files, and a write refused or never answered, are the request's specs'
 // (`purchase-request-detail-screen.spec.tsx`, `purchase-request-file-dialogs.spec.tsx`): one card draws them
@@ -28,6 +28,7 @@ import {
   fetchPurchaseRequestAttachment,
 } from '../api/purchase-requests-api';
 import { receiptCancelled, receiptDraft, receiptPosted } from '../goods-receipt-fixtures';
+import { materialDetail, materialDraft, materialPending } from '../material-request-fixtures';
 import { act, purchaseRequestDetail, requestFile } from '../purchase-request-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import { adjustmentDraft, evidenceFile, openingDraft } from '../stock-fixtures';
@@ -226,6 +227,37 @@ describe('the files’ card on a supplier return (P5.W4a)', () => {
   it('offers no change of the files once the return ended, and still opens them', () => {
     for (const record of [returnPosted(), returnCancelled()]) {
       expect(drawn({ of: 'return', record }), record.status).not.toContain('files-add');
+      expect(
+        page.buttons.map(({ title }) => title),
+        record.status,
+      ).toEqual([ar(`${FILES}.open`)]);
+    }
+  });
+});
+
+describe('the files’ card on a material request (P6.W1a)', () => {
+  it('stands under its own marks, and is open to whoever may edit the draft or submit it, not who may cancel it alone', () => {
+    const record = materialDraft();
+    const [file] = record.attachments;
+    const offered = (...keys: string[]): string =>
+      drawn({
+        of: 'material',
+        record: {
+          ...record,
+          availableActions: record.availableActions.filter(({ key }) => keys.includes(key)),
+        },
+      });
+    const html = offered('edit');
+    expect(html).toContain('data-material-files-add=""');
+    expect(html).toContain(`data-material-file="${file?.attachmentId ?? ''}"`);
+    expect(html).not.toMatch(/data-(adjustment|opening|receipt|request|return)-|files-needed/u);
+    expect(offered('submit')).toContain('files-add');
+    expect(offered('cancel')).not.toContain('files-add');
+  });
+
+  it('offers no change of the files once it is submitted, and still opens them', () => {
+    for (const record of [materialPending(), materialDetail()]) {
+      expect(drawn({ of: 'material', record }), record.status).not.toContain('files-add');
       expect(
         page.buttons.map(({ title }) => title),
         record.status,

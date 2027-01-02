@@ -1,5 +1,5 @@
-// What an act on a purchase request, an RFQ, a stock adjustment, an opening balance, a goods receipt or a
-// supplier return re-reads once it is answered, or is not: its reader is told to look at where the document
+// What an act on a request of either kind, an RFQ, a stock adjustment, an opening balance, a goods receipt or
+// a supplier return re-reads once it is answered, or is not: its reader is told to look at where the document
 // stands, so the page has to show that (after P4.W4). The signed copy of a warehouse's paper, filed or taken
 // off, is an act of its document (P5.W6a). So does a receipt's print, by what refuses it alone: an
 // adjustment's and a return's count nothing, and their pages ask again themselves. Each hook is run over a
@@ -14,6 +14,8 @@ import { ApiError, api } from '../../../shared/lib/api-client';
 import { administrationKeys } from './administration-keys';
 import * as receiptsApi from './goods-receipts-api';
 import * as receipts from './goods-receipts-queries';
+import * as materialsApi from './material-requests-api';
+import * as materials from './material-requests-queries';
 import * as openingsApi from './opening-balances-api';
 import * as openings from './opening-balances-queries';
 import * as requestsApi from './purchase-requests-api';
@@ -26,6 +28,7 @@ import * as returnsApi from './supplier-returns-api';
 import * as returns from './supplier-returns-queries';
 
 vi.mock('./goods-receipts-api');
+vi.mock('./material-requests-api');
 vi.mock('./opening-balances-api');
 vi.mock('./purchase-requests-api');
 vi.mock('./rfqs-api');
@@ -68,6 +71,8 @@ const RETURNS = [
   administrationKeys.purchaseOrders,
   administrationKeys.purchaseRequests,
 ];
+/** What waits on management may be a request at the company's rung; nothing of it moves the stock. */
+const MATERIALS = [administrationKeys.materialRequests, ['executive', 'decisions']];
 interface Act {
   mutateAsync: (input: never) => Promise<unknown>;
 }
@@ -230,6 +235,18 @@ const ACTS: Case[] = [
     adjustmentsApi.removeStockAdjustmentSignedCopy,
     ADJUSTMENTS,
   ],
+  [
+    'add a file to a material request',
+    materials.useAddMaterialRequestAttachment,
+    materialsApi.addMaterialRequestAttachment,
+    MATERIALS,
+  ],
+  [
+    'remove a file of a material request',
+    materials.useRemoveMaterialRequestAttachment,
+    materialsApi.removeMaterialRequestAttachment,
+    MATERIALS,
+  ],
 ];
 
 /** What the act re-read after `error`, or after it was taken. */
@@ -262,7 +279,7 @@ const unanswered = async (onLine: boolean): Promise<Error> => {
   return error as Error;
 };
 
-describe('an act on a request, an RFQ, an adjustment, an opening, a receipt or a return', () => {
+describe('an act on a request of either kind, an RFQ, an adjustment, an opening, a receipt or a return', () => {
   it.each(ACTS)(
     're-reads what it changes when it was taken, and when it may have been: %s',
     async (_act, useAct, send, all) => {
@@ -274,6 +291,30 @@ describe('an act on a request, an RFQ, an adjustment, an opening, a receipt or a
       );
       // A key not held: the document stands as it did.
       expect(await after(useAct, send, new ApiError(ErrorCodes.FORBIDDEN, 'x', 403))).toEqual([]);
+    },
+  );
+});
+
+describe('a material request’s write refused (P6.W1a)', () => {
+  it.each([
+    ['add a file', materials.useAddMaterialRequestAttachment, 'addMaterialRequestAttachment'],
+    [
+      'remove a file',
+      materials.useRemoveMaterialRequestAttachment,
+      'removeMaterialRequestAttachment',
+    ],
+  ] as const)(
+    're-reads the request where the refusal says that it moved on, and nothing otherwise: %s',
+    async (_act, useAct, call) => {
+      const refused = (code: string): Promise<unknown[]> =>
+        after(useAct, materialsApi[call] as Send, new ApiError(code, 'x', 422));
+      for (const code of [
+        ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+        ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
+      ])
+        expect(await refused(code), code).toEqual(MATERIALS);
+      for (const code of [ErrorCodes.VALIDATION_FAILED, ErrorCodes.FILE_TYPE_NOT_ALLOWED])
+        expect(await refused(code), code).toEqual([]);
     },
   );
 });

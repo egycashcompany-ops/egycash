@@ -2218,6 +2218,19 @@ export const MR_ISSUABLE: AdministrationMaterialRequestGuardSet = {
   closed: false,
 };
 
+/**
+ * Whose issue state is said, and found by: approved, and closed. Before that nothing can be issued, and one
+ * rejected or cancelled never will be, though each is kept as `notIssued`.
+ */
+export const MR_SAYS_ISSUE: AdministrationMaterialRequestGuardSet = {
+  draft: false,
+  pendingApproval: false,
+  approved: true,
+  rejected: false,
+  cancelled: false,
+  closed: true,
+};
+
 /** What keeps its store from retiring (OD-70 B): one not ended yet. */
 export const MR_HOLDS_WAREHOUSE: AdministrationMaterialRequestGuardSet = {
   draft: true,
@@ -2392,9 +2405,11 @@ export type CancelAdministrationMaterialRequest = z.infer<
 >;
 
 /**
- * The register's query, newest first: `status` and `issueStatus` are comma lists, `mine` is what the reader
- * asked for, `from` and `to` are Cairo days of the request's creation, both included, and `search` is the
- * start of a number, without regard to case.
+ * The register's query, newest first: `status`, `issueStatus` and `departmentIds` are comma lists. An issue
+ * state finds only the requests that say one (`MR_SAYS_ISSUE`), and a department is every copy of it over the
+ * branches, as in the purchase requests' register. `mine` is what the reader asked for, `from` and `to` are
+ * Cairo days of the request's creation, both included, and `search` is the start of a number, without regard
+ * to case.
  */
 export const ListAdministrationMaterialRequestsQuerySchema = PaginationQuerySchema.pick({
   page: true,
@@ -2404,7 +2419,7 @@ export const ListAdministrationMaterialRequestsQuerySchema = PaginationQuerySche
     status: listQuery(z.enum(ADMINISTRATION_MATERIAL_REQUEST_STATUSES)),
     issueStatus: listQuery(z.enum(ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES)),
     warehouseId: objectId().optional(),
-    departmentId: objectId().optional(),
+    departmentIds: listQuery(objectId(), 200),
     mine: booleanQuery().optional(),
     from: cairoDay.optional(),
     to: cairoDay.optional(),

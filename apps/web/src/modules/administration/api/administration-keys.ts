@@ -60,7 +60,7 @@ export const administrationKeys = {
   goodsReceipts: featureKey(ADMINISTRATION_MODULE, 'goodsReceipts'),
   /** The supplier returns' register and each one's record (P5.7, P5.W4). */
   supplierReturns: featureKey(ADMINISTRATION_MODULE, 'supplierReturns'),
-  /** The material requests' register and each one's record (P6.1). */
+  /** The material requests' register, each one's record, and what awaits a decision (P6.1, P6.W1a). */
   materialRequests: featureKey(ADMINISTRATION_MODULE, 'materialRequests'),
 } as const;
 
@@ -131,6 +131,17 @@ export const purchaseRequestSummaryKey = (params: object): readonly unknown[] =>
  */
 export const awaitingSourcingKey = (params: object): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'purchaseRequests', { sourcing: params });
+
+export const materialRequestListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'materialRequests', params);
+
+/** One material request's record (P6.W1a) — under `materialRequests`, so the branch signal re-reads it. */
+export const materialRequestKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'materialRequests', id);
+
+/** One page of the material requests awaiting a decision within the reader's `.approve` reach (P6.W1a). */
+export const materialRequestsAwaitingDecisionKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'materialRequests', { awaiting: params });
 
 export const rfqListKey = (params: object): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'rfqs', params);

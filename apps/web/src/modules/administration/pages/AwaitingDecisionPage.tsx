@@ -1,8 +1,8 @@
 // The documents awaiting a decision «بانتظار القرار»: every purchase request (P2 plan §9.2, §9.5), every
-// purchase order (P4 plan §9.4), or every stock adjustment (P5 plan §9.4), in `pendingApproval` that the
-// reader's `.approve` grant of that document reaches, oldest submission first. Written after the module's
-// purchase-request register, in its board frame (OD-83 B): the title keeps its place, the pager keeps its
-// place below, and only the rows scroll.
+// purchase order (P4 plan §9.4), every stock adjustment (P5 plan §9.4), or every material request (P6 plan
+// §9.4), in `pendingApproval` that the reader's `.approve` grant of that document reaches, oldest submission
+// first. Written after the module's purchase-request register, in its board frame (OD-83 B): the title keeps
+// its place, the pager keeps its place below, and only the rows scroll.
 //
 // It is a work list, not "mine to decide now" (P2 plan §4.1): a holder whose own rung is settled
 // still sees the document, as does a holder of a higher rung, who may decide early. A row opens the
@@ -11,11 +11,12 @@
 // search. It has no sidebar row and no tile (OD-62 A): the register's action and the home's count
 // open it.
 //
-// AN ORDER AND AN ADJUSTMENT SAY SINCE WHEN THEY WAIT on their present step, in days of the calendar in
+// ALL BUT A PURCHASE REQUEST SAY SINCE WHEN THEY WAIT on their present step, in days of the calendar in
 // Cairo, while the rows stand by when they were submitted: so that column need not fall from row to row.
 import { useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  type AdministrationMaterialRequestAwaitingDecisionDto,
   type AdministrationPurchaseOrderAwaitingDecisionDto,
   type AdministrationPurchaseRequestDto,
   type AdministrationStockAdjustmentAwaitingDecisionDto,
@@ -38,6 +39,7 @@ import {
   localized,
 } from '../../../shared/lib/format';
 import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
+import { useMaterialRequestsAwaitingDecision } from '../api/material-requests-queries';
 import { usePurchaseOrdersAwaitingDecision } from '../api/purchase-orders-queries';
 import { usePurchaseRequestsAwaitingDecision } from '../api/purchase-requests-queries';
 import { useStockAdjustmentsAwaitingDecision } from '../api/stock-adjustments-queries';
@@ -50,7 +52,7 @@ const P = 'administration.purchaseRequests';
 const ORDERS = 'administration.purchaseOrders';
 const ADJUSTMENTS = 'administration.stockAdjustments';
 
-type Awaited = 'request' | 'order' | 'adjustment';
+type Awaited = 'request' | 'order' | 'adjustment' | 'material';
 
 /** Each document's register: its name, its address, the key it opens under, and its empty words. */
 const REGISTERS = {
@@ -71,6 +73,12 @@ const REGISTERS = {
     path: '/administration/stock-adjustments',
     view: 'administrationStockAdjustment.view',
     empty: `${ADJUSTMENTS}.awaiting.empty`,
+  },
+  material: {
+    name: 'administration.nav.materialRequests',
+    path: '/administration/material-requests',
+    view: 'administrationMaterialRequest.view',
+    empty: 'administration.materialRequests.awaiting.empty',
   },
 } as const;
 
@@ -399,11 +407,96 @@ const AdjustmentsAwaiting = (): JSX.Element => {
   );
 };
 
+const MaterialRequestsAwaiting = (): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const me = useAppSelector((state) => state.auth.me);
+  const { params, patch } = useAwaitingPage();
+  const query = useMaterialRequestsAwaitingDecision(params);
+
+  // The register's cells, with the wait in place of the day it was written. The states are one for all.
+  const columns: Column<AdministrationMaterialRequestAwaitingDecisionDto>[] = [
+    {
+      key: 'number',
+      header: t(`${P}.columns.number`),
+      render: (request) => (
+        <span className="whitespace-nowrap font-mono text-xs" dir="ltr">
+          {request.number ?? '—'}
+        </span>
+      ),
+    },
+    {
+      key: 'requester',
+      header: t(`${P}.columns.requester`),
+      // Stored in Arabic (D-22): isolated in its cell so an English screen keeps its own side.
+      render: (request) => <span dir="auto">{request.requesterName}</span>,
+    },
+    {
+      key: 'department',
+      header: t(`${P}.columns.department`),
+      render: (request) =>
+        request.departmentName === null ? '—' : localized(request.departmentName, locale),
+    },
+    {
+      key: 'warehouse',
+      header: t(`${ADJUSTMENTS}.columns.warehouse`),
+      render: ({ warehouse }) => (
+        <>
+          <span className="block">{localized(warehouse.name, locale)}</span>
+          <span className="block text-xs text-slate-500 dark:text-slate-400">
+            <span dir="ltr" className="whitespace-nowrap font-mono">
+              {warehouse.code}
+            </span>
+          </span>
+        </>
+      ),
+    },
+    // As on the register, but by the grant this list is read under.
+    ...(seesSeveralBranches(me, getActiveBranch(), 'administrationMaterialRequest.approve')
+      ? [
+          {
+            key: 'branch',
+            header: t(`${P}.columns.branch`),
+            render: (request: AdministrationMaterialRequestAwaitingDecisionDto) =>
+              localized(request.branchName, locale),
+          },
+        ]
+      : []),
+    {
+      key: 'lines',
+      header: t(`${P}.columns.lines`),
+      align: 'end',
+      render: (request) => (
+        <span className="whitespace-nowrap tabular-nums">
+          {formatNumber(request.lineCount, locale)}
+        </span>
+      ),
+    },
+    {
+      key: 'waiting',
+      header: t(`${ADJUSTMENTS}.columns.waiting`),
+      render: (request) =>
+        request.waitingSince === null ? (
+          '—'
+        ) : (
+          <span className="whitespace-nowrap">
+            {formatRelativeTime(-waitedDays(request.waitingSince, new Date()), 'day', locale)}
+          </span>
+        ),
+    },
+  ];
+
+  return (
+    <AwaitingBoard of="material" query={query} columns={columns} page={params.page} patch={patch} />
+  );
+};
+
 /** Each document's list: named one by one, so a new document cannot fall into another's. */
 const LISTS: Readonly<Record<Awaited, () => JSX.Element>> = {
   request: RequestsAwaiting,
   order: OrdersAwaiting,
   adjustment: AdjustmentsAwaiting,
+  material: MaterialRequestsAwaiting,
 };
 
 export const AwaitingDecisionPage = ({ of }: { of: Awaited }): JSX.Element => {

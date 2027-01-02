@@ -453,7 +453,14 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                     label={t(`${P}.fields.cancelledAt`)}
                     value={formatDate(request.cancelledAt, locale)}
                   />
-                  <Fact label={t(`${P}.fields.cancelledBy`)} value={cancelledBy} auto />
+                  {/* A cancel with nobody behind it was the system's own (P6 plan §7.10). */}
+                  <Fact
+                    label={t(`${P}.fields.cancelledBy`)}
+                    value={
+                      request.cancelledByUserId === null ? t('timeline.actor.system') : cancelledBy
+                    }
+                    auto
+                  />
                   <Fact
                     label={t(`${P}.fields.cancelReason`)}
                     value={request.cancelReason}

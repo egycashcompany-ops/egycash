@@ -51,6 +51,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // The item is what a link asked about, and the days open on the last thirty every time.
   ['modules/administration/pages/ItemCardPage.tsx', ['item', 'from', 'to']],
   ['modules/administration/pages/ItemsPage.tsx', []],
+  ['modules/administration/pages/MaterialRequestsPage.tsx', []],
   ['modules/administration/pages/OpeningBalancesPage.tsx', []],
   // An RFQ or a purchase request is what one link asked about: kept, it would narrow every later visit.
   ['modules/administration/pages/PurchaseOrdersPage.tsx', ['rfqId', 'purchaseRequestId']],
@@ -425,6 +426,7 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
     'an editor: its address names the order and the store a new receipt is of, and its `rows` is the notes box\u2019s height',
   ],
   ['modules/administration/pages/ItemDetailPage.tsx'],
+  ['modules/administration/pages/MaterialRequestDetailPage.tsx'],
   ['modules/administration/pages/OpeningBalanceDetailPage.tsx'],
   ['modules/administration/pages/OpeningBalanceEditorPage.tsx'],
   ['modules/administration/pages/ProcurementPolicyPage.tsx'],

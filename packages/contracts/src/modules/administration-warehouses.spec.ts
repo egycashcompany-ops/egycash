@@ -99,6 +99,7 @@ import {
   MR_CONTENT_EDITABLE,
   MR_HOLDS_WAREHOUSE,
   MR_ISSUABLE,
+  MR_SAYS_ISSUE,
   POSTING_CONTENT_EDITABLE,
   POSTING_HOLDS_WAREHOUSE,
   POSTING_IS_POSTED,
@@ -1658,13 +1659,14 @@ describe('a material request (P6 plan §4.1, §6.1, §7.2; P6.1)', () => {
     ]);
   });
 
-  it('has a guard set for each act and for its store, which answers for every status', () => {
+  it('has a guard set for each act, for its store and for its issue state, which answers for every status', () => {
     const sets = [
       MR_CONTENT_EDITABLE,
       MR_APPROVAL_PENDING,
       MR_CANCELLABLE,
       MR_ISSUABLE,
       MR_HOLDS_WAREHOUSE,
+      MR_SAYS_ISSUE,
     ];
     for (const set of sets) {
       expect(Object.keys(set)).toEqual([...ADMINISTRATION_MATERIAL_REQUEST_STATUSES]);
@@ -1677,6 +1679,7 @@ describe('a material request (P6 plan §4.1, §6.1, §7.2; P6.1)', () => {
       ['draft', 'pendingApproval', 'approved'],
       ['approved'],
       ['draft', 'pendingApproval', 'approved'],
+      ['approved', 'closed'],
     ]);
   });
 
@@ -1856,7 +1859,7 @@ describe('a material request (P6 plan §4.1, §6.1, §7.2; P6.1)', () => {
         status: 'draft,approved',
         issueStatus: 'notIssued,partiallyIssued',
         warehouseId: oid(1),
-        departmentId: oid(2),
+        departmentIds: `${oid(2)},${oid(3)}`,
         mine: 'true',
         from: '2026-01-01',
         to: '2026-01-31',
@@ -1867,7 +1870,7 @@ describe('a material request (P6 plan §4.1, §6.1, §7.2; P6.1)', () => {
       status: ['draft', 'approved'],
       issueStatus: ['notIssued', 'partiallyIssued'],
       warehouseId: oid(1),
-      departmentId: oid(2),
+      departmentIds: [oid(2), oid(3)],
       mine: true,
       from: '2026-01-01',
       to: '2026-01-31',

@@ -472,6 +472,18 @@ describe('what the record says of where the request stands', () => {
     // An account the directory no longer knows is a dash, never an error.
     const gone = cancelled([profileOf('u-buyer', null)]);
     expect(text(fact(gone, ar(`${P}.fields.cancelledBy`)))).toBe('—');
+    // One with nobody behind it was the system's own, and says so rather than a dash (P6.W1a).
+    const ofTheSystem = render(
+      purchaseRequestDetail({
+        status: 'cancelled',
+        cancelledAt: '2026-11-28T10:00:00.000Z',
+        cancelledByUserId: null,
+        cancelReason: 'ترك صاحبه العمل',
+      }),
+    );
+    expect(text(fact(ofTheSystem, ar(`${P}.fields.cancelledBy`)))).toBe(
+      ar('timeline.actor.system'),
+    );
     expect(html).not.toContain(`>${ar(`${P}.fields.cancelledBy`)}</dt>`);
     expect(english).not.toContain(`>${ar(`${P}.fields.returnedBy`)}</dt>`);
 

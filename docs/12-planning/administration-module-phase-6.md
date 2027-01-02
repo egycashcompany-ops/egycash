@@ -321,7 +321,7 @@ reaches a PR (P2's plan §4).
 
 | Method and path | Key and where it is checked | Body or query | Answer | Slice |
 |---|---|---|---|---|
-| `GET /material-requests` | `.view` | `status`, `issueStatus` (comma lists), `warehouseId`, `departmentId`, `mine`, `from`, `to` (days of creation), `search` (the start of the number), `page`, `pageSize`; newest first | register rows | P6.1 |
+| `GET /material-requests` | `.view` | `status`, `issueStatus`, `departmentIds` (comma lists; an issue state finds only an approved or a closed request, and a department is every branch's copy of it, as in the PR's register: P6.W1a), `warehouseId`, `mine`, `from`, `to` (days of creation), `search` (the start of the number), `page`, `pageSize`; newest first | register rows | P6.1 |
 | `GET /material-requests/awaiting-decision` | `.approve` | `page`, `pageSize`; the oldest submission first | what awaits a decision within that key's reach | P6.2 |
 | `GET /material-requests/warehouses` | `.create` or `.edit` | `materialRequestId?` | the active stores of one branch, `{ warehouseId, code, name }`: of the caller's own placement under `.create`; with an id, of that draft's branch, loaded under `.edit` (404) | P6.1 |
 | `GET /material-requests/:id` | `.view`; from P6.2 also `.approve`, each under its own scope | — | the record | P6.1 |
@@ -682,6 +682,7 @@ A request closes when every line has `issuedQty + cancelledQty = qty` and someth
 | `MR_CONTENT_EDITABLE` | `draft` | edit, files, submit |
 | `MR_CANCELLABLE` | `draft`, `pendingApproval`, `approved` | cancel |
 | `MR_ISSUABLE` | `approved` | the remainder cancel, an issue's save and posting |
+| `MR_SAYS_ISSUE` | `approved`, `closed` | the register's filter by issue state and its cell; the record (P6.W1a) |
 | `MR_HOLDS_WAREHOUSE` | `draft`, `pendingApproval`, `approved` | the retirement of a store |
 | `POSTING_CONTENT_EDITABLE`, `POSTING_IS_POSTED`, `POSTING_HOLDS_WAREHOUSE`, `POSTING_STANDS` | as P5 made them | issues and returns |
 
@@ -1157,13 +1158,13 @@ Under `apps/web/src/modules/administration/` unless the path says otherwise.
 
 | File | Is | Slice | Purpose |
 |---|---|---|---|
-| `api/administration-keys.ts`; `apps/web/src/platform/realtime/invalidation-registry.ts`; `components/ItemPicker.tsx`, `EmployeePicker.tsx`; `lib/stock-view.ts` | changed | P6.1, P6.3, P6.4a; the kinds' tone P6.4b, P6.5 | what an API slice must bring with it (§3) |
+| `api/administration-keys.ts`; `apps/web/src/platform/realtime/invalidation-registry.ts`; `components/ItemPicker.tsx`, `EmployeePicker.tsx`; `lib/stock-view.ts` | changed | P6.1, P6.3, P6.4a; the keys of a request's lists P6.W1a; the kinds' tone P6.4b, P6.5 | what an API slice must bring with it (§3) |
 | `lib/stock-integrity-view.ts` | changed | P6.4b; P6.5 | a document's name, keys and path, and a figure's word (§3); the two paths in P6.W3a and P6.W4a |
 | `api/people-api.ts`, `people-queries.ts` | changed | P6.3; P6.4a | `for` in the call, and in the key its answer is kept under |
 | `apps/web/src/modules/executive/components/FigureTile.tsx`, `lib/decision-view.ts`, `lib/brief-document.ts` | changed | P6.2 | the figure and the decision, on the page and in the printed brief |
 | `apps/web/src/platform/localization/i18n.ts` | changed | each | every string, in both languages |
-| `api/material-requests-api.ts`, `-queries.ts`; `pages/MaterialRequestsPage.tsx`, `MaterialRequestDetailPage.tsx`; `components/MaterialRequestStatusBadge.tsx`; `lib/material-request-view.ts` | new | P6.W1a | the register and the record |
-| `pages/AwaitingDecisionPage.tsx`, `AdministrationHomePage.tsx`, `PurchaseRequestDetailPage.tsx`; `components/DocumentAttachments.tsx`; `routes.tsx` | changed | P6.W1a | a fourth document that waits; a tile; "System" as who cancelled; its files |
+| `api/material-requests-api.ts`, `-queries.ts`; `pages/MaterialRequestsPage.tsx`, `MaterialRequestDetailPage.tsx`; `components/DepartmentFilter.tsx`; `lib/material-request-view.ts` | new | P6.W1a | the register and the record; the department's box, out of the PR's register |
+| `pages/AwaitingDecisionPage.tsx`, `AdministrationHomePage.tsx`, `PurchaseRequestsPage.tsx`, `PurchaseRequestDetailPage.tsx`; `components/DocumentAttachments.tsx`, `StockMoves.tsx`, `PurchaseRequestStatusBadge.tsx`; `api/rfqs-queries.ts`; `routes.tsx` | changed | P6.W1a | a fourth document that waits; a tile; the box of departments; "System" as who cancelled; its files, whose record has no signed copy; the mark of a unit that changed; one pill for both kinds of request |
 | `components/PurchaseRequestActionDialogs.tsx`; `lib/refusals.ts`; the record's page | changed | P6.W1b | the dialogs, by the request's kind |
 | `pages/MaterialRequestEditorPage.tsx`; `components/MaterialRequestLineFields.tsx`; `lib/material-request-form.ts`, `material-request-refusals.ts`; `routes.tsx`; the register and the record | new; changed | P6.W2 | the editor, and the buttons that open it |
 | `api/stock-issues-api.ts`, `-queries.ts`; `pages/StockIssuesPage.tsx`, `StockIssueDetailPage.tsx`; `components/StockIssueActionDialogs.tsx`, `RequestIssues.tsx`, `RequestChip.tsx`; `lib/stock-issue-view.ts` | new | P6.W3a | the register, the record, a request's issues |

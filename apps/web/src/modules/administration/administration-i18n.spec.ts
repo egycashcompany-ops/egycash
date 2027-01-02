@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_AWARDED_LINE_ORDER_STATES,
+  ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES,
   ADMINISTRATION_OPENING_BALANCE_ACTIONS,
   ADMINISTRATION_POLICY_MAX_BANDS,
   ADMINISTRATION_POSTING_STATUSES,
@@ -279,6 +280,13 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     name: 'stock adjustment reason',
     keys: ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES.map(
       (code) => `administration.stockAdjustments.lineReasons.${code}`,
+    ),
+  },
+  // What a store gave of a material request (P6.W1a).
+  {
+    name: 'material request issue state',
+    keys: ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES.map(
+      (status) => `administration.materialRequests.issueStatus.${status}`,
     ),
   },
   // An adjustment's pill, the acts its record draws and why the API holds one of them, its steps, what
@@ -653,6 +661,7 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'goodsReceipts',
       'supplierReturns',
       'stockAdjustments',
+      'materialRequests',
       'procurementPolicy',
     ].map((page) => `administration.nav.${page}`),
   },

@@ -74,7 +74,8 @@ let app: Express;
 // 189 → 190: its «أذون الاستلام» (P5.W3a).
 // 190 → 191: its «مرتجعات المشتريات» (P5.W4a).
 // 191 → 192: HR's «الرئيسية», first in the module (/hr-dashboard).
-const SEEDED_APPLICATIONS = 192;
+// 192 → 193: Administrative Affairs' «طلبات الصرف» (P6.W1a).
+const SEEDED_APPLICATIONS = 193;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -362,8 +363,8 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/job-requisitions');
     // Administrative Affairs' Phase 1 screens (P1a.W, P1b.W), its purchase requests (P2.W1), its
     // requests for quotation (P3.W1), its purchase orders (P4.W1), its stock (P5.W1a), its goods
-    // receipts (P5.W3a), its supplier returns (P5.W4a), its stock adjustments (P5.W1b) and its
-    // procurement policy (P3.W3).
+    // receipts (P5.W3a), its supplier returns (P5.W4a), its stock adjustments (P5.W1b), its material
+    // requests (P6.W1a) and its procurement policy (P3.W3).
     expect(routes).toContain('/administration');
     expect(routes).toContain('/administration/warehouses');
     expect(routes).toContain('/administration/suppliers');
@@ -374,6 +375,7 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/administration/goods-receipts');
     expect(routes).toContain('/administration/supplier-returns');
     expect(routes).toContain('/administration/stock-adjustments');
+    expect(routes).toContain('/administration/material-requests');
     expect(routes).toContain('/administration/procurement-policy');
     // Compliance and Risks' one page.
     expect(routes).toContain('/compliance/files');

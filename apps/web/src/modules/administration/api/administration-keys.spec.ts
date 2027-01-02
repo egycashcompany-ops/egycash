@@ -45,6 +45,9 @@ import {
   itemCardKey,
   itemKey,
   itemListKey,
+  materialRequestKey,
+  materialRequestListKey,
+  materialRequestsAwaitingDecisionKey,
   openingBalanceKey,
   openingBalanceListKey,
   orderGoodsReceiptsKey,
@@ -87,6 +90,7 @@ import {
 } from './catalog-queries';
 import { GOODS_RECEIPT_SUBTREES, rereadGoodsReceipt } from './goods-receipts-queries';
 import * as receiptsApi from './goods-receipts-api';
+import { MATERIAL_REQUEST_SUBTREES } from './material-requests-queries';
 import { OPENING_BALANCE_SUBTREES, rereadOpeningBalance } from './opening-balances-queries';
 import * as openingsApi from './opening-balances-api';
 import {
@@ -335,6 +339,29 @@ describe('the module’s query keys', () => {
       expect(reachedBy('administration.stockAdjustment', key), JSON.stringify(key)).toBe(true);
       expect(reachedBy('administration.stock', key), JSON.stringify(key)).toBe(false);
     }
+    // A material request's signal reaches its register, its record and what awaits a decision, which is a
+    // page of neither the register nor another document's; a purchase request's does not, nor the stock's
+    // (P6.W1a).
+    const ofMaterials = [
+      materialRequestListKey({ page: 1 }),
+      materialRequestKey('mr-1'),
+      materialRequestsAwaitingDecisionKey({ page: 1 }),
+    ];
+    expect(new Set(ofMaterials.map((key) => JSON.stringify(key))).size).toBe(3);
+    expect(materialRequestKey('mr-1')).not.toEqual(materialRequestKey('mr-2'));
+    for (const elsewhere of [
+      awaitingDecisionKey,
+      purchaseOrdersAwaitingDecisionKey,
+      stockAdjustmentsAwaitingDecisionKey,
+    ]) {
+      expect(materialRequestsAwaitingDecisionKey({ page: 1 })).not.toEqual(elsewhere({ page: 1 }));
+    }
+    for (const key of ofMaterials) {
+      expect(reachedBy('administration.materialRequest', key), JSON.stringify(key)).toBe(true);
+      for (const topic of ['administration.purchaseRequest', 'administration.stock']) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
+      }
+    }
     // An opening's signal reaches its register and its record, and neither the stock's nor an adjustment's
     // does (P5.W2).
     const ofOpenings = [openingBalanceListKey({ page: 1 }), openingBalanceKey('ob-1')];
@@ -446,6 +473,11 @@ describe('the module’s query keys', () => {
     expect(STOCK_ADJUSTMENT_SUBTREES).toEqual([
       administrationKeys.stockAdjustments,
       administrationKeys.stock,
+      ['executive', 'decisions'],
+    ]);
+    // A material request waits on senior management where its chain reaches them, and moves no stock (P6.W1a).
+    expect(MATERIAL_REQUEST_SUBTREES).toEqual([
+      administrationKeys.materialRequests,
       ['executive', 'decisions'],
     ]);
     // An opening's posting moves the stock, and nothing of one waits on senior management (P5.W2).

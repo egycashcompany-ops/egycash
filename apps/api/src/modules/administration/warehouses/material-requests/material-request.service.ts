@@ -16,6 +16,7 @@ import {
   MR_APPROVAL_PENDING,
   MR_CANCELLABLE,
   MR_CONTENT_EDITABLE,
+  MR_SAYS_ISSUE,
   formatAdministrationNumber,
   type AdministrationAvailableActionDto,
   type AdministrationLineUnitDto,
@@ -175,10 +176,16 @@ class AdministrationMaterialRequestService {
   ): Promise<Paginated<AdministrationMaterialRequestDoc>> {
     const filter: Record<string, unknown> = {};
     if (query.status !== undefined) filter.status = { $in: query.status };
-    if (query.issueStatus !== undefined) filter.issueStatus = { $in: query.issueStatus };
+    if (query.issueStatus !== undefined) {
+      // Only of those that say one: a draft is kept as not issued too, and is not what was asked for.
+      filter.issueStatus = { $in: query.issueStatus };
+      filter.status = {
+        $in: statusesWhere(MR_SAYS_ISSUE).filter((one) => query.status?.includes(one) ?? true),
+      };
+    }
     if (query.warehouseId !== undefined) filter.warehouseId = new Types.ObjectId(query.warehouseId);
-    if (query.departmentId !== undefined) {
-      filter.departmentId = new Types.ObjectId(query.departmentId);
+    if (query.departmentIds !== undefined) {
+      filter.departmentId = { $in: query.departmentIds.map((id) => new Types.ObjectId(id)) };
     }
     if (query.mine === true) filter.requesterUserId = new Types.ObjectId(ctx.userId);
     if (query.from !== undefined || query.to !== undefined) {

@@ -38,6 +38,7 @@ const ADJUSTMENT_CLIENT = client('stock-adjustments-api.ts');
 const OPENING_CLIENT = client('opening-balances-api.ts');
 const RECEIPT_CLIENT = client('goods-receipts-api.ts');
 const RETURN_CLIENT = client('supplier-returns-api.ts');
+const MATERIAL_CLIENT = client('material-requests-api.ts');
 const REPORTS_CLIENT = client('reports-api.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
@@ -56,7 +57,7 @@ const sortable = (service: string): string[] => {
 };
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the seventeen routers the client targets', () => {
+  it('mounts the eighteen routers the client targets', () => {
     for (const prefix of [
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -69,8 +70,8 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     }
     // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1), the policy's (P3.W3),
     // the purchase orders' (P4.W1), the stock's two (P5.W1a), the adjustments' (P5.W1b), the opening
-    // balances' (P5.W2), the goods receipts' (P5.W3a) and the supplier returns' (P5.W4a), and may the
-    // RFQs' (P3.W1).
+    // balances' (P5.W2), the goods receipts' (P5.W3a), the supplier returns' (P5.W4a) and the material
+    // requests' (P6.W1a), and may the RFQs' (P3.W1).
     expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-requests',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/rfqs',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/procurement-policy',\s*router:/u);
@@ -92,6 +93,9 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
     expect(MANIFEST).toMatch(
       /prefix: '\/administration\/supplier-returns',\s*router: buildAdministrationSupplierReturnsRouter\(\)/u,
+    );
+    expect(MANIFEST).toMatch(
+      /prefix: '\/administration\/material-requests',\s*router: buildAdministrationMaterialRequestsRouter\(\)/u,
     );
     // The two cards and the integrity report (P5.W6b).
     expect(MANIFEST).toMatch(
@@ -943,6 +947,53 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       expect(flat).toContain(`del${answers}(\`${route}\${buildQuery({version})}\`,)`);
     },
   );
+
+  it('the material requests: list, what awaits a decision, one, and a draft’s files (P6.W1a)', () => {
+    const routes = read('warehouses/material-requests/material-request.routes.ts');
+    const served = declared(routes);
+    for (const route of [
+      'get /',
+      'get /awaiting-decision',
+      'get /:id',
+      'post /:id/attachments',
+      'get /:id/attachments/:attachmentId',
+      'delete /:id/attachments/:attachmentId',
+    ]) {
+      expect(served.has(route), route).toBe(true);
+    }
+    // A literal registered after '/:id' would be read as a request's id — and 400.
+    const registered = (path: string): number =>
+      routes.search(new RegExp(`router\\.get\\(\\s*'${path}'`, 'u'));
+    expect(registered('/awaiting-decision')).toBeGreaterThan(-1);
+    expect(registered('/awaiting-decision')).toBeLessThan(registered('/:id'));
+    for (const call of [
+      '`/administration/material-requests${buildQuery(params)}`',
+      '`/administration/material-requests/awaiting-decision${buildQuery(params)}`',
+      'get<AdministrationMaterialRequestDetailDto>(`/administration/material-requests/${id}`)',
+      'fetchBlob(`/administration/material-requests/${id}/attachments/${attachmentId}`)',
+    ]) {
+      expect(MATERIAL_CLIENT, call).toContain(call);
+    }
+    // The route's fields are strict: the file, what it is and the version, and nothing else.
+    expect([...MATERIAL_CLIENT.matchAll(/form\.append\('([^']+)'/gu)].map((m) => m[1])).toEqual([
+      'file',
+      'label',
+      'version',
+    ]);
+    // Both writes answer 204 to who may write and not read.
+    expect(read('warehouses/material-requests/material-request.controller.ts')).toMatch(
+      /service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u,
+    );
+    expect(MATERIAL_CLIENT).toMatch(
+      /upload<AdministrationMaterialRequestDetailDto \| undefined>\(\s*`\/administration\/material-requests\/\$\{id\}\/attachments`/u,
+    );
+    expect(MATERIAL_CLIENT.match(/\bdel</gu)).toHaveLength(1);
+    expect(MATERIAL_CLIENT).toMatch(
+      /del<AdministrationMaterialRequestDetailDto \| undefined>\(\s*`\/administration\/material-requests\/\$\{id\}\/attachments\/\$\{attachmentId\}\$\{buildQuery\(\{ version \}\)\}`/u,
+    );
+    // Its acts come with their dialogs (P6.W1b), and its writing with its editor (P6.W2).
+    expect(MATERIAL_CLIENT).not.toMatch(/\b(post|patch)\b[<(]/u);
+  });
 
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
     // Elsewhere each `del<` takes a file's link off its record: an attachment's, or the signed copy's

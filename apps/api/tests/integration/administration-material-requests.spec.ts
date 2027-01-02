@@ -560,7 +560,24 @@ describe('who reads it', () => {
     expect(await found({})).toEqual([theirs.id, late.id, old.id]);
     expect(await found({ status: 'approved,rejected' })).toEqual([old.id]);
     expect(await found({ issueStatus: 'partiallyIssued,fullyIssued' })).toEqual([old.id]);
-    expect(await found({ departmentId: departmentA2Id })).toEqual([theirs.id]);
+    // By how much was issued, only those that say it: a draft is kept as not issued, and is not found so.
+    expect(await found({ issueStatus: 'notIssued' })).toEqual([]);
+    expect(await found({ issueStatus: 'partiallyIssued', status: 'draft,closed' })).toEqual([]);
+    expect(await found({ issueStatus: 'partiallyIssued', status: 'draft,approved' })).toEqual([
+      old.id,
+    ]);
+    await plant(theirs, { status: 'approved' });
+    expect(await found({ issueStatus: 'notIssued' })).toEqual([theirs.id]);
+    await plant(theirs, { status: 'draft' });
+    expect(await found({ departmentIds: departmentA2Id })).toEqual([theirs.id]);
+    // A company's department is its copies, several at once, and a request of no other is among them.
+    const elsewhere = String(new Types.ObjectId());
+    expect(await found({ departmentIds: `${departmentA2Id},${elsewhere}` })).toEqual([theirs.id]);
+    expect(await found({ departmentIds: `${departmentA2Id},${wh.departmentAId}` })).toEqual([
+      theirs.id,
+      late.id,
+      old.id,
+    ]);
     expect(await found({ mine: 'true' }, neighbour)).toEqual([theirs.id]);
     expect(await found({ mine: 'true' }, keeper)).toEqual([]);
     expect(await found({ from: '2024-05-01', to: '2024-05-01' })).toEqual([old.id]);

@@ -9,12 +9,10 @@
 // start, several statuses at once, a company department — every branch copy of it, since a
 // request is filed on its requester's copy (P2 plan §9.4) — the reader's own requests, and the
 // Cairo days the request was created between. «Mine» sends the reader's own login as the
-// requester; no person is picked (P2 plan §14). While the department names are on their way a
-// remembered department is not guessed at: the list waits, and a department no copy carries any
-// more answers nobody, never everybody. Names that could not be read at all say so, as the
-// module's catalog selects do (`CatalogSelect`): the select reads «تعذّر التحميل» in red, and a
-// department held there is not asked for, since it cannot be turned into its copies — the table
-// shows the shared error panel, whose retry reads the names again.
+// requester; no person is picked (P2 plan §14). What a department held in the address finds, and when it
+// finds nothing yet, is its box's to say (`DepartmentFilter.tsx`): the list waits while the names are on
+// their way, and is not asked when they could not be read — the table then shows the shared error panel,
+// whose retry reads the names again.
 //
 // Above the rows, the set those filters leave is counted (P2.W2): the total and each status, the
 // status cells also views of the list, and behind «الأرقام» each company department's and each
@@ -51,16 +49,11 @@ import { formatDate, formatNumber, localized } from '../../../shared/lib/format'
 import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { usePurchaseRequests } from '../api/purchase-requests-queries';
-import { useDepartmentNames } from '../api/warehouses-queries';
 import { DayBox } from '../components/DayBox';
+import { DepartmentFilter, useDepartmentFilter } from '../components/DepartmentFilter';
 import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusBadge';
 import { PurchaseRequestSummary } from '../components/PurchaseRequestSummary';
-import {
-  departmentChoices,
-  departmentIdsFor,
-  formatYmd,
-  unnumberedKey,
-} from '../lib/purchase-request-view';
+import { formatYmd, unnumberedKey } from '../lib/purchase-request-view';
 
 /** Remembered across visits: this screen's filters and view preferences. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = [
@@ -113,21 +106,9 @@ export const PurchaseRequestsPage = (): JSX.Element => {
       ? null
       : { by: sortByRaw, dir: sortDirRaw === 'desc' ? ('desc' as const) : ('asc' as const) };
 
-  // Every copy, retired ones too: the grouping reads the whole population, and a request filed on
-  // a copy since retired is still found by its department.
-  const departments = useDepartmentNames();
-  const choices = useMemo(() => departmentChoices(departments.data ?? []), [departments.data]);
-  const departmentIds =
-    departmentKey === '' ? [] : departmentIdsFor(departments.data ?? [], departmentKey);
-  // A remembered or linked key no choice carries still narrows the list, to nobody: the select
-  // says it is held, rather than showing «All departments» above an empty table.
-  const departmentUnlisted =
-    departmentKey !== '' && !choices.some((choice) => choice.key === departmentKey);
-  const waitingForDepartments = departmentKey !== '' && departments.isPending;
-  // Names never read (a refetch that fails keeps the ones it had): a held key is neither unlisted
-  // nor answered by nobody — it is unknown, so the list is not asked.
-  const departmentsFailed = departments.data === undefined && departments.isError;
-  const departmentUnread = departmentKey !== '' && departmentsFailed;
+  const department = useDepartmentFilter(departmentKey);
+  const { departments, departmentIds, departmentsFailed, departmentUnread, waitingForDepartments } =
+    department;
   const paramsKey = `${sp.toString()}|${departmentIds.join(',')}|${mine ? (me?.id ?? '') : ''}`;
 
   const patch = (
@@ -390,35 +371,7 @@ export const PurchaseRequestsPage = (): JSX.Element => {
               patch({ ordering: values.length === 0 ? null : values.join(',') })
             }
           />
-          <Select
-            aria-label={t('administration.purchaseRequests.columns.department')}
-            value={departmentKey}
-            onChange={(e) => patch({ dept: e.target.value || null })}
-            error={departmentsFailed}
-            className="w-auto"
-          >
-            {/* The box's face says the names could not be loaded, whichever option it shows; «All
-                departments» stays a choice beneath a held key. */}
-            <option value="">
-              {departmentsFailed && departmentKey === ''
-                ? t('common.error.title')
-                : t('administration.purchaseRequests.filters.allDepartments')}
-            </option>
-            {departmentUnlisted && (
-              <option value={departmentKey}>
-                {departments.isPending
-                  ? t('common.loading')
-                  : departmentsFailed
-                    ? t('common.error.title')
-                    : t('administration.purchaseRequests.filters.unknownDepartment')}
-              </option>
-            )}
-            {choices.map((choice) => (
-              <option key={choice.key} value={choice.key}>
-                {localized(choice.name, locale)}
-              </option>
-            ))}
-          </Select>
+          <DepartmentFilter {...department.box} onPick={(dept) => patch({ dept })} />
           {/* Named by the column it narrows: an option's own word would contradict the other. */}
           <Select
             aria-label={t('administration.purchaseRequests.columns.requester')}

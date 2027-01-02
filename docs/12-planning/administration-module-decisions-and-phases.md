@@ -8155,8 +8155,8 @@ Repository-wide findings outside this module are listed for the owner in
   - *The recipient is read again, and their name copied as of the posting;* one who has left is refused, and one whom HR
     no longer has is told, 404. The names of the poster and the keeper are for the paper (P6.6), and no record shows
     them.
-  - *The number of the issue that completed a request is on the request's `complete` row alone.* An issue that leaves something
-    to issue signals the request and writes it no row: the issue's own row says what went out of it.
+  - *The number of the issue that completed a request is on the request's `complete` row alone.* An issue that leaves
+    something to issue signals the request and writes it no row: the issue's own row says what went out of it.
   - *The notice is the request's own,* `notifyIssued` in `material-request-notices.ts`, and §13.1's
     `stock-issue-notices.ts` was not made.
   - *The tests of issues and returns post their issues for real.* What P6.3 and P6.4 had written by hand in the

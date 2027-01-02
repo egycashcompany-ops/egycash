@@ -68,9 +68,9 @@ export const administrationKeys = {
   goodsReceipts: featureKey(ADMINISTRATION_MODULE, 'goodsReceipts'),
   /** The supplier returns' register and each one's record (P5.7, P5.W4). */
   supplierReturns: featureKey(ADMINISTRATION_MODULE, 'supplierReturns'),
-  /** The material requests' register, each one's record, and what awaits a decision (P6.1, P6.W1a). */
+  /** The material requests' register, each one's record with its issues, and what awaits a decision (P6.1). */
   materialRequests: featureKey(ADMINISTRATION_MODULE, 'materialRequests'),
-  /** The stock issues' register, each one's record, and the issues of a request (P6.3, P6.W3a). */
+  /** The stock issues' register and each one's record: a request's issues are the request's (P6.3). */
   stockIssues: featureKey(ADMINISTRATION_MODULE, 'stockIssues'),
   /** The stock returns' register and each one's record (P6.4a). */
   stockReturns: featureKey(ADMINISTRATION_MODULE, 'stockReturns'),

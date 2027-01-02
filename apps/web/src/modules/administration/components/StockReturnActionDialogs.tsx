@@ -10,6 +10,8 @@
 //     still listed says its own reason; one listed no more, that the return moved on.
 //   • WHAT MAY STILL COME BACK may have changed since the draft was written: the server says the figure, and it
 //     is told by the item. A store retired since is not warned of here.
+//   • WHOEVER BROUGHT THE GOODS is read again in the employees' records: where they stand there no more, the
+//     server finds nothing, and the dialog says of whom.
 //
 // Both acts are pressed on a draft, which has no number: a refusal told after its dialog closed names the
 // return by its issue.
@@ -17,12 +19,14 @@
 // A WRITE MAY ANSWER 204 with no body, to a caller who may write returns and not read them: the outcome is
 // said and, under it, that the return is out of reach.
 import {
+  ErrorCodes,
   type AdministrationStockReturnDetailDto,
   type AdministrationStockReturnLineDto,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
+import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatNumber, localized } from '../../../shared/lib/format';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
@@ -124,12 +128,14 @@ export const PostStockReturnDialog = ({
   const posting = usePostStockReturn();
   /** All that was named, each line by its item. */
   const say = ({ error, stockReturn: { lines } }: RefusedPress): string =>
-    stockReturnRefusalAlert(error, locale, t, {
-      itemName: (index) => {
-        const line = lines[index];
-        return line === undefined ? undefined : isolatedLabel(localized(line.itemName, locale));
-      },
-    });
+    error instanceof ApiError && error.code === ErrorCodes.NOT_FOUND
+      ? t(`${P}.dialogs.post.notFound`)
+      : stockReturnRefusalAlert(error, locale, t, {
+          itemName: (index) => {
+            const line = lines[index];
+            return line === undefined ? undefined : isolatedLabel(localized(line.itemName, locale));
+          },
+        });
   const frame = usePosting<RefusedPress>({ open, onClose, unread, rereading }, stockReturn, {
     words: P,
     name: nameOfStockReturn(stockReturn),

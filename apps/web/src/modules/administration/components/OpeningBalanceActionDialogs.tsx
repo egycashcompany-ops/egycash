@@ -6,8 +6,9 @@
 // THE POSTING MOVES STOCK, and no act takes it back. So its dialog says first what the store will take in,
 // for whoever posts to check against the counted sheet: how many items, how much in each unit, and every
 // line. It names no cost, which the act does not ask about (OD-37 A).
-//   • WHEN IT IS SENT, SENT AGAIN, WAITED FOR AND HELD is every posting's rule (`use-posting.ts`). One held,
-//     posted or cancelled since or edited by this reader, is said to have moved on, and not by its reason.
+//   • WHEN IT IS SENT, SENT AGAIN, WAITED FOR AND HELD is every posting's rule (`use-posting.ts`). One held
+//     at a later version, posted or cancelled since or edited by this reader, is said to have moved on, and
+//     not by its reason.
 //   • A REFUSAL THAT ONLY AN EDIT ANSWERS says who may make it, since whoever does no longer posts it.
 //
 // Both acts are pressed on a draft, which has no number: a refusal told after its dialog closed names the

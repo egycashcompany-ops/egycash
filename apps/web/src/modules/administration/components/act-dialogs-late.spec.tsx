@@ -16,6 +16,8 @@ import { orderDetail } from '../purchase-order-fixtures';
 import { quotation as quotationOf, rfqComparison, rfqDetail, rfqDraft } from '../rfq-fixtures';
 import { ar, renderScreen } from '../screen-fixtures';
 import { adjustmentDetail, openingDraft } from '../stock-fixtures';
+import { issueDraft } from '../stock-issue-fixtures';
+import { stockReturnDraft } from '../stock-return-fixtures';
 import { returnDraft } from '../supplier-return-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { AwardDialog } from './AwardDialog';
@@ -58,6 +60,8 @@ import {
   ReturnStockAdjustmentDialog,
   SubmitStockAdjustmentDialog,
 } from './StockAdjustmentActionDialogs';
+import { CancelStockIssueDialog } from './StockIssueActionDialogs';
+import { CancelStockReturnDialog, PostStockReturnDialog } from './StockReturnActionDialogs';
 import { SubmitPurchaseOrderDialog } from './SubmitPurchaseOrderDialog';
 import {
   CancelSupplierReturnDialog,
@@ -104,6 +108,10 @@ const opening = openingDraft();
 const receipt = receiptDraft();
 /** Nor this one: it goes by its receipt's. */
 const supplierReturn = returnDraft();
+/** Nor this one: it goes by its request's. */
+const stockIssue = issueDraft();
+/** Nor this one: it goes by its issue's. */
+const stockReturn = stockReturnDraft();
 const order = orderDetail();
 const request = purchaseRequestDetail();
 const material = materialPending();
@@ -196,6 +204,17 @@ const DIALOGS = [
     'cancel a return',
     <CancelSupplierReturnDialog {...read} supplierReturn={supplierReturn} />,
   ],
+  ['stockIssues', 'cancel an issue', <CancelStockIssueDialog {...read} issue={stockIssue} />],
+  [
+    'stockReturns',
+    'post a stock return',
+    <PostStockReturnDialog {...read} stockReturn={stockReturn} />,
+  ],
+  [
+    'stockReturns',
+    'cancel a stock return',
+    <CancelStockReturnDialog {...read} stockReturn={stockReturn} />,
+  ],
 ] as const;
 const ABOUT = {
   purchaseOrders: order.number,
@@ -208,6 +227,8 @@ const ABOUT = {
   openingBalances: isolatedLabel(opening.warehouse.name.ar),
   goodsReceipts: isolatedLabel(receipt.purchaseOrderNumber),
   supplierReturns: isolatedLabel(supplierReturn.goodsReceiptNumber),
+  stockIssues: isolatedLabel(stockIssue.materialRequestNumber),
+  stockReturns: isolatedLabel(stockReturn.stockIssueNumber),
 };
 
 /** The acts that ask for nothing in words. A file and an award's choices are their own specs'. */
@@ -222,6 +243,9 @@ const NOTHING_TYPED: readonly string[] = [
   'cancel a receipt',
   'post a return',
   'cancel a return',
+  'cancel an issue',
+  'post a stock return',
+  'cancel a stock return',
 ];
 
 const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'server english', 403);
@@ -245,6 +269,8 @@ describe('a refusal that comes after its dialog was closed', () => {
       quotation,
       receipt,
       supplierReturn,
+      stockIssue,
+      stockReturn,
       record: order,
       comparison: rfqComparison(),
       sent: [],
@@ -271,8 +297,7 @@ describe('a refusal that comes after its dialog was closed', () => {
   it.each(DIALOGS)('is not called refused where it may have landed: %s, %s', (of, act, element) => {
     vi.mocked(useClosedWhenActGone).mockClear();
     renderScreen({ element, route: '/', path: '/', keys: [] });
-    // An order's record tells whether its act landed, and so do an adjustment's, an opening's, a receipt's,
-    // a return's and an award's.
+    // An order's record tells whether its act landed, and so do every stock document's and an award's.
     const tells =
       [
         'purchaseOrders',
@@ -280,6 +305,8 @@ describe('a refusal that comes after its dialog was closed', () => {
         'openingBalances',
         'goodsReceipts',
         'supplierReturns',
+        'stockIssues',
+        'stockReturns',
       ].includes(of) || ['award', 'cancel the rest'].includes(act);
     expect(vi.mocked(useClosedWhenActGone).mock.lastCall?.[6]).toBe(
       tells ? undefined : sayGoneOrDone,

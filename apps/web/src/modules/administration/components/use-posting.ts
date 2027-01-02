@@ -53,7 +53,10 @@ interface PostingOf<T extends { error: unknown }> {
   words: string;
   /** What names it once its dialog is gone. */
   name: string;
-  /** Whether one still listed and held is said by its reason, and not by the record's having moved on. */
+  /**
+   * Whether one still listed and held is said by its reason though the record moved on. On the version the
+   * reader was told of it always is.
+   */
   saysReason: boolean;
   refused: (error: unknown) => T;
   /** The record a refused press was made on. */
@@ -100,7 +103,7 @@ export const usePosting = <T extends { error: unknown }>(
   const listed = actOf(record, 'post');
   /** Why the record offers this reader no posting now: its own reason while listed, else that it moved on. */
   const heldWords =
-    saysReason && listed?.reason
+    (saysReason || seen === record.version) && listed?.reason
       ? t(`${words}.reasons.${listed.reason}`)
       : t(`${words}.refusals.moved`);
   useClosedWhenActGone(open, landed ? null : pressed, record, 'post', heldWords, onClose);

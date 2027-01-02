@@ -428,11 +428,14 @@ describe('a posting refused for what the return says', () => {
   it('leaves to its own words what names no line', async () => {
     const notReady = refusal(ErrorCodes.ADMINISTRATION_STOCK_ROW_NOT_READY, 409);
     const retired = refusal(ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE, 422);
+    // Whoever brought the goods may stand in the employees' records no more.
+    const gone = refusal(ErrorCodes.NOT_FOUND, 404);
     for (const [error, words] of [
       [blocked([{ field: 'lines', code: 'noLines' }]), ar(`${P}.refusals.noLines`)],
       [blocked([{ field: 'stockIssueId', code: 'notPosted' }]), ar(`${P}.refusals.notPosted`)],
       [notReady, errorMessage(notReady, 'ar')],
       [retired, errorMessage(retired, 'ar')],
+      [gone, d('notFound')],
     ] as const) {
       await refusedWith('post', error);
       expect(alertBox(drawn('post')), error.code).toBe(words);

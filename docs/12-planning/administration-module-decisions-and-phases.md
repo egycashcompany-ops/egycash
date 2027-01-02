@@ -8305,22 +8305,26 @@ Repository-wide findings outside this module are listed for the owner in
   links among the movements, the menu's row and the home's tile. No route, key or contract of the API changes. Where
   the code had to choose, or does other than the re-detail says:
   - *The rules of a posting are written once,* in `components/use-posting.ts`, and not in `act-dialogs.ts` as the
-    re-detail said: one of the three specs that prove the move replaces that file as a whole. The three are unchanged.
+    re-detail said: `act-dialogs-late.spec.tsx`, which draws the three postings too, watches two hooks of that file, and
+    would not see them called from inside it. The specs of the three stand as they were, but for the case the next
+    line adds.
   - *One of the three dialogs moved with it.* An opening balance whose record no longer lists the posting is held, and
     says why, even where its version is the one that was read. The other two did so already.
   - *The posting is on screen before the editor.* A draft is posted here as soon as one is written; P6.W4b writes it.
   - *What the posting refuses is worded here,* in a file of its own that the re-detail gave to the editor's slice. The
     editor adds to it where each refusal stands beside its box.
-  - *Goods that came back damaged are said three times:* a mark in the register, a sentence in the posting's window,
-    and a note on the posted record, which leads whoever may write an adjustment to a new one. The note stays for as
-    long as the record is read: nothing ties a write-off to the return that it answers.
+  - *Goods that came back damaged are said wherever the return is:* a mark in the register and on its issue's record, a
+    sentence in the posting's window, and a note on the posted record, which leads whoever may write an adjustment to a
+    new one. The note stays for as long as the record is read: nothing ties a write-off to the return that it answers.
+  - *A posting that finds nothing says of whom.* The server reads whoever brought the goods again, and answers as for a
+    record that is not there when HR holds them no more: the window names both, and says to cancel the draft.
   - *Two departments stand on a record,* the one that had asked for the goods and the one of whoever brought them, and
     each is named as such.
   - *The register leads to the posted issues,* of the warehouse it is filtered by, whoever writes returns and reads
     issues. It has no button of its own that begins a return: one begins from its issue.
   - *An issue's returns stand last on its record,* and only once one is posted: the server tells no draft there. One
     that the reader may not open is named all the same, as text.
-  - *Files §13 did not give this slice,* added there: the mark of damaged goods, and the integrity report's paths.
+  - *Files §13 did not give this slice,* added there: the mark of damaged goods, and `api/administration-keys.ts`.
   - *Rollback* (RK-30): revert the change. The returns stay, and the API goes on answering for them.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in

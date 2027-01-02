@@ -543,6 +543,7 @@ describe('one item’s totals', () => {
       '0 رزمة',
       '0 رزمة',
       '0 رزمة',
+      '0 رزمة',
       '1,205 رزمة',
       '0 رزمة',
       '2 رزمة',
@@ -562,15 +563,16 @@ describe('one item’s totals', () => {
   it('keep the unit with no row to give it, from the item’s own record', () => {
     const none = [[OF_ITEM, movementsPage([], {}, 0)] as const];
     render('?item=i-1', [...none, [itemKey('i-1'), item()]], [VIEW, ITEMS]);
-    expect(cells().map(({ value }) => value)).toEqual(Array(7).fill('0 قطعة'));
+    expect(cells().map(({ value }) => value)).toEqual(Array(8).fill('0 قطعة'));
     render('?item=i-1', none);
-    expect(cells().map(({ value }) => value)).toEqual(Array(7).fill('0'));
+    expect(cells().map(({ value }) => value)).toEqual(Array(8).fill('0'));
   });
 
   it('leave a kind the filter left out unsaid, which is not 0', () => {
     const asked = listKey({ itemId: 'i-1', kinds: 'writeOff' });
     render('?item=i-1&kind=writeOff', [[asked, movementsPage([OUT], { writeOff: 1200 })]]);
     expect(cells().map(({ value }) => value)).toEqual([
+      undefined,
       undefined,
       undefined,
       undefined,
@@ -844,7 +846,7 @@ describe('an empty list and a failed read', () => {
     expect(refetch).toHaveBeenCalledOnce();
     // A total that was not read is a dash, never 0.
     const totals = vi.mocked(StatStrip).mock.lastCall?.[0].items ?? [];
-    expect(totals.map(({ value, loading }) => value ?? loading)).toEqual(Array(7).fill(false));
+    expect(totals.map(({ value, loading }) => value ?? loading)).toEqual(Array(8).fill(false));
     // Nor while the first read is out.
     for (const html of [failed, render('', [])]) expect(text(html)).not.toContain(ar(`${M}.empty`));
   });

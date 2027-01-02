@@ -1,7 +1,7 @@
 // The one writer of stock (P5 plan §7.6; design §2.4.4; ADR-050): what a document's posting moves, in
-// the transaction that posts it. A receipt, a supplier's return, an opening balance, an adjustment and a
-// stock return hand their lines here, and nothing else in the module writes a movement or a balance
-// (`stock-door.spec.ts`).
+// the transaction that posts it. A receipt, a supplier's return, an opening balance, an adjustment, a stock
+// issue and a stock return hand their lines here, and nothing else in the module writes a movement or a
+// balance (`stock-door.spec.ts`).
 //
 // IT OPENS NO TRANSACTION. The caller's holds the number, the document, what the document cites and
 // this, so all of it commits or none does. And it catches nothing: whatever it refuses is thrown, since
@@ -297,14 +297,18 @@ const shortRefusal = (short: readonly ShortLine[]): AppError =>
 /**
  * The lines that ask more than is there now, refused as their posting would refuse them, or null. Asked
  * before a document's transaction, so that an approver is told before anything is decided, and a keeper
- * before an issue takes its number; it binds nobody, since the write is the guard.
+ * before an issue takes its number; it binds nobody, since the write is the guard. Their items are asked
+ * first, as the posting asks them: one that no store keeps is never there, and no goods are to be waited for.
  */
-export const stockShortageRefusal = async (
-  legs: readonly ShortLineAsk[],
-): Promise<AppError | null> => {
+export const stockShortageRefusal = async (legs: readonly StockLeg[]): Promise<AppError | null> => {
   const rows = await balancesOf(legs, null);
   const short = shortLines(legs, new Map([...rows].map(([key, row]) => [key, row.onHandQty])));
-  return short.length === 0 ? null : shortRefusal(short);
+  if (short.length === 0) return null;
+  const items = await itemPostingFactsOf(
+    idsOf(legs, (leg) => leg.itemId),
+    null,
+  );
+  return itemRefusal(legs, items) ?? shortRefusal(short);
 };
 
 /**

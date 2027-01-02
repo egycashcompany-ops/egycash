@@ -39,9 +39,11 @@ its entry here in the same PR.
     than is left to issue of it, and that much on hand. Whoever takes the goods must still be at work, and the warehouse
     in use. What is refused stays a draft, without a number. Of two colleagues who post one draft at once, the second is
     told that it is posted; of two issues that want the last of an item, one is posted and the other is told how much is
-    there.
+    there. An item that no warehouse keeps any more is refused as that, and not as a shortage, and so it is at the last
+    approval of an adjustment.
   - The request says how much of each line was issued, and whether some or all of it was. Once nothing is left to issue
-    it is closed, by itself, and its history says by which issue. Whoever asked for it is told each time goods go out.
+    it is closed, by itself: its page gives the day, and its history says by which issue. Whoever asked for it is told
+    each time goods go out.
   - «صرف» is a kind of movement from now on, in «حركة المخزون», in its file and on the cards. «مطابقة الأرصدة» reads the
     posted issues too. An item that an issue takes down to its minimum, or below it, is announced as one that an
     adjustment does.

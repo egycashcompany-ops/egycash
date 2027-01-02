@@ -300,7 +300,7 @@ describe('beside another act on its request, its store or its stock', () => {
     expect((await requestStored(other)).status).toBe('approved');
   });
 
-  it('its request ended meanwhile, which no route does while the draft is there: refused as it then stands', async () => {
+  it('its request ended meanwhile, by whatever act: refused as it then stands', async () => {
     const { giver } = here;
     const of = await inStock(5);
     const doc = await begun(of, [some(of, 0, 2)]);

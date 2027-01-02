@@ -59,7 +59,10 @@ const ADJUSTMENT_REASONS: LineReasons = {
   words: (code) => `administration.stockAdjustments.lineReasons.${code}`,
 };
 
-/** An opening and a receipt give their lines no reason; a stock return's words join with its screens (P6.W4a). */
+/**
+ * An opening, a receipt and an issue give their lines no reason; a stock return's words join with its screens
+ * (P6.W4a).
+ */
 const LINE_REASONS: Readonly<Partial<Record<AdministrationStockMovementKind, LineReasons>>> = {
   adjustmentIn: ADJUSTMENT_REASONS,
   adjustmentOut: ADJUSTMENT_REASONS,

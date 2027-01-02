@@ -8144,8 +8144,10 @@ Repository-wide findings outside this module are listed for the owner in
     asking department on an item's card and in the movements' file, and the three checks of the integrity report that
     compare the request's and the issue's counters (§7.11). The phase's code slices are twenty, no longer nineteen.
   - *Two hints of §7.6 are left to the ledger,* whose own refusals say the same inside the transaction: a store that is
-    retired and an item whose unit changed. The draft and the request both hold the store and the units, so neither is
-    met but by a write in the database.
+    retired and an item whose unit changed. The draft and the request both hold the store, and the request holds the
+    units, so neither is met but by a write in the database. Whether a store still keeps an item at all is asked with
+    what is on hand, for nothing holds that while the item has never moved: one that no store keeps any more is refused
+    as such, and not as a shortage of it, at an adjustment's last approval too.
   - *What is refused is said in one order:* who takes the goods, the lines of the issue, its request, and last what is
     on hand. A second press hears that the issue is posted, and never that its own goods ran out.
   - *The request is asked twice, by one rule,* as a return's issue is (P6.4b): before the transaction as a hint, and
@@ -8153,15 +8155,16 @@ Repository-wide findings outside this module are listed for the owner in
   - *The recipient is read again, and their name copied as of the posting;* one who has left is refused, and one whom HR
     no longer has is told, 404. The names of the poster and the keeper are for the paper (P6.6), and no record shows
     them.
-  - *The request's number of the issue that completed it is on its `complete` row alone.* An issue that leaves something
-    to issue signals the request and writes it no row: the issue's own row says what went out of it.
+  - *The number of the issue that completed a request is on the request's `complete` row alone.* An issue that leaves
+    something to issue signals the request and writes it no row: the issue's own row says what went out of it.
   - *The notice is the request's own,* `notifyIssued` in `material-request-notices.ts`, and §13.1's
     `stock-issue-notices.ts` was not made.
   - *The tests of issues and returns post their issues for real.* What P6.3 and P6.4 had written by hand in the
     collection is gone, but for the few states that no route can reach yet.
   - *Files §13 did not give this slice:* `material-request-readers.ts`, whose read takes the transaction, and the web's
     `lib/stock-integrity-view.ts`, where the issue is named by its movement's word until it has a paper and a page
-    (P6.6, P6.W3a).
+    (P6.6, P6.W3a); `pages/MaterialRequestDetailPage.tsx`, where a request says the day it closed, which nothing did
+    before; and `catalog/items/item-posting-facts.ts`, whose read may come before a transaction.
   - *Rollback* (RK-30): revert the change while no issue is posted. Once one is, its movements are of a kind that the
     older code does not know, and a fault is mended forward.
 - **P6.5b built** (2027-01-02). What is left of a request, ended, and what the reports say of issues and returns, as the

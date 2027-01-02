@@ -163,12 +163,15 @@ const RequestCard = ({
   const cancelledBy = usePersonName(request.cancelledByUserId);
   const rejection = request.approvalTrail?.steps.find(({ outcome }) => outcome === 'rejected');
 
-  /** One step it went through: its day, who took it, and what they wrote where the step asks it. */
+  /**
+   * One step it went through: its day, who took it, and what they wrote where the step asks it. Nobody closes
+   * a request: it closes once the store has given all of it, so that step names nobody.
+   */
   const steps: {
     at: string | null;
     key: string;
-    by: string | null;
-    byKey: string;
+    by?: string | null;
+    byKey?: string;
     why?: [string, string | null];
   }[] = [
     // Only the requester submits (P6 plan §4.1), and the request holds their name as HR had it then.
@@ -201,6 +204,7 @@ const RequestCard = ({
       // A draft that never took a number ends with no reason.
       ...(request.cancelReason === null ? {} : { why: ['cancelReason', request.cancelReason] }),
     },
+    { at: request.closedAt, key: 'closedAt' },
   ];
   const taken = steps.flatMap(({ at, ...step }) => (at === null ? [] : [{ ...step, at }]));
 
@@ -244,10 +248,12 @@ const RequestCard = ({
         </dl>
         {taken.length > 0 && (
           <dl className={NEXT_FACTS} data-material-stamps="">
-            {taken.map(({ key, at, by, byKey, why }) => (
+            {taken.map(({ key, at, by = null, byKey, why }) => (
               <Fragment key={key}>
                 <Fact label={t(`${ANY}.fields.${key}`)} value={formatDate(at, locale)} />
-                <Fact label={t(`${ANY}.fields.${byKey}`)} value={by} auto />
+                {byKey !== undefined && (
+                  <Fact label={t(`${ANY}.fields.${byKey}`)} value={by} auto />
+                )}
                 {why !== undefined && (
                   <Fact label={t(`${ANY}.fields.${why[0]}`)} value={why[1]} auto wide />
                 )}

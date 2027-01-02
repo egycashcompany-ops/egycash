@@ -1,8 +1,8 @@
 // The ledger's one door (P5 plan §7.6; ADR-050 decision 2). A document that moves stock waits for the
 // ledger and makes its rows before its transaction, posts its lines inside it, and after it signals the
 // branches it moved and announces what it took down to its minimum; until then its record shows what the
-// store holds of each item now, its last approval asks first whether that is enough, and an opening's
-// draft whether anything of it has moved. The rest is the two lists (P5.2): their routers, which the
+// store holds of each item now, its last approval, or an issue's posting, asks first whether that is enough,
+// and an opening's draft whether anything of it has moved. The rest is the two lists (P5.2): their routers, which the
 // manifest mounts, and their rows, which the mappers name; and the two cards (P5.10b), which the reports ask
 // for, name the other side of, and send.
 // Nothing else of this folder is imported from outside it: the lint block over the module says so, and

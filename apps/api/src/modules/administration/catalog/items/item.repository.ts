@@ -52,8 +52,11 @@ class AdministrationItemRepository extends BaseRepository<AdministrationItemDoc>
     return floorFrom(ITEM_CODE_SERIES, rows);
   }
 
-  /** What a posting asks of the items it names, on its own session, retired ones included. */
-  async postingFacts(ids: readonly string[], session: ClientSession): Promise<ItemPostingRow[]> {
+  /** What a posting asks of the items it names, on its session if it has one yet, retired ones included. */
+  async postingFacts(
+    ids: readonly string[],
+    session: ClientSession | null,
+  ): Promise<ItemPostingRow[]> {
     return this.model
       .find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } })
       .select('unitId stockTracked isActive minQty')

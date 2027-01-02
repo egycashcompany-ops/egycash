@@ -113,6 +113,11 @@ class AdministrationMaterialRequestRepository extends ApprovalHostRepository<Adm
     if (!MR_CONTENT_EDITABLE[current.status]) throw invalidTransition(current.status);
   }
 
+  /** One page of the drafts, whoever began them, for the daily task that ends a leaver's (P6 plan §7.10). */
+  async draftsAfter(lastId: Types.ObjectId | null): Promise<AdministrationMaterialRequestDoc[]> {
+    return this.pageAfter(this.writeConditions(), lastId);
+  }
+
   /** The highest number the series already gave, deleted rows included, or 0: its counter's floor. */
   async highestNumber(series: DocumentNumberSeries): Promise<number> {
     const rows = await this.model

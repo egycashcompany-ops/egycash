@@ -8221,6 +8221,22 @@ Repository-wide findings outside this module are listed for the owner in
     return's do; §8 now says so.
   - *Rollback* (RK-30): revert the change. The counts of an issue's prints and the links to the signed copies, of issues
     and of returns, stay stored and are read by nothing; the filed copies stay in Files.
+- **P6.7 built** (2027-01-02). What a leaver leaves behind, as the P6 re-detail's §7.9 and §7.10 say: the module's first
+  event subscription, which writes a row in the history of each store whose named keeper has left, and its seventh daily
+  task, which cancels the drafts of leavers. No route, no key and no screen is new, and the records of both kinds of
+  request already say «ألغاه: النظام» of a cancel by nobody (P6.W1a). Where the code had to choose, or does other than
+  the re-detail says:
+  - *The cancel is written once,* in `shared/leaver-drafts.ts`, for both kinds: the words, the null canceller and the
+    version are the same of each. A kind hands over its collection and its audit row, in a `-leavers.ts` of its own.
+  - *The log counts drafts and not people,* one line a kind, as every daily task of the module counts what it read.
+  - *The directory is asked about the requesters of each page together,* before the first of them is written. Somebody
+    marked as having left after that is read the next morning.
+  - *A failure to ask HR fails the task,* which the scheduler then runs again: an answer that names nobody is not a
+    failure, and cancels nothing.
+  - *The query for a keeper's stores names the `$type` of its partial index,* as that of an RFQ's orders does: an
+    equality alone read every store.
+  - *Rollback* (RK-30): revert the change. The drafts that were cancelled stay cancelled, with their reason, and the
+    rows stay in the stores' histories; the index is dropped by hand, or left.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

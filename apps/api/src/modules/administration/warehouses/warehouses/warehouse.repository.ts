@@ -68,6 +68,22 @@ class AdministrationWarehouseRepository extends BaseRepository<AdministrationWar
       .exec();
   }
 
+  /**
+   * Every store that names this person as its keeper, the retired ones among them, by code. The filter names
+   * the `$type` of `ix_responsible` too: an equality alone does not imply it, and every store would be read.
+   */
+  async keptBy(employeeId: string): Promise<AdministrationWarehouseDoc[]> {
+    const responsibleEmployeeId = {
+      $eq: new Types.ObjectId(employeeId),
+      $type: 'objectId' as const,
+    };
+    return this.model
+      .find(this.baseFilter(undefined, { responsibleEmployeeId }))
+      .sort({ code: 1 })
+      .lean<AdministrationWarehouseDoc[]>()
+      .exec();
+  }
+
   /** What a posting asks of the warehouses it moves stock in, retired ones included. */
   async postingFacts(
     ids: readonly string[],

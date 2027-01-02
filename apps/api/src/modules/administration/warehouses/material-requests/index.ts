@@ -4,9 +4,10 @@ import './material-request-item-lock';
 import './material-request-warehouse-hold';
 
 // The manifest registers senior management's desk and the authorizer of a request's files, and schedules
-// the daily sweep.
+// the daily sweep, and the task that ends the drafts of a leaver (P6 plan §7.10, P6.7).
 export { registerMaterialRequestDesk } from './material-request-desk';
 export { materialRequestFileAuthorizer } from './material-request-files';
+export { materialRequestLeaverDrafts } from './material-request-leavers';
 export { materialRequestSweeps } from './material-request-sweeps';
 // What a stock issue reads of its request (P6 plan §4.2): the request itself, what is left of its lines and why
 // it would refuse the issue; for the list of its issues, the request as its own reader finds it; the reader

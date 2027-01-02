@@ -13,6 +13,7 @@ import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
 import type { FoldedLine } from '../../shared/line-cuts';
+import { NOBODY } from '../../shared/nobody';
 import type { AdministrationPurchaseRequestDoc } from './purchase-request.model';
 
 /** The audited request — a LITERAL pair, so the realtime registry's scan can classify it. */
@@ -180,10 +181,13 @@ export const auditPurchaseRequestReturned = async (
  * A cancel or a withdrawal (OD-28 A; design §10.2; P2.5): one `cancel` row — the status's move and
  * the reason, where the cancel gave one; a draft that never took a number is ended without — then
  * the branch signal: `cancel` is not a broadcast verb, so the signal is what refreshes the screens.
+ * One that a scheduled task did names that task as its `source`, and no person as its actor (P6 plan
+ * §7.10).
  */
 export const auditPurchaseRequestCancelled = async (
-  before: AdministrationPurchaseRequestDoc,
+  before: Pick<AdministrationPurchaseRequestDoc, 'status'>,
   after: AdministrationPurchaseRequestDoc,
+  source: string | null = null,
 ): Promise<void> => {
   const id = String(after._id);
   await auditService.record({
@@ -194,7 +198,9 @@ export const auditPurchaseRequestCancelled = async (
       ...(after.cancelReason === null
         ? []
         : [{ field: 'reason', old: null, new: after.cancelReason }]),
+      ...(source === null ? [] : [{ field: 'source', old: null, new: source }]),
     ],
+    ...(source === null ? {} : { actor: NOBODY }),
   });
   signalPurchaseRequest(id, String(after.branchId));
 };

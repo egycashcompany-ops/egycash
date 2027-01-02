@@ -48,13 +48,17 @@ import {
 } from './procurement/purchase-orders/index';
 import {
   purchaseRequestFileAuthorizer,
+  purchaseRequestLeaverDrafts,
   purchaseRequestSweeps,
 } from './procurement/purchase-requests/index';
 import { rfqFileAuthorizer, rfqSweeps } from './procurement/rfqs/index';
 import { supplierFileAuthorizer } from './procurement/suppliers';
-import { ADMINISTRATION_PEOPLE_GRANTS } from './people/people.service';
+import { ADMINISTRATION_PEOPLE_GRANTS, administrationPeopleService } from './people/people.service';
 import { goodsReceiptFileAuthorizer } from './warehouses/goods-receipts/index';
-import { materialRequestFileAuthorizer } from './warehouses/material-requests/index';
+import {
+  materialRequestFileAuthorizer,
+  materialRequestLeaverDrafts,
+} from './warehouses/material-requests/index';
 import { openingBalanceFileAuthorizer } from './warehouses/opening-balances/index';
 import { materialRequestSweeps } from './warehouses/material-requests/index';
 import {
@@ -64,6 +68,7 @@ import {
 import { stockIssueFileAuthorizer } from './warehouses/stock-issues/index';
 import { stockReturnFileAuthorizer } from './warehouses/stock-returns/index';
 import { supplierReturnFileAuthorizer } from './warehouses/supplier-returns/index';
+import { recordKeeperExit } from './warehouses/warehouses/index';
 import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
 import {
   administrationModule,
@@ -230,10 +235,17 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration_suppliers',
       'administration_warehouses',
     ]);
-    expect(administrationModule.eventSubscriptions).toEqual([]);
+    // P6.7: the module's first, for the stores' keepers (P6 plan §7.9).
+    expect(administrationModule.eventSubscriptions).toEqual([
+      {
+        event: 'hr.employee.exited',
+        handlerId: 'administration.recordKeeperExit',
+        handler: recordKeeperExit,
+      },
+    ]);
     // P2.7: the purchase requests' daily sweep (P2 plan §11.2); P3.8: the RFQs' (P3 plan §11); P4.8:
     // the purchase orders' (P4 plan §11.2); P5.11a: the stock adjustments' (P5 plan §11.2); P5.12: the
-    // late deliveries'; P6.2: the material requests' (P6 plan §11.2).
+    // late deliveries'; P6.2: the material requests' (P6 plan §11.2); P6.7: the drafts of leavers (§7.10).
     expect((administrationModule.scheduledTasks ?? []).map((task) => task.key)).toEqual([
       'administration.purchaseRequestApprovals',
       'administration.rfqBiddingDue',
@@ -241,6 +253,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration.stockAdjustmentApprovals',
       'administration.lateDeliveries',
       'administration.materialRequestApprovals',
+      'administration.leaverDrafts',
     ]);
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
@@ -374,9 +387,8 @@ describe('administration module manifest (Administrative Affairs)', () => {
     approvals.mockRestore();
   });
 
-  it('schedules the material requests’ daily sweep last: its key, owner and hour, retried by default, run by the sweep (P6.2; P6 plan §11.2)', async () => {
-    const task = administrationModule.scheduledTasks?.at(-1);
-    expect(administrationModule.scheduledTasks).toHaveLength(6);
+  it('schedules the material requests’ daily sweep: its key, owner and hour, retried by default, run by the sweep (P6.2; P6 plan §11.2)', async () => {
+    const [, , , , , task] = administrationModule.scheduledTasks ?? [];
     expect(task).toMatchObject({
       key: 'administration.materialRequestApprovals',
       description:
@@ -389,6 +401,28 @@ describe('administration module manifest (Administrative Affairs)', () => {
     await task?.handler();
     expect(run).toHaveBeenCalledOnce();
     run.mockRestore();
+  });
+
+  it('schedules last the end of the drafts of leavers: its key, owner and hour, over the requests of both kinds, whose requesters the people feature is asked about (P6.7; P6 plan §7.10, §11.2)', async () => {
+    const task = administrationModule.scheduledTasks?.at(-1);
+    expect(administrationModule.scheduledTasks).toHaveLength(7);
+    expect(task).toMatchObject({
+      key: 'administration.leaverDrafts',
+      description:
+        'Cancel the draft purchase and material requests of requesters who have left the company',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+    });
+    expect(task?.retry).toBeUndefined();
+    const kinds = [purchaseRequestLeaverDrafts, materialRequestLeaverDrafts];
+    const read = kinds.map((kind) => vi.spyOn(kind, 'pageAfter').mockResolvedValue([]));
+    const asked = vi
+      .spyOn(administrationPeopleService, 'leaversAmong')
+      .mockResolvedValue(new Set());
+    await task?.handler();
+    for (const page of read) expect(page.mock.calls).toEqual([[null]]);
+    expect(asked).toHaveBeenCalledTimes(2);
+    for (const spy of [...read, asked]) spy.mockRestore();
   });
 
   it('labels the supplier keys in formal Arabic, the resource genitive after its verbal noun', () => {

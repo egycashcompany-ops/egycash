@@ -290,6 +290,27 @@ describe('the warehouse’s system reads', () => {
   });
 });
 
+describe('who of these has left (P6 plan §7.10)', () => {
+  it('is whoever the directory has as gone, asked for once: not somebody on leave or stopped from work, nor one it does not know', async () => {
+    const found = [
+      listing('E-006', 'exited'),
+      ...[listing('E-007'), listing('E-008', 'onLeave'), listing('E-009', 'suspended')],
+    ];
+    mocks.many.mockResolvedValue(new Map(found.map((one) => [one.employeeId, one])));
+    const ids = ['e-E-006', 'e-E-007', 'e-E-008', 'e-E-009', 'e-unknown', 'e-E-006'];
+    expect([...(await administrationPeopleService.leaversAmong(ids))]).toEqual(['e-E-006']);
+    expect(mocks.many.mock.calls).toEqual([[ids.slice(0, 5)]]);
+  });
+
+  it('is nobody while HR is absent, and asks nothing about nobody', async () => {
+    mocks.many.mockResolvedValue(new Map());
+    expect((await administrationPeopleService.leaversAmong(['e-E-006'])).size).toBe(0);
+    mocks.many.mockClear();
+    expect((await administrationPeopleService.leaversAmong([])).size).toBe(0);
+    expect(mocks.many).not.toHaveBeenCalled();
+  });
+});
+
 describe('the documents’ reads (P2.2)', () => {
   /** A department copy as the directory names it, and one no longer on file. */
   const D1 = '64a0000000000000000000d1';

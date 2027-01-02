@@ -60,5 +60,7 @@ export { type AdministrationPurchaseRequestDoc } from './purchase-request.model'
 export { purchaseRequestFileAuthorizer } from './purchase-request-files';
 // The daily sweep the manifest schedules (P2 plan §11.2, P2.7).
 export { purchaseRequestSweeps } from './purchase-request-sweeps';
+// Its drafts, as the daily task that ends a leaver's reads and cancels them (P6 plan §7.10, P6.7).
+export { purchaseRequestLeaverDrafts } from './purchase-request-leavers';
 // Management's desk, which the manifest registers.
 export { registerPurchaseRequestDesk } from './purchase-request-desk';

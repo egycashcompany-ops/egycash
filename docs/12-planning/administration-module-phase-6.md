@@ -575,7 +575,7 @@ The fields of a stock document, without the two of its prints, and `attachments`
 | | `ix_recipient {recipientEmployeeId, postedAt: -1}`, `ix_department {department.departmentId, postedAt: -1}` (C6) | the register's two filters |
 | returns | `ux_number`, `ix_branch_status_created`, `ix_warehouse_posted` | as every stock document |
 | | `ix_issue {stockIssueId}` | the returns of an issue |
-| warehouses | `ix_responsible {responsibleEmployeeId}`, partial on an object id | the leaver's stores (P6.7) |
+| warehouses | `ix_responsible {responsibleEmployeeId}`, partial on an object id, which the query names too | the leaver's stores (P6.7) |
 
 All are built at boot by the seed's index step, on empty collections; the one on warehouses is on a small one.
 
@@ -762,9 +762,9 @@ absent, cancels nothing. A request returned for amendment is a draft again, so i
 new path in each feature, for no person: the document's own write at the version it was read at, `cancelledByUserId`
 null, `cancelReason` the words of P6Q-6, `source` naming the task in the audit row, the same signal as any cancel and no
 event, as a draft's cancel sends none. A draft that moved in between is left to the next day. One kind's failure does
-not hold back the other's, and fails the run at its end. `shared/leaver-drafts.ts` holds the walk, and is handed the two
-features and the directory's question by the module's file, since `shared/` imports none of them. The records of both
-kinds then say «ألغاه: النظام» / "Cancelled by: System" (P6.W1a, for both).
+not hold back the other's, and fails the run at its end. `shared/leaver-drafts.ts` holds the walk and the cancel, and is
+handed the two features' collections and audit rows, and the directory's question, by the module's file, since `shared/`
+imports none of them. The records of both kinds then say «ألغاه: النظام» / "Cancelled by: System" (P6.W1a, for both).
 
 ### 7.11 The ledger's readers
 
@@ -1034,8 +1034,8 @@ Both `0 6 * * *`, through `runDailySweep`, five tasks becoming seven. They are a
   `shared/approval-sweep.ts`, as the other three do. It is armed at once: there is nothing for it to read before the
   start.
 - **`administration.leaverDrafts`** (P6.7): §7.10. **Its first run cancels the old drafts of purchase requests whose
-  requesters have left** (P6Q-6). Its log line counts the requesters asked about, those who left, the drafts cancelled,
-  those that moved and those that failed.
+  requesters have left** (P6Q-6). Each kind of request has a log line of its own, which counts the drafts read, and of
+  them those cancelled, those that moved, those kept and those that failed.
 
 ### 11.3 Senior management's page
 

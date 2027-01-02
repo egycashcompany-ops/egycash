@@ -79,9 +79,12 @@ const SIGNAL = {
   action: 'update',
   branchId: BRANCH,
 };
-/** Exactly one row, and its one signal, on the request's branch. */
-const oneRow = (action: string, changes: unknown[]) => {
-  expect(recorded()).toEqual([{ entityRef: SIGNAL.entityRef, action, changes }]);
+/**
+ * Exactly one row, and its one signal, on the request's branch. The row names no actor, so the audit takes
+ * whoever asked for the act, unless the case says `by` whom.
+ */
+const oneRow = (action: string, changes: unknown[], by: object = {}) => {
+  expect(recorded()).toEqual([{ entityRef: SIGNAL.entityRef, action, changes, ...by }]);
   expect(mocks.publish.mock.calls).toEqual([
     [{ ...SIGNAL, at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) as string }],
   ]);
@@ -252,6 +255,21 @@ describe('the rows', () => {
     vi.clearAllMocks();
     await auditMaterialRequestCancelled(request(), request({ status: 'cancelled' }));
     oneRow('cancel', [{ field: 'status', old: 'draft', new: 'cancelled' }]);
+  });
+
+  it('a cancel that a scheduled task did names the task, and no person as its actor (P6 plan §7.10)', async () => {
+    const [why, task] = ['انتهاء خدمة مقدم الطلب', 'administration.leaverDrafts'];
+    const after = request({ status: 'cancelled', cancelReason: why });
+    await auditMaterialRequestCancelled({ status: 'draft' }, after, task);
+    oneRow(
+      'cancel',
+      [
+        { field: 'status', old: 'draft', new: 'cancelled' },
+        { field: 'reason', old: null, new: why },
+        { field: 'source', old: null, new: task },
+      ],
+      { actor: { userId: null, ip: null, userAgent: null } },
+    );
   });
 
   it('a cancel of what is left says its scope, its key, each cut by its item and why, and a close where nothing is left', async () => {

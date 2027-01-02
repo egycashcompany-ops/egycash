@@ -161,10 +161,11 @@ describe('what a posted issue does (P6 plan §7.4, §7.6)', () => {
       doc = await posted(filed);
     });
 
-    // The record: what it was, now posted, and with nothing left to do to it.
+    // The record: what it was, now posted, and with its signed copy alone left to the key that wrote it.
     expect(doc).toEqual({
       ...filed,
-      ...{ status: 'posted', version: filed.version + 1, availableActions: [], issuable: null },
+      ...{ status: 'posted', version: filed.version + 1, issuable: null },
+      availableActions: [{ key: 'signedCopy', permission: CREATE, enabled: true, reason: null }],
       number: expect.stringMatching(/^ISS-\d{4}-\d{6}$/) as string,
       businessDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as string,
       ...{ postedAt: expect.any(String) as string, postedByUserId: giver.id },

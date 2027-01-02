@@ -1,16 +1,19 @@
 // A stock issue's pure rules (P6 plan §4.2, §4.4, §7.3, §7.6, §7.7): who may receive its goods, what its lines
 // copy of the request, why a draft of it is neither saved nor posted, what its posting hands to the request and
-// to the ledger, what may still come back of it and why it refuses a return, what its request's page is told of
-// it, and what its record offers each reader. No database and no clock: the service reads the facts, and these
-// decide. What the request refuses of the lines is the requests' `issuingProblems`, said there once.
+// to the ledger, what prints of it, what may still come back of it and why it refuses a return, what its
+// request's page is told of it, and what its record offers each reader. No database and no clock: the service
+// reads the facts, and these decide. What the request refuses of the lines is the requests'
+// `issuingProblems`, said there once.
 import {
   ErrorCodes,
+  POSTING_CONTENT_EDITABLE,
   POSTING_IS_POSTED,
   type AdministrationAvailableActionDto,
   type AdministrationPersonStatus,
   type AdministrationPostingStatus,
   type AdministrationRequestStockIssueDto,
   type AdministrationStockDocumentActionReason,
+  type AdministrationStockDocumentPrintProblem,
   type AdministrationStockIssueAction,
   type AdministrationStockIssueLine,
   type AdministrationStockIssuePostProblem,
@@ -183,6 +186,24 @@ export const issueSourceOf = ({
   return { docType: 'stockIssue', docId: _id, docNumber: number };
 };
 
+/**
+ * What prints of an issue now (P6 plan §8): a preview of a draft, which nothing counts; the paper of record
+ * once it is posted; and nothing of a cancelled one, which never came to be.
+ */
+export const printsAs = (status: AdministrationPostingStatus): 'preview' | 'record' | null => {
+  if (POSTING_CONTENT_EDITABLE[status]) return 'preview';
+  return POSTING_IS_POSTED[status] ? 'record' : null;
+};
+
+/** 422 `ADMINISTRATION_TRANSITION_BLOCKED`: the issue has no paper. */
+export const printRefusal = (): AppError => {
+  const message = 'this stock issue has no paper';
+  const code: AdministrationStockDocumentPrintProblem = 'notAvailable';
+  return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
+    details: [{ field: 'status', code, message }],
+  });
+};
+
 /** An issue as its returns are judged by it: where it stands, and what each line gave out and had back. */
 interface ReturningIssue {
   status: AdministrationPostingStatus;
@@ -271,9 +292,9 @@ export const issueOnRequestOf = (
 /**
  * What the record offers this reader now (P6 plan §4.4): each act its status allows to a holder of its key,
  * disabled with `outOfReach` when that key does not write in its store's branch, and else, of an edit and of a
- * posting, with `notIssuable` once its request takes no issue. A cancel is how the draft is then let go, so nothing of the
- * request holds it back. `issuable` is what the record just read: null once the issue has ended. A return is
- * offered while something may still come back.
+ * posting, with `notIssuable` once its request takes no issue. A cancel is how the draft is then let go, so
+ * nothing of the request holds it back, and a print and a signed copy ask nothing of it. `issuable` is what the
+ * record just read: null once the issue has ended. A return is offered while something may still come back.
  */
 export const stockIssueActions = (
   issue: ReturningIssue,

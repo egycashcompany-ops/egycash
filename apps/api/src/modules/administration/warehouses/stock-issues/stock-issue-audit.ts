@@ -3,7 +3,8 @@
 // organization-wide room only, since it names no branch, and a keeper whose key is a branch's joins that
 // branch's room. The goods receipt's shape. A draft signals its REQUEST too: it holds back that request's
 // cancel, and the request's page lists it. It is no event and no notice. What a posting leaves on its request is
-// the request's own to write (`auditMaterialRequestIssued`).
+// the request's own to write (`auditMaterialRequestIssued`). A print and a signed copy change nothing that the
+// request's page says, so they signal the issue alone.
 import { type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
@@ -68,6 +69,17 @@ export const signalStockIssueAndRequest = ({
   signalMaterialRequest(String(materialRequestId), String(branchId));
 };
 
+/** One row of an act, then the issue's own signal. */
+const recordAct = async (
+  after: AdministrationStockIssueDoc,
+  action: 'assign' | 'update' | 'administrationPrint',
+  changes: AuditChange[],
+): Promise<void> => {
+  const id = String(after._id);
+  await auditService.record({ entityRef: stockIssueEntityRef(id), action, changes });
+  signalStockIssue(id, String(after.branchId));
+};
+
 /**
  * Goods went out (P6 plan §10.2): one `assign` row, with the number the posting gave, the store, the request it
  * answers and how much of that was issued after it, who took the goods, by their id, their code and their
@@ -78,36 +90,53 @@ export const auditStockIssuePosted = async (
   after: AdministrationStockIssueDoc,
   { issueStatus }: Pick<AdministrationMaterialRequestDoc, 'issueStatus'>,
 ): Promise<void> => {
-  const id = String(after._id);
   const { employeeCode, departmentId } = after.recipient;
-  await auditService.record({
-    entityRef: stockIssueEntityRef(id),
-    action: 'assign',
-    changes: [
-      ...diffChanges({ status: before.status }, { status: after.status }),
-      { field: 'number', old: before.number, new: after.number },
-      { field: 'warehouse', old: null, new: after.warehouse.code },
-      { field: 'materialRequest', old: null, new: after.materialRequestNumber },
-      { field: 'issueStatus', old: null, new: issueStatus },
-      { field: 'recipientEmployeeId', old: null, new: String(after.recipientEmployeeId) },
-      { field: 'recipientCode', old: null, new: employeeCode },
-      {
-        field: 'recipientDepartmentId',
-        old: null,
-        new: departmentId === null ? null : String(departmentId),
-      },
-      {
-        field: 'lines',
-        old: null,
-        new: after.lines.map(({ mrLineId, itemCode, qty }) => ({
-          mrLineId: String(mrLineId),
-          itemCode,
-          qty,
-        })),
-      },
-    ],
-  });
-  signalStockIssue(id, String(after.branchId));
+  await recordAct(after, 'assign', [
+    ...diffChanges({ status: before.status }, { status: after.status }),
+    { field: 'number', old: before.number, new: after.number },
+    { field: 'warehouse', old: null, new: after.warehouse.code },
+    { field: 'materialRequest', old: null, new: after.materialRequestNumber },
+    { field: 'issueStatus', old: null, new: issueStatus },
+    { field: 'recipientEmployeeId', old: null, new: String(after.recipientEmployeeId) },
+    { field: 'recipientCode', old: null, new: employeeCode },
+    {
+      field: 'recipientDepartmentId',
+      old: null,
+      new: departmentId === null ? null : String(departmentId),
+    },
+    {
+      field: 'lines',
+      old: null,
+      new: after.lines.map(({ mrLineId, itemCode, qty }) => ({
+        mrLineId: String(mrLineId),
+        itemCode,
+        qty,
+      })),
+    },
+  ]);
+};
+
+/**
+ * A paper of record printed (design §10.3): one `administrationPrint` row — which paper, and which print of
+ * it. A preview writes none.
+ */
+export const auditStockIssuePrinted = async (doc: AdministrationStockIssueDoc): Promise<void> => {
+  await recordAct(doc, 'administrationPrint', [
+    { field: 'paper', old: null, new: 'stockIssue' },
+    { field: 'printNumber', old: null, new: doc.printCount },
+  ]);
+};
+
+/** The signed copy filed, replaced or withdrawn: one `update` row, its file's id old and new. */
+export const auditStockIssueSignedCopy = async (
+  before: AdministrationStockIssueDoc,
+  after: AdministrationStockIssueDoc,
+): Promise<void> => {
+  const fileId = ({ signedCopy }: AdministrationStockIssueDoc): string | null =>
+    signedCopy === null ? null : String(signedCopy.fileId);
+  await recordAct(after, 'update', [
+    { field: 'signedCopy', old: fileId(before), new: fileId(after) },
+  ]);
 };
 
 /** One row of an act on a draft, then its signals. */

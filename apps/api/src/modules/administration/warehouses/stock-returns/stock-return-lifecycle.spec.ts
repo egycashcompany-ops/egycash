@@ -13,6 +13,7 @@ import { ADMINISTRATION_ORG_KEYS } from '../../shared/org-authority';
 import {
   CREATE,
   STOCK_RETURN_ACTS,
+  STOCK_RETURN_ACT_KEYS,
   STOCK_RETURN_TRANSITIONS as TABLE,
 } from './stock-return-lifecycle';
 
@@ -43,13 +44,23 @@ describe('the table (P6 plan §7.2)', () => {
   });
 });
 
-it('a record offers the acts of the contract, in its order, each from a draft alone', () => {
+it('a record offers the acts of the contract, in its order: its own from a draft alone, and its form and its signed copy once it is posted', () => {
   expect(STOCK_RETURN_ACTS.map(({ key }) => key)).toEqual([...ADMINISTRATION_STOCK_RETURN_ACTIONS]);
   expect(STOCK_RETURN_ACTS).toEqual([
     { key: 'edit', from: ['draft'] },
     { key: 'post', from: ['draft'] },
     { key: 'cancel', from: ['draft'] },
+    { key: 'print', from: ['posted'] },
+    { key: 'signedCopy', from: ['posted'] },
   ]);
+  expect(STOCK_RETURN_ACT_KEYS).toEqual({
+    edit: 'administrationStockReturn.create',
+    post: 'administrationStockReturn.create',
+    cancel: 'administrationStockReturn.create',
+    // The form is whoever's may read the return: no key of its own.
+    print: 'administrationStockReturn.view',
+    signedCopy: 'administrationStockReturn.create',
+  });
   for (const act of ['post', 'cancel']) {
     expect(
       TABLE.filter((row) => row.action === act).map((row) => row.from),

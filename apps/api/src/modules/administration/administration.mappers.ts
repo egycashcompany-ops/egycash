@@ -1687,12 +1687,22 @@ export const toAdministrationStockIssueDto = (
  * The record: the row, its recipient as HR had them, its lines, each of a draft with what is left of the
  * request's line now, what the store holds of its item, where this reader may edit it, and the unit its item
  * is counted in now, where the line's is another, and each of a posted one with what came back of it and what
- * still may; whether its request takes it, the other drafts of that request, the returns posted of it, every
- * act's stamp, and `actions`, the server's answer for this reader of what they may do now.
+ * still may; whether its request takes it, the other drafts of that request, the returns posted of it, its
+ * signed copy with its scan state, its prints, every act's stamp, and `actions`, the server's answer for this
+ * reader of what they may do now.
  */
 export const toAdministrationStockIssueDetailDto = (
   doc: AdministrationStockIssueDoc,
-  { issuable, left, onHand, units, otherDrafts, returnable, returns }: StockIssueRecord,
+  {
+    issuable,
+    left,
+    onHand,
+    units,
+    otherDrafts,
+    returnable,
+    returns,
+    signedCopyScan,
+  }: StockIssueRecord & { signedCopyScan: ScanStatus | null },
   actions: AdministrationAvailableActionDto[],
 ): AdministrationStockIssueDetailDto => ({
   ...toAdministrationStockIssueDto(doc),
@@ -1719,6 +1729,9 @@ export const toAdministrationStockIssueDetailDto = (
   issuable,
   otherDrafts,
   returns,
+  signedCopy: doc.signedCopy === null ? null : fileOf(doc.signedCopy, signedCopyScan),
+  printCount: doc.printCount,
+  lastPrintedAt: isoOrNull(doc.lastPrintedAt),
   postedByUserId: idOrNull(doc.postedByUserId),
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
@@ -1823,8 +1836,8 @@ export const toAdministrationStockReturnDto = (
 /**
  * The record: the row, whoever handed the goods back as HR had them, its lines, each of a draft with what may
  * still come back of the issue's line now and the unit its item is counted in now, where the line's is another;
- * its evidence with each file's scan state, every act's stamp, and `actions`, the server's answer for this
- * reader of what they may do now.
+ * its evidence and its signed copy with their scan states, every act's stamp, and `actions`, the server's
+ * answer for this reader of what they may do now.
  */
 export const toAdministrationStockReturnDetailDto = (
   doc: AdministrationStockReturnDoc,
@@ -1832,7 +1845,11 @@ export const toAdministrationStockReturnDetailDto = (
     returnable,
     units,
     scanStates,
-  }: StockReturnRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
+    signedCopyScan,
+  }: StockReturnRecord & {
+    scanStates: ReadonlyMap<string, ScanStatus | null>;
+    signedCopyScan: ScanStatus | null;
+  },
   actions: AdministrationAvailableActionDto[],
 ): AdministrationStockReturnDetailDto => ({
   ...toAdministrationStockReturnDto(doc),
@@ -1856,6 +1873,7 @@ export const toAdministrationStockReturnDetailDto = (
     unitNow: unitSince(line, units),
   })),
   attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  signedCopy: doc.signedCopy === null ? null : fileOf(doc.signedCopy, signedCopyScan),
   postedByUserId: idOrNull(doc.postedByUserId),
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),

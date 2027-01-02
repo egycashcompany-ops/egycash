@@ -15,8 +15,10 @@
 // issue is found under the returns' own.
 import {
   POSTING_CONTENT_EDITABLE,
+  POSTING_IS_POSTED,
   formatAdministrationNumber,
   type AdministrationAvailableActionDto,
+  type AdministrationStockReturnPaperDto,
   type AdministrationLineUnitDto,
   type AdministrationPostingGuardSet,
   type CancelAdministrationStockDocument,
@@ -72,6 +74,7 @@ import {
 } from './stock-return-audit';
 import { announceStockReturnPosted } from './stock-return-events';
 import { CREATE, VIEW } from './stock-return-lifecycle';
+import { stockReturnPaper } from './stock-return-paper';
 import {
   comingBack,
   draftRefusal,
@@ -79,6 +82,7 @@ import {
   issueFactsOf,
   linesFrom,
   postingRefusal,
+  printRefusal,
   returnLegsOf,
   returnSourceOf,
   stockReturnActions,
@@ -173,6 +177,16 @@ class AdministrationStockReturnService {
    */
   async readable(id: string, ctx: AuthContext): Promise<AdministrationStockReturnDoc | null> {
     return repository.findById(id, scopeSelector(ctx, VIEW));
+  }
+
+  /**
+   * Its form (P6 plan §8), to whoever reads the return, once it is posted. The signed copy is what proves
+   * who brought the goods back, so a print of it is neither counted nor audited.
+   */
+  async print(id: string, ctx: AuthContext): Promise<AdministrationStockReturnPaperDto> {
+    const doc = await this.get(id, ctx);
+    if (!POSTING_IS_POSTED[doc.status]) throw printRefusal();
+    return stockReturnPaper(doc);
   }
 
   /** What this reader may do with the return now (P6 plan §4.4). */

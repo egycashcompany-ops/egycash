@@ -283,7 +283,7 @@ describe('what the record of an issue says of its returns, and offers (P6 plan Â
     expect(actsOf(await issueRecord(ofA, mixed))).toEqual(['return:on']);
     expect(actsOf(await issueRecord(ofB, mixed))).toEqual(['return:outOfReach']);
     // The issues' own keys take nothing back.
-    expect(actsOf(await issueRecord(ofA, giver))).toEqual([]);
+    expect(actsOf(await issueRecord(ofA, giver))).toEqual(['signedCopy:on']);
     const drafted = await issueBegun(await askedFor([5]));
     expect(actsOf(await issueRecord(drafted, mixed))).toEqual([]);
 

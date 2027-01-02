@@ -11,6 +11,24 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: the printed papers of the stock issues and returns, and their signed copies.** P6.6 of
+  Phase 6 ([plan](docs/12-planning/administration-module-phase-6.md) §4.3, §8): the system's API gives everything that
+  the paper of a stock issue, «إذن صرف», and of a stock return, «مرتجع صرف», says, and keeps the signed copy of each.
+  Nothing prints or files them from a screen yet, and none of the module's ready-made roles may before Phase 6 is
+  complete.
+  - A new permission, «طباعة أذون الصرف», prints stock issues. A stock return is printed by whoever may view it, once it
+    is posted.
+  - Each print of a posted stock issue is counted, and has a row in the audit trail: the first is the original, and
+    every one after it a numbered copy. The issue says how many times it was printed, and when last. A draft gives a
+    preview, without a number or the names of its signers, which is not counted. The paper of a return is not counted
+    either, and a cancelled draft has none.
+  - Neither paper says a price. An issue's names the request it answers, the department that asked, and whoever took
+    the goods, with their code, job title and department; a return's says the issue the goods came back of, who brought
+    them, and the condition and the reason of each line. Both name the warehouse's keeper, and whoever posted the
+    document, as they were recorded that day.
+  - Once a stock issue or a stock return is posted, whoever may record it can file a scan of its signed paper, replace
+    it with a newer one or withdraw it, and whoever may read the document can open it. The audit trail has a row for
+    each. The photographs that were attached to a draft return can still not be changed.
 - **Administrative Affairs: what is left of a material request, ended.** P6.5b of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §7.5, §7.11): once something of a request was issued, what
   was not can be cancelled, all of it or so much of a line, with a reason. It has no screen of its own yet, and none of
@@ -48,7 +66,7 @@ its entry here in the same PR.
     posted issues too. An item that an issue takes down to its minimum, or below it, is announced as one that an
     adjustment does.
   - The issue keeps the name of whoever took the goods as it was that day, and the names of whoever posted it and of the
-    warehouse's keeper, for its printed paper, which comes later in Phase 6.
+    warehouse's keeper, for its printed paper, above.
 - **Administrative Affairs: stock returns, posted.** P6.4b of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §7.7, §10): a draft return, «مرتجع صرف», can be posted. It
   has no screen of its own yet. The stock issues that goods come back of are posted from P6.5a on, above.
@@ -65,7 +83,7 @@ its entry here in the same PR.
   - «مرتجع صرف» is a kind of movement from now on, in «حركة المخزون», in its file and on the cards. The totals of one
     item above the movements stand in two rows. «مطابقة الأرصدة» reads the posted returns too.
   - The return keeps the name of whoever brought the goods as it was that day, and the names of whoever posted it and of
-    the warehouse's keeper, for its printed paper, which comes later in Phase 6.
+    the warehouse's keeper, for its printed paper, above.
 - **Administrative Affairs: stock returns, as drafts.** P6.4a of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §4.1, §6.3): what comes back to a warehouse of the goods
   it gave out, «مرتجع صرف». It has no screen of its own yet, and none of the module's ready-made roles holds it before

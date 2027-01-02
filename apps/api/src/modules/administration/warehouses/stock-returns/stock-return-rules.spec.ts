@@ -1,11 +1,12 @@
 // The stock return's pure rules (P6 plan §4.2, §4.4, §7.7): each refusal of its own with its code and the field
 // it stands at; what it keeps of its issue, and what its lines copy of the issue's; what its posting hands to
-// that issue and to the ledger; how it is told to its issue; and what a record offers a reader, by the key they
-// hold and where it writes. What the issue refuses of the lines is the issues' own `returningProblems`, tested
-// with them.
+// that issue and to the ledger; why it has no paper yet; how it is told to its issue; and what a record offers
+// a reader, by the key they hold and where it writes. What the issue refuses of the lines is the issues' own
+// `returningProblems`, tested with them.
 import {
   ADMINISTRATION_POSTING_STATUSES,
   ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS,
+  ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS,
   ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS,
   ADMINISTRATION_STOCK_RETURN_POST_PROBLEMS,
   ADMINISTRATION_STOCK_RETURN_REASONS,
@@ -14,6 +15,7 @@ import {
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { InternalError, type AppError } from '../../../../shared/errors';
+import { STOCK_RETURN_ACTS } from './stock-return-lifecycle';
 import {
   comingBack,
   draftRefusal,
@@ -22,6 +24,7 @@ import {
   issueFactsOf,
   linesFrom,
   postingRefusal,
+  printRefusal,
   returnLegsOf,
   returnRefOf,
   returnSourceOf,
@@ -307,15 +310,25 @@ describe('how its issue is told of it (P6 plan §6.6)', () => {
   });
 });
 
+it('has no paper but once it is posted, and says so as blocked, by the status, in the contract’s word', () => {
+  const [word] = ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS;
+  expect(said(printRefusal())).toEqual([
+    '422 ADMINISTRATION_TRANSITION_BLOCKED',
+    `status · ${word}`,
+  ]);
+  expect(STOCK_RETURN_ACTS.find(({ key }) => key === 'print')?.from).toEqual(['posted']);
+});
+
 describe('what its record offers (P6 plan §4.4)', () => {
   const KEY = 'administrationStockReturn.create';
+  const READS = 'administrationStockReturn.view';
   const offered = (
     status: (typeof ADMINISTRATION_POSTING_STATUSES)[number],
-    { holds = true, reaches = true } = {},
+    { holds = true, reaches = true, key: held = KEY } = {},
   ) =>
     stockReturnActions(status, {
-      holds: (key) => holds && key === KEY,
-      reaches: (key) => reaches && key === KEY,
+      holds: (key) => holds && key === held,
+      reaches: (key) => reaches && key === held,
     }).map(({ key, permission, enabled, reason }) =>
       enabled ? `${key}: ${permission}` : `${key}: ${String(reason)}`,
     );
@@ -331,8 +344,17 @@ describe('what its record offers (P6 plan §4.4)', () => {
     expect(ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS).toContain('outOfReach');
   });
 
-  it('nothing of one that has ended', () => {
-    expect(offered('posted')).toEqual([]);
+  it('once it is posted its writer files the signed copy, and whoever reads it prints its form wherever their key writes', () => {
+    expect(offered('posted')).toEqual([`signedCopy: ${KEY}`]);
+    expect(offered('posted', { reaches: false })).toEqual(['signedCopy: outOfReach']);
+    for (const reaches of [true, false]) {
+      expect(offered('posted', { key: READS, reaches })).toEqual([`print: ${READS}`]);
+      expect(offered('draft', { key: READS, reaches })).toEqual([]);
+    }
+  });
+
+  it('nothing of a cancelled one', () => {
     expect(offered('cancelled')).toEqual([]);
+    expect(offered('cancelled', { key: READS })).toEqual([]);
   });
 });

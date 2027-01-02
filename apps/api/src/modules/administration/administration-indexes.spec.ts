@@ -723,16 +723,19 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     }
   });
 
-  // Those services, and the files' links, which write a supplier or an RFQ outside its service. The
-  // order's files write its signed copy alone, and a draft's list is written by its shared flow: the
-  // wait of both is asked below.
-  const orderFiles = join('procurement', 'purchase-orders', 'purchase-order-files.ts');
+  // Those services, and the files' links, which write a supplier or an RFQ outside its service. The files of
+  // an order and of a stock issue write its signed copy alone, and a draft's list is written by its shared
+  // flow: the wait of both is asked below.
+  const copyAlone = [
+    join('procurement', 'purchase-orders', 'purchase-order-files.ts'),
+    join('warehouses', 'stock-issues', 'stock-issue-files.ts'),
+  ];
   const draftLists = files('.ts').filter(
     (file) => !file.endsWith('.spec.ts') && read(file).includes('new DraftAttachments<'),
   );
   const writers = [
     ...writingServices(),
-    ...files('-files.ts').filter((file) => file !== orderFiles && !draftLists.includes(file)),
+    ...files('-files.ts').filter((file) => !copyAlone.includes(file) && !draftLists.includes(file)),
   ];
 
   it.each(writers)('%s awaits it inside every method that writes', (service) => {
@@ -846,19 +849,24 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
       (file) => !file.endsWith('.spec.ts') && read(file).includes('new SignedPapers<'),
     );
     expect(hosts).toEqual([
-      orderFiles,
+      'procurement/purchase-orders/purchase-order-files.ts',
       'procurement/rfqs/rfq-files.ts',
       'warehouses/goods-receipts/goods-receipt-files.ts',
       'warehouses/stock-adjustments/stock-adjustment-files.ts',
+      'warehouses/stock-issues/stock-issue-files.ts',
+      'warehouses/stock-returns/stock-return-files.ts',
       'warehouses/supplier-returns/supplier-return-files.ts',
     ]);
     for (const host of hosts) {
       expect(read(host)).toContain('ready: () => repository.ensureCollection(),');
     }
-    // The order's files read it, wait for it and link the copy, and write nothing else.
-    expect(
-      [...read(orderFiles).matchAll(/\brepository\.(\w+)\(/g)].map(([, call]) => call),
-    ).toEqual(['findById', 'ensureCollection', 'linkSignedCopy']);
+    // Those that have no list read their document, wait for it and link the copy, and write nothing else.
+    for (const file of copyAlone) {
+      expect(
+        [...read(file).matchAll(/\brepository\.(\w+)\(/g)].map(([, call]) => call),
+        file,
+      ).toEqual(['findById', 'ensureCollection', 'linkSignedCopy']);
+    }
   });
 
   it('a draft’s list of files waits for its document’s collection before a byte is stored (P5.3a)', () => {
@@ -876,7 +884,7 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
       }
     }
     // Each document's own collection. Its two links are the host's own, and it writes nothing else but
-    // the signed copy of a document that has a paper, whose own host waits too (P5.3b, P5.9).
+    // the signed copy of a document that has a paper, whose own host waits too (P5.3b, P5.9, P6.6).
     const list = ['ensureCollection', 'pushAttachment', 'pullAttachment'];
     const listAndCopy = [...list, 'ensureCollection', 'linkSignedCopy'];
     const calls = {
@@ -885,8 +893,7 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
       'warehouses/material-requests/material-request-files.ts': list,
       'warehouses/opening-balances/opening-balance-files.ts': list,
       'warehouses/stock-adjustments/stock-adjustment-files.ts': listAndCopy,
-      // Its signed copy comes with its paper (P6.6).
-      'warehouses/stock-returns/stock-return-files.ts': list,
+      'warehouses/stock-returns/stock-return-files.ts': listAndCopy,
       'warehouses/supplier-returns/supplier-return-files.ts': listAndCopy,
     };
     expect(draftLists).toEqual(Object.keys(calls));

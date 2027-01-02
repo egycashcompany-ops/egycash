@@ -41,7 +41,8 @@
 // router and their files' authorizer, and what they answer to the issue they bring goods back of and to a
 // store's retirement; and P6.4b their posting. P6.5a adds the posting of the issues, and what it does to the
 // request that they answer; and P6.5b the cancel of what is left of a request, under its department's key or
-// its store's.
+// its store's. P6.6 adds their papers: the issue's, with the key that prints it, and its files' authorizer,
+// and the return's.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -99,7 +100,10 @@ import {
   stockAdjustmentFileAuthorizer,
   stockAdjustmentSweeps,
 } from './warehouses/stock-adjustments/index';
-import { buildAdministrationStockIssuesRouter } from './warehouses/stock-issues/index';
+import {
+  buildAdministrationStockIssuesRouter,
+  stockIssueFileAuthorizer,
+} from './warehouses/stock-issues/index';
 import {
   buildAdministrationStockReturnsRouter,
   stockReturnFileAuthorizer,
@@ -414,8 +418,9 @@ const materialRequestPermissions = declarePermissions(
 
 // Stock issues (P6 plan §9.1; design §6.2): `view` reads the register and a record, fail-closed by the
 // store's branch (§7.2); `create` writes a draft on an approved request of a store of its reach, and changes,
-// posts and cancels one, whoever began it (OD-10 A), without the keys of the requests, and picks the
-// recipient among the people it reaches.
+// posts and cancels one, whoever began it (OD-10 A), and files the copy that was signed, without the keys of
+// the requests, and picks the recipient among the people it reaches. `print` previews a draft's paper and
+// prints a posted one's, counted.
 const stockIssuePermissions = declarePermissions(
   'administration',
   'administrationStockIssue',
@@ -427,14 +432,16 @@ const stockIssuePermissions = declarePermissions(
       action: 'create',
       name: { en: 'Record and post stock issues', ar: 'تسجيل أذون الصرف وترحيلها' },
     },
+    { action: 'print', name: { en: 'Print stock issues', ar: 'طباعة أذون الصرف' } },
   ],
   'administration.stock-issues',
 );
 
 // Stock returns (P6 plan §9.1; design §6.2): `view` reads the register, a record and its files, fail-closed by
 // the store's branch (§7.2); `create` writes a draft on a posted issue of a store of its reach, and changes it,
-// files its evidence, posts and cancels it, whoever began it (OD-10 A), without the keys of the issues, and
-// names who brought the goods among the people it reaches.
+// files its evidence, posts and cancels it, whoever began it (OD-10 A), and files the copy that was signed,
+// without the keys of the issues, and names who brought the goods among the people it reaches. Its form is its
+// readers'.
 const stockReturnPermissions = declarePermissions(
   'administration',
   'administrationStockReturn',
@@ -773,8 +780,9 @@ export const administrationModule: ModuleManifest = {
   // P5.3a, P5.3b), an opening's evidence under `administration/openingBalance` (P5.4), what came with a
   // delivery and the receipt's signed copy under `administration/goodsReceipt` (P5.6, P5.9), a supplier
   // return's evidence and its signed copy under `administration/supplierReturn` (P5.7, P5.9), a material
-  // request's files under `administration/materialRequest` (P6.1), and a stock return's evidence under
-  // `administration/stockReturn` (P6.4a).
+  // request's files under `administration/materialRequest` (P6.1), a stock return's evidence and its signed
+  // copy under `administration/stockReturn` (P6.4a, P6.6), and a stock issue's signed copy under
+  // `administration/stockIssue` (P6.6).
   fileEntityAuthorizers: [
     supplierFileAuthorizer,
     purchaseRequestFileAuthorizer,
@@ -786,6 +794,7 @@ export const administrationModule: ModuleManifest = {
     supplierReturnFileAuthorizer,
     materialRequestFileAuthorizer,
     stockReturnFileAuthorizer,
+    stockIssueFileAuthorizer,
   ],
   seed: seedAdministration,
 };

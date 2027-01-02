@@ -64,13 +64,17 @@ describe('spec 9: one writer of a return’s status', () => {
   it('inside the feature every write is the service’s but the files’ links, and none is raw', () => {
     const calls =
       /\brepository\.(create|updateById|moveStatus|softDeleteById|restoreById|createManyUnordered)\(/;
-    const links = /\brepository\.(pushAttachment|pullAttachment)\(/;
+    const links = /\brepository\.(pushAttachment|pullAttachment|linkSignedCopy)\(/;
     const raw = /\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g;
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
     expect(feature.filter((file) => links.test(read(file)))).toEqual([FILES]);
     expect(feature.filter((file) => read(file).match(raw) !== null)).toEqual([REPOSITORY]);
-    // A status moves by the one; a draft's files are added or taken off by the shared link write.
+    // A status moves by the one, and the signed copy's link with it, which moves none; a draft's files are
+    // added or taken off by the shared link write.
     expect(repository.match(raw)).toEqual(['.findOneAndUpdate(']);
+    expect(body(repository, 'async linkSignedCopy')).toContain(
+      'return this.moveStatus(id, read, { signedCopy }, by, scope);',
+    );
     expect(repository.match(/\bwriteLink\(/g)).toHaveLength(1);
     expect(service).not.toContain('AdministrationStockReturnModel');
     // A return is never deleted: it ends in a status.
@@ -107,7 +111,11 @@ describe('the posting (ADR-050; P6 plan §7.7, §10.3)', () => {
     );
     for (const file of feature.filter((name) => name !== SERVICE)) {
       expect(read(file), file).not.toMatch(
-        /postStockLegs|takeBackIssued|returnedQty|unitOfWork|runAdministrationHook|signalStockIssue/,
+        /postStockLegs|takeBackIssued|returnedQty|unitOfWork|signalStockIssue/,
+      );
+      // Its files run the one hook beside the posting's, before the signed copy's link.
+      expect(read(file).match(/runAdministrationHook\([^)]*\)/g) ?? [], file).toEqual(
+        file === FILES ? ["runAdministrationHook('stockReturn.signedCopy.beforeWrite')"] : [],
       );
     }
     // What it emits is one file's to say; and nobody is sent a notice (P6 plan §11.1).
@@ -171,6 +179,22 @@ describe('the posting (ADR-050; P6 plan §7.7, §10.3)', () => {
         /material-requests\/|issuedQty|MaterialRequest(?!Number\b)\w*\(/,
       );
     }
+  });
+});
+
+describe('its form (P6 plan §8)', () => {
+  it('writes nothing, tells nobody, and asks no more than to be read: only its status is left to judge', () => {
+    const print = method('print');
+    inOrder(print, [
+      'await this.get(id, ctx);',
+      'if (!POSTING_IS_POSTED[doc.status]) throw printRefusal();',
+      'return stockReturnPaper(doc);',
+    ]);
+    // Nothing is read but the return, not what an item or a store is called today.
+    expect(print.match(/\bawait /g)).toHaveLength(1);
+    expect(print).not.toMatch(
+      /repository\.|\baudit\w*\(|\bannounce\w*\(|\bsignal\w*\(|\bpublish\w*\(|runAdministrationHook|keyReachesBranch/,
+    );
   });
 });
 

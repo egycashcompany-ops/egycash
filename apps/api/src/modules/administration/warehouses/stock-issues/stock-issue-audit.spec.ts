@@ -3,7 +3,9 @@
 // changed, and nothing at all — no row, no signal — for a save that changed none; a `cancel` row; and after
 // each row one `update` signal of the issue and one of its REQUEST, each carrying the store's branch, which a
 // branch's room hears and the audit row alone never reaches. And an `assign` row of its posting, whose signal
-// is the issue's alone: its request writes its own. The platform's audit and realtime mocked.
+// is the issue's alone: its request writes its own; and so an `administrationPrint` row of a print of record
+// and an `update` row of its signed copy, which its request's page does not say. The platform's audit and
+// realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +24,8 @@ const {
   auditStockIssueCreated,
   auditStockIssueEdited,
   auditStockIssuePosted,
+  auditStockIssuePrinted,
+  auditStockIssueSignedCopy,
   signalStockIssueAndRequest,
   stockIssueEntityRef,
   stockIssueSnapshot,
@@ -76,19 +80,24 @@ const stockIssue = (over: object = {}): AdministrationStockIssueDoc =>
 
 const recorded = () => mocks.record.mock.calls.map(([entry]) => entry as Record<string, unknown>);
 const ref = { moduleId: 'administration', entityType: 'stockIssue', entityId: ISSUE };
-/** Exactly one row, of the issue, and then its signal and its request's, both on the store's branch. */
-const oneRow = (action: string, changes: unknown[]) => {
+/** Exactly one row, of the issue, and then its one signal, on the store's branch. */
+const ownRow = (action: string, changes: unknown[]) => {
   expect(recorded()).toEqual([{ entityRef: ref, action, changes }]);
   const at = expect.stringMatching(/^\d{4}-\d\d-\d\dT/) as string;
   expect(mocks.publish.mock.calls).toEqual([
     [{ entityRef: ref, action: 'update', branchId: BRANCH, at }],
   ]);
+  expect(mocks.record.mock.invocationCallOrder[0]).toBeLessThan(
+    mocks.publish.mock.invocationCallOrder[0] ?? 0,
+  );
+};
+/** …and its request's beside it, on the same branch. */
+const oneRow = (action: string, changes: unknown[]) => {
+  ownRow(action, changes);
   expect(mocks.signalRequest.mock.calls).toEqual([[REQUEST, BRANCH]]);
-  for (const told of [mocks.publish, mocks.signalRequest]) {
-    expect(mocks.record.mock.invocationCallOrder[0]).toBeLessThan(
-      told.mock.invocationCallOrder[0] ?? 0,
-    );
-  }
+  expect(mocks.record.mock.invocationCallOrder[0]).toBeLessThan(
+    mocks.signalRequest.mock.invocationCallOrder[0] ?? 0,
+  );
 };
 
 beforeEach(() => {
@@ -198,11 +207,7 @@ describe('the rows', () => {
         ],
       },
     ];
-    expect(recorded()).toEqual([{ entityRef: ref, action: 'assign', changes }]);
-    const at = expect.stringMatching(/^\d{4}-\d\d-\d\dT/) as string;
-    expect(mocks.publish.mock.calls).toEqual([
-      [{ entityRef: ref, action: 'update', branchId: BRANCH, at }],
-    ]);
+    ownRow('assign', changes);
     // What it gave of its request is the request's to signal, with the row that is its own.
     expect(mocks.signalRequest).not.toHaveBeenCalled();
     // One whom HR has placed nowhere has none.
@@ -218,6 +223,34 @@ describe('the rows', () => {
   it('a cancel says the status it left, and no reason', async () => {
     await auditStockIssueCancelled(stockIssue(), stockIssue({ status: 'cancelled' }));
     oneRow('cancel', [{ field: 'status', old: 'draft', new: 'cancelled' }]);
+  });
+
+  it('a print of record says which paper and which print of it, and tells nobody of the request', async () => {
+    await auditStockIssuePrinted(stockIssue({ status: 'posted', printCount: 2 }));
+    ownRow('administrationPrint', [
+      { field: 'paper', old: null, new: 'stockIssue' },
+      { field: 'printNumber', old: null, new: 2 },
+    ]);
+    expect(mocks.signalRequest).not.toHaveBeenCalled();
+  });
+
+  it('a signed copy filed, replaced or withdrawn says its file, old and new, and tells nobody of the request', async () => {
+    const [first, second] = ['64a0000000000000000000c1', '64a0000000000000000000c2'];
+    const holding = (fileId: string | null) =>
+      stockIssue({
+        status: 'posted',
+        signedCopy: fileId === null ? null : { fileId: new Types.ObjectId(fileId) },
+      });
+    for (const [old, now] of [
+      [null, first],
+      [first, second],
+      [second, null],
+    ] as const) {
+      vi.resetAllMocks();
+      await auditStockIssueSignedCopy(holding(old), holding(now));
+      ownRow('update', [{ field: 'signedCopy', old, new: now }]);
+      expect(mocks.signalRequest).not.toHaveBeenCalled();
+    }
   });
 });
 

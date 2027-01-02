@@ -8196,6 +8196,25 @@ Repository-wide findings outside this module are listed for the owner in
     fixtures, for the act and the four fields.
   - *Rollback* (RK-30): revert the change. What it wrote are fields and quantities that the older code reads and
     counts; a request that it closed stays closed.
+- **P6.6 built** (2027-01-02). The papers of a stock issue and of a stock return, and the signed copies of both, through
+  the API alone, as the P6 re-detail's §4.3, §6.6 and §8 say. `POST /:id/print` of either answers with all that its
+  paper says, as data: the issue's is a paper of record, counted and audited, under a key of its own,
+  `administrationStockIssue.print`, which no ready-made role holds before P6.8; the return's is a form under its
+  `.view`. A posted one of either takes a signed copy, by the three routes that a goods receipt has. No page prints or
+  files any of it before P6.W5b. What P5.9 settled of a receipt's paper, of a return's form and of their copies holds
+  for these two: the count comes before the paper that says it, a lost audit row refuses no print, and a copy raises
+  the version, which a print does not. Where the code had to choose, or does other than the re-detail says:
+  - *A return of an issue posted while that issue's copy is being filed makes the copy stale,* since it writes what came
+    back on the issue's lines: 409, and it is filed again. The other way round both stand.
+  - *An issue's files are closed to a write while it is a draft,* for it has no list of them (§4.3): a receipt's and a
+    return's are open then, for their evidence.
+  - *A preview names the recipient as the draft's last save had them,* and no keeper and no poster, whom only the
+    posting names. A paper of record asks HR for nothing.
+  - *The return's paper names whoever brought the goods by their name alone,* as §8 says; the record has their code, job
+    title and department.
+  - *The eleven cases of a signed copy's life are one file,* `tests/integration/helpers/signed-copies-cases.ts`, which
+    the receipts' and the supplier returns' suite and the new one of these two both run.
+  - *Rollback* (RK-30): revert the change. What it wrote are two fields and a file that the older code leaves alone.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

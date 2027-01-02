@@ -7,6 +7,7 @@ import {
   ADMINISTRATION_STOCK_ISSUE_ACTIONS,
   POSTING_CONTENT_EDITABLE,
   POSTING_IS_POSTED,
+  POSTING_STANDS,
 } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { reachableFrom, statusesWhere, transitionsFrom } from '../../shared/lifecycle';
@@ -45,18 +46,22 @@ describe('the table (P6 plan §7.2)', () => {
   });
 });
 
-it('a record offers the acts of the contract, its own from a draft alone, and a return once it is posted', () => {
+it('a record offers the acts of the contract: its own from a draft alone, its paper while it stands, and its signed copy and a return once it is posted', () => {
   expect(STOCK_ISSUE_ACTS.map(({ key }) => key)).toEqual([...ADMINISTRATION_STOCK_ISSUE_ACTIONS]);
   expect(STOCK_ISSUE_ACTS).toEqual([
     { key: 'edit', from: ['draft'] },
     { key: 'post', from: ['draft'] },
     { key: 'cancel', from: ['draft'] },
+    { key: 'print', from: statusesWhere(POSTING_STANDS) },
+    { key: 'signedCopy', from: statusesWhere(POSTING_IS_POSTED) },
     { key: 'return', from: statusesWhere(POSTING_IS_POSTED) },
   ]);
   expect(STOCK_ISSUE_ACT_KEYS).toEqual({
     edit: 'administrationStockIssue.create',
     post: 'administrationStockIssue.create',
     cancel: 'administrationStockIssue.create',
+    print: 'administrationStockIssue.print',
+    signedCopy: 'administrationStockIssue.create',
     // Another document's act: whoever writes returns is asked nothing of issues.
     return: 'administrationStockReturn.create',
   });

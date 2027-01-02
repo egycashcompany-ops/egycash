@@ -1,12 +1,13 @@
 // A stock return's pure rules (P6 plan §4.2, §4.4, §7.7): what it copies of the issue it cites, why a draft of
-// it is not saved and not posted, what its posting moves, what its issue is told of it, and what its record
-// offers each reader. No database and no clock: the service reads the facts, and these decide. What the issue
-// refuses of the lines is the issues' `returningProblems`, said there once.
+// it is not saved and not posted, what its posting moves, why it has no paper yet, what its issue is told of
+// it, and what its record offers each reader. No database and no clock: the service reads the facts, and these
+// decide. What the issue refuses of the lines is the issues' `returningProblems`, said there once.
 import {
   ErrorCodes,
   type AdministrationAvailableActionDto,
   type AdministrationPostingStatus,
   type AdministrationStockDocumentActionReason,
+  type AdministrationStockDocumentPrintProblem,
   type AdministrationStockReturnLine,
   type AdministrationStockReturnPostProblem,
   type ApiErrorDetail,
@@ -17,7 +18,7 @@ import { availableActions } from '../../shared/lifecycle';
 // `import type`: the issues' index and the model load the database, and nothing here asks it.
 import type { StockLeg, StockSource } from '../stock/index';
 import type { AdministrationStockIssueDoc, StockIssueReturnRef } from '../stock-issues/index';
-import { CREATE, STOCK_RETURN_ACTS } from './stock-return-lifecycle';
+import { STOCK_RETURN_ACTS, STOCK_RETURN_ACT_KEYS } from './stock-return-lifecycle';
 import type {
   AdministrationStockReturnDoc,
   AdministrationStockReturnLineSub,
@@ -32,6 +33,15 @@ export const invalidTransition = (status: AdministrationPostingStatus): AppError
   const message = `a stock return in ${status} cannot be changed this way`;
   return new AppError(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 422, message, {
     details: [{ field: 'status', code: status, message }],
+  });
+};
+
+/** 422 `ADMINISTRATION_TRANSITION_BLOCKED`: it is not posted, and has no paper (P6 plan §8). */
+export const printRefusal = (): AppError => {
+  const message = 'this stock return has no paper';
+  const code: AdministrationStockDocumentPrintProblem = 'notAvailable';
+  return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
+    details: [{ field: 'status', code, message }],
   });
 };
 
@@ -197,17 +207,18 @@ export const returnRefOf = ({
 };
 
 /**
- * What the record offers this reader now (P6 plan §4.4): each act its status allows to a holder of the
- * returns' key, disabled with `outOfReach` when that key does not write in its store's branch.
+ * What the record offers this reader now (P6 plan §4.4): each act its status allows to a holder of its key,
+ * disabled with `outOfReach` when that key does not write in its store's branch. The form writes nothing:
+ * whoever opened the record prints it.
  */
 export const stockReturnActions = (
   status: AdministrationPostingStatus,
   { holds, reaches }: { holds: (key: string) => boolean; reaches: (key: string) => boolean },
 ): AdministrationAvailableActionDto[] =>
-  availableActions(STOCK_RETURN_ACTS, status, () => {
-    if (!holds(CREATE)) return null;
-    const reason: AdministrationStockDocumentActionReason | null = reaches(CREATE)
-      ? null
-      : 'outOfReach';
-    return { permission: CREATE, enabled: reason === null, reason };
+  availableActions(STOCK_RETURN_ACTS, status, (act) => {
+    const key = STOCK_RETURN_ACT_KEYS[act];
+    if (!holds(key)) return null;
+    const reason: AdministrationStockDocumentActionReason | null =
+      act === 'print' || reaches(key) ? null : 'outOfReach';
+    return { permission: key, enabled: reason === null, reason };
   });

@@ -1,12 +1,14 @@
 // The stock issue's pure rules (P6 plan §4.2, §4.4, §7.3, §7.6, §7.7): each refusal of its own with its code,
 // the field it stands at and its word; what it keeps of its request, and what its lines copy of the request's;
-// what its posting hands to the request and to the ledger, and how its movements name it; what may still come back of it, why it refuses a return, and how it names one; how it is told to whoever
+// what its posting hands to the request and to the ledger, and how its movements name it; what prints of it;
+// what may still come back of it, why it refuses a return, and how it names one; how it is told to whoever
 // reads its request, whether or not they may open it; and what a record offers a reader, by the key they
 // hold, where it writes, what the request says and what is left to come back. What the request refuses of the
 // lines is the requests' own `issuingProblems`, tested with them.
 import {
   ADMINISTRATION_POSTING_STATUSES,
   ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS,
+  ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS,
   ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS,
   ADMINISTRATION_STOCK_ISSUE_POST_PROBLEMS,
   ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS,
@@ -15,6 +17,7 @@ import {
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { InternalError, type AppError } from '../../../../shared/errors';
+import { STOCK_ISSUE_ACTS } from './stock-issue-lifecycle';
 import {
   draftRefusal,
   goingOut,
@@ -24,6 +27,8 @@ import {
   issueSourceOf,
   linesFrom,
   postingRefusal,
+  printRefusal,
+  printsAs,
   recipientRefusal,
   requestFactsOf,
   returnOf,
@@ -390,6 +395,28 @@ describe('how whoever reads its request is told of it (P6 plan §4.1)', () => {
   });
 });
 
+describe('what prints of it (P6 plan §8)', () => {
+  it('is a preview of a draft, the paper of record once it is posted, and nothing of a cancelled one', () => {
+    expect(
+      Object.fromEntries(
+        ADMINISTRATION_POSTING_STATUSES.map((status) => [status, printsAs(status)]),
+      ),
+    ).toEqual({ draft: 'preview', posted: 'record', cancelled: null });
+    // The record offers the act where there is something to print, and nowhere else.
+    expect(STOCK_ISSUE_ACTS.find(({ key }) => key === 'print')?.from).toEqual(
+      ADMINISTRATION_POSTING_STATUSES.filter((status) => printsAs(status) !== null),
+    );
+  });
+
+  it('refuses the rest as blocked, by the status, in the contract’s word', () => {
+    const [word] = ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS;
+    expect(said(printRefusal())).toEqual([
+      '422 ADMINISTRATION_TRANSITION_BLOCKED',
+      `status · ${word}`,
+    ]);
+  });
+});
+
 describe('what its record offers (P6 plan §4.4)', () => {
   const KEY = 'administrationStockIssue.create';
   const RETURNS = 'administrationStockReturn.create';
@@ -433,14 +460,28 @@ describe('what its record offers (P6 plan §4.4)', () => {
     expect(offered('posted', null, returns)).toEqual([`return: ${RETURNS}`]);
     expect(offered('posted', null, { ...returns, reaches: false })).toEqual(['return: outOfReach']);
     expect(offered('posted', null, { ...returns, left: 0 })).toEqual([]);
-    expect(offered('posted', null)).toEqual([]);
     // Whoever writes returns alone is offered nothing of a draft, and of one cancelled nobody is.
     expect(offered('draft', true, returns)).toEqual([]);
     expect(offered('cancelled', null, returns)).toEqual([]);
   });
 
-  it('nothing of its own once it has ended, and no reason outside the contract’s', () => {
-    expect(offered('posted', null)).toEqual([]);
+  it('its paper is offered under its own key while it stands, whatever its request gives out', () => {
+    const PAPER_KEY = 'administrationStockIssue.print';
+    const prints = { holds: [PAPER_KEY] };
+    for (const status of ['draft', 'posted'] as const) {
+      expect(offered(status, false, prints), status).toEqual([`print: ${PAPER_KEY}`]);
+      expect(offered(status, null, { ...prints, reaches: false }), status).toEqual([
+        'print: outOfReach',
+      ]);
+    }
+    expect(offered('cancelled', null, prints)).toEqual([]);
+  });
+
+  it('once it is posted its writer files the signed copy, whether or not anything may still come back; a cancelled one offers nothing, and no reason is outside the contract’s', () => {
+    for (const left of [0, 1]) {
+      expect(offered('posted', null, { left })).toEqual([`signedCopy: ${KEY}`]);
+    }
+    expect(offered('posted', null, { reaches: false })).toEqual(['signedCopy: outOfReach']);
     expect(offered('cancelled', null)).toEqual([]);
     expect(ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS).toEqual(
       expect.arrayContaining(['outOfReach', 'notIssuable']),

@@ -14,7 +14,10 @@ import {
   numberFloorFrom,
   type DocumentNumberSeries,
 } from '../../shared/document-number';
-import { type AdministrationAttachmentSub } from '../../shared/file-link';
+import {
+  type AdministrationAttachmentSub,
+  type AdministrationFileLinkSub,
+} from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
 import { LAST_ATTACHMENT_SLOT, writeLink } from '../../shared/link-write';
 import { readForReport, sumOfLines, type ReportRead } from '../../shared/report-read';
@@ -168,6 +171,17 @@ class AdministrationStockReturnRepository extends BaseRepository<AdministrationS
   }
 
   // ── Its files (P6 plan §4.3) ─────────────────────────────────────────────────
+
+  /** The signed copy filed, replaced, or with null withdrawn. Null when it matched nothing. */
+  async linkSignedCopy(
+    id: string,
+    read: { version: number; from: AdministrationPostingGuardSet },
+    signedCopy: AdministrationFileLinkSub | null,
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationStockReturnDoc | null> {
+    return this.moveStatus(id, read, { signedCopy }, by, scope);
+  }
 
   /** Link one file of its evidence, while the list has room for it. Null when it matched nothing. */
   async pushAttachment(

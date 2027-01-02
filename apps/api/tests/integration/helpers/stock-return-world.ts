@@ -3,7 +3,9 @@
 // posted by the module's own routes; and what is held after every case. `administration-stock-returns.spec.ts`
 // has the draft, its evidence and what it does to its store, `administration-stock-return-reads.spec.ts` the
 // register, what may still come back, what an issue and a request say of it, and the returner's box (P6.4a),
-// and `administration-stock-return-postings.spec.ts` and `-races.spec.ts` its posting (P6.4b).
+// `administration-stock-return-postings.spec.ts` and `-races.spec.ts` its posting (P6.4b), and
+// `administration-stock-issue-papers.spec.ts` and `administration-issue-signed-copies.spec.ts` its form and the
+// copy of it that was signed, beside its issue's (P6.6).
 import { Types } from 'mongoose';
 import { expect } from 'vitest';
 import type {
@@ -29,6 +31,7 @@ import {
   as,
   heldAfterEach,
   holding,
+  paperRoutes,
   pdf,
   person,
   type Answer,
@@ -197,7 +200,7 @@ export const trail = ({ id }: { id: string }) =>
     .lean()
     .exec();
 
-// ── Its evidence ────────────────────────────────────────────────────────────
+// ── Its evidence and its paper ────────────────────────────────────────────────────────────
 
 /** What its evidence is called, unless the case names it. */
 export const SHOWN = 'صورة المرتجع';
@@ -212,6 +215,8 @@ export const fileAt = (doc: Return, place = 0): string =>
   `${at(doc)}/attachments/${doc.attachments[place]?.attachmentId ?? String(new Types.ObjectId())}`;
 export const takeOff = (who: Person, doc: Return): Promise<Answer> =>
   as(who).delete(`${fileAt(doc)}?version=${String(doc.version)}`);
+/** Its form, and the copy of it that whoever brought the goods signed. */
+export const { copyAt, fileCopy, print, withdrawCopy } = paperRoutes(at);
 /** What the platform keeps of a return's files, one taken off among them. */
 export const filesOf = ({ id }: { id: string }) =>
   FileModel.find({ 'entityRef.entityType': 'stockReturn', 'entityRef.entityId': id })

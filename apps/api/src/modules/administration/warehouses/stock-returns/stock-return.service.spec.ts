@@ -231,6 +231,7 @@ const stockReturn = (over: object = {}): AdministrationStockReturnDoc =>
     notes: null,
     lines: [{ ...copied(PENS), _id: id(KEPT_LINE), qty: 3 }],
     attachments: [],
+    signedCopy: null,
     postedAt: null,
     postedByUserId: null,
     cancelledAt: null,
@@ -850,7 +851,7 @@ describe('the record (P6 plan §6.6)', () => {
     const scanStates = new Map([[FILE, 'pending' as const]]);
     return toAdministrationStockReturnDetailDto(
       doc,
-      { ...record, scanStates },
+      { ...record, scanStates, signedCopyScan: 'pending' },
       service.actionsFor(doc, ctx),
     );
   };
@@ -892,6 +893,19 @@ describe('the record (P6 plan §6.6)', () => {
     postedByUserId: null,
     cancelledAt: null,
     cancelledByUserId: null,
+    signedCopy: null,
+  };
+  const posted = {
+    status: 'posted',
+    number: 'RTN-2027-000001',
+    businessDate: new Date('2027-01-02T00:00:00.000Z'),
+    postedAt: new Date('2027-01-02T08:00:00.000Z'),
+    postedByUserId: id(KEEPER),
+  };
+  const cancelled = {
+    status: 'cancelled',
+    cancelledAt: new Date('2027-01-02T08:00:00.000Z'),
+    cancelledByUserId: id(KEEPER),
   };
 
   it('of a draft leaves whole: what may still come back, its evidence with its scan state, and the acts', async () => {
@@ -956,35 +970,67 @@ describe('the record (P6 plan §6.6)', () => {
     ]);
   });
 
+  it('of a posted one shows its form as it was signed, with its scan state', async () => {
+    const signedCopy = {
+      fileId: id(FILE),
+      fileName: 'signed.pdf',
+      mime: 'application/pdf',
+      size: 5,
+      uploadedAt: new Date('2027-01-03T08:00:00.000Z'),
+    };
+    expect((await leaves({ ...posted, signedCopy })).signedCopy).toMatchObject({
+      fileId: FILE,
+      fileName: 'signed.pdf',
+      scanStatus: 'pending',
+    });
+  });
+
+  it('prints the form of a posted one to whoever finds it, a department’s reader too, and writes nothing', async () => {
+    const keeperName = 'أمين المخزن';
+    mocks.findById.mockResolvedValue(stockReturn({ ...posted, keeperName, postedByName: null }));
+    const paper = await service.print(RETURN, caller({ [VIEW]: 'department' }));
+    expect([paper.number, paper.keeperName]).toEqual(['RTN-2027-000001', keeperName]);
+    // Found under the key that reads, whatever other key the reader holds.
+    mocks.findById.mockClear();
+    await service.print(RETURN, caller({ [VIEW]: 'branch', [CREATE]: 'organization' }));
+    expect(mocks.findById.mock.calls).toMatchObject([[RETURN, { scope: 'branch' }]]);
+    for (const write of [mocks.ready, mocks.create, mocks.updateById, mocks.moveStatus]) {
+      expect(write).not.toHaveBeenCalled();
+    }
+  });
+
+  it('has no form of a draft nor of a cancelled one, and none of a return that is not found', async () => {
+    for (const over of [{}, cancelled]) {
+      mocks.findById.mockResolvedValue(stockReturn(over));
+      expect(await refusal(service.print(RETURN, keeper()))).toEqual([
+        BLOCKED,
+        'status · notAvailable',
+      ]);
+    }
+    mocks.findById.mockResolvedValue(null);
+    expect(await refusal(service.print(RETURN, keeper()))).toEqual(['404 NOT_FOUND']);
+  });
+
   it('of one that ended says what was, and reads nothing', async () => {
     const ended = {
       ...row,
       lines: [{ ...line, returnableQty: null, unitNow: null }],
       availableActions: [],
     };
-    expect(
-      await leaves({
-        status: 'posted',
-        number: 'RTN-2027-000001',
-        businessDate: new Date('2027-01-02T00:00:00.000Z'),
-        postedAt: new Date('2027-01-02T08:00:00.000Z'),
-        postedByUserId: id(KEEPER),
-      }),
-    ).toMatchObject({
+    expect(await leaves(posted)).toMatchObject({
       ...ended,
+      // Its form is left, for whoever reads it; and the signed copy of it, for whoever writes there.
+      availableActions: [
+        { key: 'print', permission: VIEW, enabled: true, reason: null },
+        { key: 'signedCopy', permission: CREATE, enabled: true, reason: null },
+      ],
       status: 'posted',
       number: 'RTN-2027-000001',
       businessDate: '2027-01-02',
       postedAt: '2027-01-02T08:00:00.000Z',
       postedByUserId: KEEPER,
     });
-    expect(
-      await leaves({
-        status: 'cancelled',
-        cancelledAt: new Date('2027-01-02T08:00:00.000Z'),
-        cancelledByUserId: id(KEEPER),
-      }),
-    ).toMatchObject({
+    expect(await leaves(cancelled)).toMatchObject({
       ...ended,
       status: 'cancelled',
       cancelledAt: '2027-01-02T08:00:00.000Z',

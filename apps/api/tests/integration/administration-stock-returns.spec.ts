@@ -283,7 +283,7 @@ describe('a draft of what comes back (P6 plan §4.2, §6.3, §6.6, §7.7)', () =
       ...{ hasDamaged: true, lineCount: 2 },
       ...{ postedAt: null, businessDate: null, postedByUserId: null },
       ...{ createdByUserId: taker.id, createdAt: (await stored(doc)).createdAt.toISOString() },
-      ...{ cancelledAt: null, cancelledByUserId: null },
+      ...{ cancelledAt: null, cancelledByUserId: null, signedCopy: null },
       notes: 'أعاده السائق',
       returnedBy: {
         employeeCode: (await stored(doc)).returnedBy.employeeCode,

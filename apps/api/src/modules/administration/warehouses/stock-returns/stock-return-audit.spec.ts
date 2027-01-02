@@ -1,9 +1,9 @@
 // A return's trail (P6 plan §10.1, §10.2): the literal ref the realtime registry scans for; a `create` row of
 // its facts, its lines summarized, with no name of a person among them; an `update` row of what an edit
-// changed or of a file put on it or taken off, and nothing at all — no row, no signal — for a save that
-// changed none; a `return` row of what came back; a `cancel` row; and after each row one `update` signal of the
-// return alone, carrying the store's branch, which a branch's room hears and the audit row alone never
-// reaches. The platform's audit and realtime mocked.
+// changed, of a file put on it or taken off or of its signed copy, and nothing at all — no row, no signal —
+// for a save that changed none; a `return` row of what came back; a `cancel` row; and after each row one
+// `update` signal of the return alone, carrying the store's branch, which a branch's room hears and the audit
+// row alone never reaches. The platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +22,7 @@ const {
   auditStockReturnCreated,
   auditStockReturnEdited,
   auditStockReturnPosted,
+  auditStockReturnSignedCopy,
   stockReturnEntityRef,
   stockReturnSnapshot,
 } = await import('./stock-return-audit');
@@ -206,5 +207,23 @@ describe('the rows', () => {
     vi.resetAllMocks();
     await auditStockReturnAttachmentRemoved(stockReturn(), entry);
     oneRow('update', [{ field: 'attachment', old: said, new: null }]);
+  });
+
+  it('a signed copy filed, replaced or withdrawn says its file, old and new', async () => {
+    const [first, second] = ['64a0000000000000000000c1', '64a0000000000000000000c2'];
+    const holding = (fileId: string | null) =>
+      stockReturn({
+        status: 'posted',
+        signedCopy: fileId === null ? null : { fileId: new Types.ObjectId(fileId) },
+      });
+    for (const [old, now] of [
+      [null, first],
+      [first, second],
+      [second, null],
+    ] as const) {
+      vi.resetAllMocks();
+      await auditStockReturnSignedCopy(holding(old), holding(now));
+      oneRow('update', [{ field: 'signedCopy', old, new: now }]);
+    }
   });
 });

@@ -3,8 +3,9 @@
 // and posted by the module's own routes; and what is held after every case of a posting.
 // `administration-stock-issues.spec.ts` has the draft and what it does to its request,
 // `administration-stock-issue-reads.spec.ts` the register, what is left to issue, the issues of one request
-// and the recipient's box (P6.3), and `administration-stock-issue-postings.spec.ts` and `-races.spec.ts` its
-// posting (P6.5a).
+// and the recipient's box (P6.3), `administration-stock-issue-postings.spec.ts` and `-races.spec.ts` its posting
+// (P6.5a), and `administration-stock-issue-papers.spec.ts` and `administration-issue-signed-copies.spec.ts` its
+// paper and the copy of it that was signed (P6.6).
 import { Types } from 'mongoose';
 import { expect } from 'vitest';
 import type {
@@ -14,6 +15,7 @@ import type {
   AdministrationStockIssueDetailDto,
 } from '@ecms/contracts';
 import { AuditLogModel } from '../../../src/platform/audit/audit.model';
+import { FileModel } from '../../../src/platform/files/file.model';
 import { AdministrationMaterialRequestModel } from '../../../src/modules/administration/warehouses/material-requests/material-request.model';
 import { AdministrationStockIssueModel } from '../../../src/modules/administration/warehouses/stock-issues/stock-issue.model';
 import { administrationApi, stockBooks } from './administration-fixtures';
@@ -43,6 +45,7 @@ import {
   heldAfterEach,
   holding,
   item,
+  paperRoutes,
   person,
   store,
   type Answer,
@@ -170,6 +173,15 @@ export const posted = (doc: Read, day?: Date, who: Person = here.giver): Promise
   onDay(day, async () => answered<Issue>(await post(who, doc)));
 /** How many numbers the issues were ever given, whatever their years. */
 export const numbersGiven = (): Promise<number> => numbersGivenBy('stockIssue');
+
+/** Its paper, and the copy of it that whoever took the goods signed. */
+export const { copyAt, fileCopy, print, withdrawCopy } = paperRoutes(at);
+/** What the platform keeps of an issue's files: its signed copies, one withdrawn among them. */
+export const filesOf = ({ id }: { id: string }) =>
+  FileModel.find({ 'entityRef.entityType': 'stockIssue', 'entityRef.entityId': id })
+    .sort({ _id: 1 })
+    .lean()
+    .exec();
 
 export const askIssuable = (
   who: Person,

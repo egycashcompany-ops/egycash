@@ -1,10 +1,11 @@
 // Thin HTTP mapping only (ADR-003). Every single-record answer is the record as its reader has it, with
 // their acts, so the screen that wrote it holds its new version; a caller who may write an issue and not open
-// it is answered 204, with no body (P5 plan §4.2).
+// it is answered 204, with no body (P5 plan §4.2). A print answers its paper to whoever printed it.
 import { type Request, type Response } from 'express';
 import {
   type AdministrationIssuableLinesQuery,
   type AdministrationIssueReturnableLinesQuery,
+  type AdministrationStockDocumentFileVersion,
   type AdministrationStockIssueDetailDto,
   type CancelAdministrationStockDocument,
   type CreateAdministrationStockIssue,
@@ -21,6 +22,8 @@ import {
   toAdministrationStockIssueDetailDto,
   toAdministrationStockIssueDto,
 } from '../../administration.mappers';
+import { sendFile, uploadedFile } from '../../shared/file-http';
+import { administrationStockIssueSignedCopy as signedCopy } from './stock-issue-files';
 import { issuableLinesOf } from './stock-issue-issuable';
 import { issuesOfRequest } from './stock-issue-of-request';
 import { returnableLinesOf } from './stock-issue-returnable';
@@ -33,8 +36,15 @@ const detail = async (
   doc: AdministrationStockIssueDoc,
   ctx: AuthContext,
 ): Promise<AdministrationStockIssueDetailDto> => {
-  const record = await service.recordOf(doc, ctx);
-  return toAdministrationStockIssueDetailDto(doc, record, service.actionsFor(doc, record, ctx));
+  const [record, signedCopyScan] = await Promise.all([
+    service.recordOf(doc, ctx),
+    signedCopy.scan(doc),
+  ]);
+  return toAdministrationStockIssueDetailDto(
+    doc,
+    { ...record, signedCopyScan },
+    service.actionsFor(doc, record, ctx),
+  );
 };
 
 /** A write's answer: the record to a caller who may open it, and no body to one who may not. */
@@ -120,4 +130,39 @@ export const cancelAdministrationStockIssue = async (
   const { body, params } = validated<CancelAdministrationStockDocument, never, IdParam>(req);
   const ctx = authContext(req);
   await answerWrite(res, ctx, await service.cancel(params.id, body, ctx));
+};
+
+/** Its paper: a draft's preview, or a print of record, counted. */
+export const printAdministrationStockIssue = async (req: Request, res: Response): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  ok(res, await service.print(params.id, authContext(req)));
+};
+
+// ── Its signed copy ─────────────────────────────────────────────────────────
+
+export const fileAdministrationStockIssueSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<AdministrationStockDocumentFileVersion, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await signedCopy.file(ctx, params.id, body, uploadedFile(req)));
+};
+
+export const getAdministrationStockIssueSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  const ctx = authContext(req);
+  sendFile(res, await signedCopy.content(ctx, await service.get(params.id, ctx)));
+};
+
+export const withdrawAdministrationStockIssueSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query, params } = validated<never, AdministrationStockDocumentFileVersion, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await signedCopy.withdraw(ctx, params.id, query));
 };

@@ -15,6 +15,7 @@ import {
   numberFloorFrom,
   type DocumentNumberSeries,
 } from '../../shared/document-number';
+import { type AdministrationFileLinkSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
 import { counterMoves, everyLineHasRoom, type LineMove } from '../../shared/line-moves';
 import { readForReport, sumOfLines, type ReportRead } from '../../shared/report-read';
@@ -104,6 +105,40 @@ class AdministrationStockIssueRepository extends BaseRepository<AdministrationSt
       )
       .lean<AdministrationStockIssueDoc>()
       .exec();
+  }
+
+  /**
+   * One more print of record (P6 plan §8): one `$inc`, on a posted issue, which answers with the number it
+   * is, so two prints at once are never both the original. The version stays, since a print changes nothing
+   * another act is judged on. Null when it matched nothing.
+   */
+  async recordPrint(
+    id: string,
+    at: Date,
+    scope: ScopeSelector,
+  ): Promise<AdministrationStockIssueDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(scope, {
+          _id: new Types.ObjectId(id),
+          status: { $in: statusesWhere(POSTING_IS_POSTED) },
+        }),
+        { $inc: { printCount: 1 }, $set: { lastPrintedAt: at } },
+        { returnDocument: 'after' },
+      )
+      .lean<AdministrationStockIssueDoc>()
+      .exec();
+  }
+
+  /** The signed copy filed, replaced, or with null withdrawn. Null when it matched nothing. */
+  async linkSignedCopy(
+    id: string,
+    read: { version: number; from: AdministrationPostingGuardSet },
+    signedCopy: AdministrationFileLinkSub | null,
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationStockIssueDoc | null> {
+    return this.moveStatus(id, read, { signedCopy }, by, scope);
   }
 
   /** The highest number the series already gave, deleted rows included, or 0: its counter's floor. */

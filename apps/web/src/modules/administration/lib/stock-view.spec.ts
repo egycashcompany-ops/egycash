@@ -36,11 +36,12 @@ import {
 const TODAY = '2026-12-25';
 
 describe('words and tones', () => {
-  it('give each kind its pill: in green, out blue, a return the brand’s, a loss red', () => {
+  it('give each kind its pill: in green, out blue, a return of either kind the brand’s, a loss red', () => {
     expect(STOCK_MOVEMENT_TONE).toEqual({
       openingBalance: 'neutral',
       goodsReceipt: 'success',
       supplierReturn: 'brand',
+      issueReturn: 'brand',
       adjustmentIn: 'success',
       adjustmentOut: 'info',
       writeOff: 'danger',
@@ -75,15 +76,17 @@ describe('words and tones', () => {
       (ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES as readonly string[]).includes(code),
     );
     expect(shared).toEqual(['damaged', 'expired', 'other']);
-    // A code of neither list, none at all, and a kind whose lines give no reason.
+    // A code of neither list, none at all, and a kind whose lines give no reason, or none that has its words
+    // yet: a stock return's join with its screens (P6.W4a).
     for (const kind of ADMINISTRATION_STOCK_MOVEMENT_KINDS) {
       for (const code of ['notToSpecification', '', null]) {
         expect(stockReasonKey(code, kind), `${kind} ${String(code)}`).toBeNull();
       }
     }
-    for (const kind of ['openingBalance', 'goodsReceipt'] as const) {
+    for (const kind of ['openingBalance', 'goodsReceipt', 'issueReturn'] as const) {
       expect(stockReasonKey('damaged', kind), kind).toBeNull();
     }
+    expect(stockReasonKey('surplus', 'issueReturn')).toBeNull();
   });
 });
 
@@ -231,6 +234,7 @@ describe('a movement’s document', () => {
       ['supplierReturn', '/administration/supplier-returns/d-1'],
       ['openingBalance', '/administration/stock/opening-balances/d-1'],
       ['stockAdjustment', '/administration/stock-adjustments/d-1'],
+      ['stockReturn', null],
     ]);
   });
 
@@ -242,22 +246,22 @@ describe('a movement’s document', () => {
 });
 
 describe('one item’s totals', () => {
-  it('are the six kinds in one order, and nothing found of a kind is 0', () => {
+  it('are the seven kinds in one order, and nothing found of a kind is 0', () => {
     const cells = stockTotalCells({ adjustmentIn: 5, writeOff: 2 }, []);
     expect(cells.map(({ kind }) => kind)).toEqual([...ADMINISTRATION_STOCK_MOVEMENT_KINDS]);
-    expect(cells.map(({ qty }) => qty)).toEqual([0, 0, 0, 5, 0, 2]);
+    expect(cells.map(({ qty }) => qty)).toEqual([0, 0, 0, 0, 5, 0, 2]);
   });
 
   it('say nothing of a kind the filter left out, which is not known to be 0', () => {
     expect(
       stockTotalCells({ adjustmentIn: 5 }, ['adjustmentIn', 'writeOff']).map(({ qty }) => qty),
-    ).toEqual([undefined, undefined, undefined, 5, undefined, 0]);
+    ).toEqual([undefined, undefined, undefined, undefined, 5, undefined, 0]);
   });
 
-  it('are unknown, all six, until they are read', () => {
+  it('are unknown, all seven, until they are read', () => {
     for (const totals of [null, undefined]) {
       expect(stockTotalCells(totals, []).map(({ qty }) => qty)).toEqual(
-        Array.from({ length: 6 }, () => undefined),
+        Array.from({ length: 7 }, () => undefined),
       );
     }
   });

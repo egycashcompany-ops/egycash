@@ -1,15 +1,21 @@
-// Stock returns' draft half (P6 plan §7.1, §7.2, §7.7). The repository and the audit belong to this feature
-// alone. It reads the issue, the stores and the people through their own indexes, and hands none of its own
-// back: what the issue asks of it is registered (`stock-return-issue-answer.ts`).
+// Stock returns (P6 plan §7.1, §7.2, §7.7): the register, the record, and a draft written on one posted issue,
+// changed, posted or cancelled. The repository and the audit belong to this feature alone. It reads the issue,
+// the stores and the people through their own indexes, and hands none of its own back: what the issue asks of
+// it is registered (`stock-return-issue-answer.ts`).
 //
 // A DRAFT MOVES NOTHING AND HOLDS NOTHING. Two may together name more than may still come back of a line, and
-// each is judged against what may come back now, on every save that sends its lines, and again by the posting.
+// each is judged against what may come back now, on every save that sends its lines, and whole by the posting.
+//
+// THE POSTING PUTS EVERYTHING BACK ON THE BALANCE, damaged goods among them (OD-43 A): what is damaged leaves
+// it by a write-off that somebody approves. The request behind the issue is neither read nor written, for what
+// came back was given out all the same.
 //
 // WHOEVER WRITES IN A STORE'S BRANCH WRITES ITS DRAFTS. Any holder of `.create` that reaches the branch edits,
-// cancels and files on a draft that another person began (OD-10 A). The key need open no issue: the issue is
-// found under the returns' own.
+// posts, cancels and files on a draft that another person began (OD-10 A). The key need open no issue: the
+// issue is found under the returns' own.
 import {
   POSTING_CONTENT_EDITABLE,
+  formatAdministrationNumber,
   type AdministrationAvailableActionDto,
   type AdministrationLineUnitDto,
   type AdministrationPostingGuardSet,
@@ -17,12 +23,15 @@ import {
   type CreateAdministrationStockReturn,
   type ListAdministrationStockReturnsQuery,
   type Paginated,
+  type PostAdministrationStockDocument,
   type UpdateAdministrationStockReturn,
 } from '@ecms/contracts';
-import { Types } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
+import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import { narrowToBranch } from '../../../../shared/base/branch-scope';
 import {
   ForbiddenError,
+  InternalError,
   NotFoundError,
   StaleDocumentError,
   type AppError,
@@ -35,16 +44,23 @@ import {
 } from '../../../../shared/types';
 import { itemSnapsOf, unitsNowOf } from '../../catalog/items/index';
 import { administrationPeopleService, peopleScopesOf, personCopied } from '../../people/index';
+import { deciderNameOf } from '../../shared/approval-trail';
 import { grantsOver } from '../../shared/branch-scope';
 import { addDaysYmd, cairoDayStart } from '../../shared/cairo-day';
+import { nextNumber } from '../../shared/counter.model';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
 import { refuseIf } from '../../shared/refusals';
+import { runAdministrationHook } from '../../shared/test-hooks';
+import { ensureStockRows, postStockLegs, signalStock, stockReady } from '../stock/index';
 import {
   returnableOf,
   returningProblems,
+  signalStockIssueAndRequest,
   stockIssueForReturn,
   stockIssueWithin,
+  stockIssuesReady,
+  takeBackIssued,
   type AdministrationStockIssueDoc,
 } from '../stock-issues/index';
 import { warehouseToFileOn } from '../warehouses/index';
@@ -52,13 +68,19 @@ import {
   auditStockReturnCancelled,
   auditStockReturnCreated,
   auditStockReturnEdited,
+  auditStockReturnPosted,
 } from './stock-return-audit';
+import { announceStockReturnPosted } from './stock-return-events';
 import { CREATE, VIEW } from './stock-return-lifecycle';
 import {
+  comingBack,
   draftRefusal,
   invalidTransition,
   issueFactsOf,
   linesFrom,
+  postingRefusal,
+  returnLegsOf,
+  returnSourceOf,
   stockReturnActions,
 } from './stock-return-rules';
 import { type AdministrationStockReturnDoc } from './stock-return.model';
@@ -84,6 +106,18 @@ type ReturnerCopy = Pick<
   AdministrationStockReturnDoc,
   'returnedByEmployeeId' | 'returnedByName' | 'returnedBy'
 >;
+
+/** Whoever hands the goods back, as HR has them now: 404 when nobody. One who has left is taken (OD-44 A). */
+const returnerNow = async (employeeId: string): Promise<ReturnerCopy> => {
+  const person = await administrationPeopleService.find(employeeId);
+  if (person === null) throw new NotFoundError('employee not found');
+  const { name, snap } = await personCopied(person);
+  return {
+    returnedByEmployeeId: new Types.ObjectId(employeeId),
+    returnedByName: name,
+    returnedBy: snap,
+  };
+};
 
 class AdministrationStockReturnService {
   /** The register, newest first, within the reader's `.view` reach; a day asked for is of the posting. */
@@ -254,6 +288,102 @@ class AdministrationStockReturnService {
     return updated;
   }
 
+  /**
+   * A return's posting (P6 plan §7.7), which cannot be undone. In one transaction: the number of its Cairo
+   * year, the status, what may still come back of the issue, and the stock. All of it or nothing.
+   *
+   * The draft is judged whole first, on the issue as it stands, and that is thrown only of a draft that still
+   * stands: one that was posted meanwhile says so, and not what its own twin left of the issue. Whatever is
+   * thrown inside the transaction unwinds it, the number too.
+   *
+   * Whoever handed the goods back is read again and written as HR has them that day: 404 when nobody now.
+   * Whether the store still works, and whether each item is still counted in its line's unit, the ledger asks.
+   */
+  async post(
+    id: string,
+    input: PostAdministrationStockDocument,
+    ctx: AuthContext,
+  ): Promise<AdministrationStockReturnDoc> {
+    const standing = () => this.loadFor(CREATE, POSTING_CONTENT_EDITABLE, id, input, ctx);
+    const { before, scope } = await standing();
+    const returner = await returnerNow(String(before.returnedByEmployeeId));
+    const refused = await this.refusalOf(before);
+    if (refused !== null) {
+      await standing();
+      throw refused;
+    }
+
+    await repository.ensureCollection();
+    await stockIssuesReady();
+    const store = await warehouseToFileOn(String(before.warehouseId));
+    if (store === null) throw new NotFoundError('warehouse not found');
+    const { responsibleEmployeeId: keeperEmployeeId } = store;
+    const keeperName = await administrationPeopleService.nameOfKeeper(keeperEmployeeId);
+    const { businessDate, series } = documentNumberAt('stockReturn', new Date());
+    await ensureSeriesCounter(series);
+    const legs = returnLegsOf(before);
+    await stockReady();
+    await ensureStockRows(
+      legs.map(({ warehouseId, itemId }) => ({
+        warehouseId: String(warehouseId),
+        itemId: String(itemId),
+      })),
+    );
+    const by = new Types.ObjectId(ctx.userId);
+    await runAdministrationHook('stockReturn.post.beforeWrite');
+    const { after, issue, moved } = await unitOfWork(async (session) => {
+      const at = new Date();
+      const seq = await nextNumber(series.key, session);
+      const posted = await repository.moveStatus(
+        id,
+        { version: input.version, from: POSTING_CONTENT_EDITABLE },
+        {
+          status: 'posted',
+          number: formatAdministrationNumber(series.kind, series.year, seq),
+          businessDate,
+          ...returner,
+          postedAt: at,
+          postedByUserId: by,
+          postedByName: deciderNameOf(ctx),
+          keeperEmployeeId,
+          keeperName,
+        },
+        ctx.userId,
+        scope,
+        session,
+      );
+      if (posted === null) throw await this.moveMiss(id, POSTING_CONTENT_EDITABLE, scope);
+      const stockIssueId = String(posted.stockIssueId);
+      const issue = await takeBackIssued(
+        stockIssueId,
+        comingBack(posted.lines),
+        { userId: ctx.userId },
+        session,
+      );
+      if (issue === null) {
+        throw (
+          (await this.refusalOf(posted, session)) ??
+          new InternalError(
+            new Error(`stock issue ${stockIssueId} refused a return that it has room for`),
+          )
+        );
+      }
+      const moved = await postStockLegs(
+        legs,
+        returnSourceOf(posted),
+        { at, byUserId: by },
+        session,
+      );
+      return { after: posted, issue, moved };
+    });
+
+    await auditStockReturnPosted(before, after);
+    for (const branchId of moved.branches) signalStock(branchId);
+    signalStockIssueAndRequest(issue);
+    await announceStockReturnPosted(after, issue);
+    return after;
+  }
+
   /** A draft's cancel, final. It has moved nothing and told nobody, so it gives no reason. */
   async cancel(
     id: string,
@@ -314,17 +444,27 @@ class AdministrationStockReturnService {
     ctx: AuthContext,
     stored?: Pick<AdministrationStockReturnDoc, 'returnedByEmployeeId'>,
   ): Promise<ReturnerCopy> {
-    const person = await administrationPeopleService.find(employeeId);
-    if (person === null) throw new NotFoundError('employee not found');
-    const returnedByEmployeeId = new Types.ObjectId(employeeId);
+    const returner = await returnerNow(employeeId);
     const isKnown =
-      recipientEmployeeId.equals(returnedByEmployeeId) ||
-      stored?.returnedByEmployeeId.equals(returnedByEmployeeId) === true;
+      recipientEmployeeId.equals(returner.returnedByEmployeeId) ||
+      stored?.returnedByEmployeeId.equals(returner.returnedByEmployeeId) === true;
     if (!isKnown) {
       await administrationPeopleService.get(employeeId, peopleScopesOf(ctx, 'stockReturn'));
     }
-    const { name, snap } = await personCopied(person);
-    return { returnedByEmployeeId, returnedByName: name, returnedBy: snap };
+    return returner;
+  }
+
+  /**
+   * Why this draft cannot be posted, on its issue as it stands, or null. Asked before the posting, and again
+   * on its session once the issue did not take the goods back: which line, and what is left of it.
+   */
+  private async refusalOf(
+    { stockIssueId, lines }: Pick<AdministrationStockReturnDoc, 'stockIssueId' | 'lines'>,
+    session?: ClientSession,
+  ): Promise<AppError | null> {
+    const issue = await stockIssueForReturn(String(stockIssueId), session);
+    if (issue === null) throw new NotFoundError('stock issue not found');
+    return postingRefusal(lines, returningProblems(issue, comingBack(lines)));
   }
 
   /**

@@ -20,6 +20,7 @@ const {
   auditStockIssueCancelled,
   auditStockIssueCreated,
   auditStockIssueEdited,
+  signalStockIssueAndRequest,
   stockIssueEntityRef,
   stockIssueSnapshot,
 } = await import('./stock-issue-audit');
@@ -165,4 +166,14 @@ describe('the rows', () => {
     await auditStockIssueCancelled(stockIssue(), stockIssue({ status: 'cancelled' }));
     oneRow('cancel', [{ field: 'status', old: 'draft', new: 'cancelled' }]);
   });
+});
+
+it('a return posted of it signals the issue and its request on the store’s branch, and writes no row of either', () => {
+  signalStockIssueAndRequest(stockIssue({ status: 'posted' }));
+  const at = expect.stringMatching(/^\d{4}-\d\d-\d\dT/) as string;
+  expect(mocks.publish.mock.calls).toEqual([
+    [{ entityRef: ref, action: 'update', branchId: BRANCH, at }],
+  ]);
+  expect(mocks.signalRequest.mock.calls).toEqual([[REQUEST, BRANCH]]);
+  expect(mocks.record).not.toHaveBeenCalled();
 });

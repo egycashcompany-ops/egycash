@@ -71,6 +71,7 @@ export const STOCK_DOCUMENT_READ_KEYS: Readonly<
   supplierReturn: ['administrationSupplierReturn.view'],
   openingBalance: [VIEW],
   stockAdjustment: ['administrationStockAdjustment.view', 'administrationStockAdjustment.approve'],
+  stockReturn: ['administrationStockReturn.view'],
 };
 
 /** What a page of balances is shown with. */

@@ -74,6 +74,7 @@ import {
   AdministrationStockAdjustmentPostedPayloadV1,
   AdministrationStockAdjustmentRejectedPayloadV1,
   AdministrationStockAdjustmentSubmittedPayloadV1,
+  AdministrationStockReturnPostedPayloadV1,
   AdministrationSupplierReturnPostedPayloadV1,
   AdministrationTemplates,
   ListAdministrationPeopleQuerySchema,
@@ -546,7 +547,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares a purchase request’s five events, an RFQ’s three, an order’s six, a stock adjustment’s four, a supplier return’s one, a goods receipt’s one, an item’s one and a material request’s four — each name lands with its act (design §8.1)', () => {
+  it('declares a purchase request’s five events, an RFQ’s three, an order’s six, a stock adjustment’s four, a supplier return’s one, a goods receipt’s one, an item’s one, a material request’s four and a stock return’s one — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
@@ -584,6 +585,8 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       MaterialRequestApproved: 'administration.materialRequest.approved',
       MaterialRequestRejected: 'administration.materialRequest.rejected',
       MaterialRequestCancelled: 'administration.materialRequest.cancelled',
+      // P6.4b.
+      StockReturnPosted: 'administration.stockReturn.posted',
     });
   });
 
@@ -1097,6 +1100,43 @@ describe('a supplier return’s event (P5.7b; phase-5 §10.3)', () => {
     expect([...schema.shape.reasonCodes.element.options]).toEqual([
       ...ADMINISTRATION_SUPPLIER_RETURN_REASONS,
     ]);
+  });
+});
+
+describe('a stock return’s event (P6.4b; phase-6 §10.3)', () => {
+  const oid = (n: number): string => n.toString(16).padStart(24, '0');
+  const schema = AdministrationStockReturnPostedPayloadV1;
+  const payload = {
+    stockReturnId: oid(1),
+    number: 'RTN-2027-000001',
+    branchId: oid(2),
+    lineCount: 3,
+    warehouseId: oid(3),
+    stockIssueId: oid(4),
+    departmentId: oid(5),
+    recipientDepartmentId: oid(6),
+    at: '2027-01-02T08:00:00.000Z',
+  };
+
+  it('names it, its store, its issue and the two departments — no quantity, no condition, no reason, nobody', () => {
+    expect(schema.parse(payload)).toEqual(payload);
+    expect(Object.keys(schema.shape).sort()).toEqual(Object.keys(payload).sort());
+    // Whoever received the goods may have had no department on file.
+    const unplaced = { ...payload, recipientDepartmentId: null };
+    expect(schema.parse(unplaced)).toEqual(unplaced);
+    // Whatever else a sender put beside them goes no further.
+    expect(schema.parse({ ...payload, returnedByName: 'هالة', qty: 2 })).toEqual(payload);
+    for (const wrong of [
+      // Only its posting is an event, and a posted one has its number.
+      { ...payload, number: null },
+      { ...payload, stockIssueId: 'ISS-2027-000001' },
+      { ...payload, departmentId: null },
+      { ...payload, recipientDepartmentId: undefined },
+      { ...payload, lineCount: 1.5 },
+      { ...payload, at: undefined },
+    ]) {
+      expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
   });
 });
 

@@ -34,6 +34,7 @@ export const STOCK_MOVEMENT_TONE: Readonly<Record<AdministrationStockMovementKin
   openingBalance: 'neutral',
   goodsReceipt: 'success',
   supplierReturn: 'brand',
+  issueReturn: 'brand',
   adjustmentIn: 'success',
   adjustmentOut: 'info',
   writeOff: 'danger',
@@ -57,7 +58,7 @@ const ADJUSTMENT_REASONS: LineReasons = {
   words: (code) => `administration.stockAdjustments.lineReasons.${code}`,
 };
 
-/** An opening and a receipt give their lines no reason. */
+/** An opening and a receipt give their lines no reason; a stock return's words join with its screens (P6.W4a). */
 const LINE_REASONS: Readonly<Partial<Record<AdministrationStockMovementKind, LineReasons>>> = {
   adjustmentIn: ADJUSTMENT_REASONS,
   adjustmentOut: ADJUSTMENT_REASONS,
@@ -205,7 +206,7 @@ export const stockDocumentPath = ({
 };
 
 /**
- * One item's totals, always the six kinds in one order, so the band keeps its cells while the filters
+ * One item's totals, always the seven kinds in one order, so the band keeps its cells while the filters
  * change. A kind the filters asked for and found none of is 0; one they left out is unknown, as every
  * kind is before the totals are read. No kind named asks for all.
  */

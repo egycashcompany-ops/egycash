@@ -68,7 +68,8 @@ describe('spec 9: one writer of an issue’s status', () => {
     const raw = /\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g;
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
     expect(feature.filter((file) => read(file).match(raw) !== null)).toEqual([REPOSITORY]);
-    expect(repository.match(raw)).toEqual(['.findOneAndUpdate(']);
+    // Its own status moves by the first; what the stock returns bring back of its lines by the second.
+    expect(repository.match(raw)).toEqual(['.findOneAndUpdate(', '.findOneAndUpdate(']);
     expect(service).not.toContain('AdministrationStockIssueModel');
     // An issue is never deleted: it ends in a status.
     expect(service).not.toMatch(/softDelete|restoreById/);

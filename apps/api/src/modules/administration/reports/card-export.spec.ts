@@ -100,7 +100,7 @@ const held = (over: object = {}): WarehouseCardRow =>
     openingQty: 5,
     inQty: 21,
     outQty: 9,
-    byKind: { goodsReceipt: 20, adjustmentIn: 1, supplierReturn: 2, writeOff: 7 },
+    byKind: { goodsReceipt: 17, issueReturn: 3, adjustmentIn: 1, supplierReturn: 2, writeOff: 7 },
     closingQty: 17,
     ...over,
   }) as WarehouseCardRow;
@@ -261,6 +261,7 @@ describe('the warehouse card’s columns (P5 plan §8.3)', () => {
       ['Opening balance', 'رصيد افتتاحي'],
       ['Receipt', 'توريد'],
       ['Supplier return', 'مرتجع مشتريات'],
+      ['Stock return', 'مرتجع صرف'],
       ['Adjustment in', 'تسوية بالزيادة'],
       ['Adjustment out', 'تسوية بالنقص'],
       ['Write-off', 'هالك'],
@@ -272,7 +273,7 @@ describe('the warehouse card’s columns (P5 plan §8.3)', () => {
   });
 
   it('say one item whole, in Arabic and in English, 0 where a kind moved nothing', () => {
-    const figures = ['5', '0', '20', '2', '1', '0', '7', '21', '9', '17'];
+    const figures = ['5', '0', '17', '2', '3', '1', '0', '7', '21', '9', '17'];
     expect(Object.values(item(held(), 'ar'))).toEqual([
       ...['ITM-00001', 'قلم أزرق', 'أدوات مكتبية', 'قطعة'],
       ...figures,

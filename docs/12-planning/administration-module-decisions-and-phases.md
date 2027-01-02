@@ -8103,6 +8103,31 @@ Repository-wide findings outside this module are listed for the owner in
     answer, nor did the web's `people-api.ts` and `people-queries.ts`, whose `for` takes its values from the contract.
   - *Rollback* (RK-30): revert the change. The drafts stay in a collection that nothing reads, and hold no number and no
     stock; a store that one held may retire, and the two keys leave the managed roles at the next boot.
+- **P6.4b built** (2027-01-02). A stock return posted, as the P6 re-detail's §4.4, §7.7, §7.11 and §10 say:
+  `POST /stock-returns/:id/post`, under the one key that writes it. In one transaction it takes its number, raises what
+  came back of its issue's lines, and puts the goods into the stock, damaged and sound. After it, its row, `return`, the
+  signals of the return, the stock, the issue and the request, and the event `administration.stockReturn.posted`. It is
+  the fifth document that moves stock, and `issueReturn` the seventh kind of movement, with its words on the stock pages
+  and in their files. No issue is posted before P6.5, so there is none to post a return of yet, and the tests plant
+  theirs. Where the code had to choose, or does other than the re-detail says:
+  - *A second press hears that it is posted,* and never that its own goods had come back already: before any refusal of
+    the lines the draft is read again and answers first, and inside the transaction the return is written before its
+    issue. What the issue refuses is asked twice, by one rule, as a supplier return's receipt is (P5.7b).
+  - *The returner is read again with no reach asked.* The draft took them within its writer's, and whoever posts may be
+    another. One who has left is taken; one whom HR no longer has is told, 404.
+  - *The request hears of a return and is not asked:* its page shows what came back, so its topic is signalled.
+  - *The store's name on a return is its last save's,* as a supplier return's is; the posting asks its store for its
+    keeper alone. The keeper's and the poster's names are for the paper (P6.6), and no record shows them.
+  - *A return tells nobody and sends no minimum,* for it brings goods in. Its kind joins the documents that
+    `administration.item.belowMin` may name all the same, whose list follows the stock's documents.
+  - *What moves one item stands in two rows of four above the movements,* `StockMovementsPage`, where six kinds stood in
+    one: the strip has room for six, and P6.5 makes the kinds eight.
+  - *Until later slices:* a return's line gives its reason in no words on the page (P6.W4a), though in the file it does;
+    the integrity report names a return by its movement's word, and as text, until it has a paper and a page (P6.6,
+    P6.W4a); the item's card says nothing of the other side of a return (P6.5), before which no movement of one exists.
+  - *Files §13 did not name:* `shared/test-hooks.ts` and `pages/StockMovementsPage.tsx`.
+  - *Rollback* (RK-30): revert the change while no return is posted, which none can be before P6.5 is merged. Once one
+    is, its movements are of a kind that the older code does not know.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

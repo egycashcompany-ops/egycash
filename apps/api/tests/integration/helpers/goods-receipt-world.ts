@@ -308,14 +308,14 @@ export const onHand = async (store: { id: string }, item: { id: string }): Promi
       .lean()
       .exec()
   )?.onHandQty ?? 0;
-/** The movements of one document, a receipt or a return, in the order they were written. */
+/** The movements of one document, whatever its kind, in the order they were written. */
 export const movementsOf = ({ id }: { id: string }) =>
   AdministrationStockMovementModel.find({ 'source.docId': new Types.ObjectId(id) })
     .sort({ _id: 1 })
     .lean()
     .exec();
 
-type Numbered = 'goodsReceipt' | 'supplierReturn';
+type Numbered = 'goodsReceipt' | 'supplierReturn' | 'stockReturn';
 /** A document's series, one a year: how many numbers each has given. */
 const seriesOf = (kind: Numbered) =>
   AdministrationCounterModel.find({ key: new RegExp(`^${kind}:`) })

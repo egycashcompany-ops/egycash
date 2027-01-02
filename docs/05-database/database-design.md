@@ -926,9 +926,10 @@ prefixed `administration_` and their indexes are built at boot
 ### administration_stock_movements  *(append-only)*
 ```
 { warehouseId, itemId, branchId,
-  kind: openingBalance|goodsReceipt|supplierReturn|adjustmentIn|adjustmentOut|writeOff,
+  kind: openingBalance|goodsReceipt|supplierReturn|issueReturn|adjustmentIn|adjustmentOut|writeOff,
   bucket: 'onHand', direction: in|out, qty,
-  source: { docType: goodsReceipt|supplierReturn|openingBalance|stockAdjustment, docId, docNumber, lineId },
+  source: { docType: goodsReceipt|supplierReturn|openingBalance|stockAdjustment|stockReturn, docId, docNumber,
+            lineId },
   at, moveSeq, byUserId, reasonCode|null, reason|null, unitCostMinor|null, currency|null, + base fields }
 ```
 - One row for each quantity that came into a store or went out of it, written by the posting of a document
@@ -1126,8 +1127,10 @@ prefixed `administration_` and their indexes are built at boot
   cancelledAt|null, cancelledByUserId|null, + base fields }
 ```
 - What a store gives out of one approved material request, into one person's hands. Since P6.3 an issue is written,
-  edited and cancelled as a draft; what its posting, its paper and its returns write is in the collection already, null
-  or zero, until the slices that write it.
+  edited and cancelled as a draft; what its posting and its paper write is in the collection already, null or zero,
+  until the slices that write it.
+- `returnedQty` is what came back of a line by the returns posted of the issue, and never passes its `qty`. Their
+  posting alone writes it, and raises the issue's version as it does (P6.4b). Nothing lowers it.
 - A draft moves nothing and keeps nothing back of its request, so several may stand on one request and name the same
   line. What is left of each line is asked when its lines are saved.
 - `materialRequestId` is named at the create and never changes, and with it the store, the department and the request's
@@ -1156,8 +1159,13 @@ prefixed `administration_` and their indexes are built at boot
   signedCopy|null, postedAt|null, postedByUserId|null, postedByName|null,
   keeperEmployeeId|null, keeperName|null, cancelledAt|null, cancelledByUserId|null, + base fields }
 ```
-- What comes back to a store of one posted issue. Since P6.4a a return is written, edited and cancelled as a draft; what
-  its posting and its paper write is in the collection already, null, until the slices that write it.
+- What comes back to a store of one posted issue. Since P6.4a a return is written, edited and cancelled as a draft, and
+  since P6.4b it is posted; `signedCopy` is in the collection already, null, until the slice that writes it.
+- Its posting is one transaction: the number of its year, `postedAt`, each line of its issue's `returnedQty`, and a
+  movement of the kind `issueReturn` for each line, in, whatever its `condition`. A posted return never changes
+  afterwards. Its condition is on no movement.
+- `postedByName` is whoever posted it and `keeperName` whoever kept the store that day, as they were called then. A
+  store without a keeper leaves both fields of the keeper null.
 - A draft moves nothing and keeps nothing back of its issue. What may still come back of a line, `qty` less
   `returnedQty` there, is asked when the draft's lines are saved.
 - `stockIssueId` is named at the create and never changes, and with it the store, the department that had asked for the
@@ -1166,7 +1174,8 @@ prefixed `administration_` and their indexes are built at boot
 - A line is of the issue's line, `issueLineId`, once in a return: its item and its unit are that line's, whatever the
   item is now. `qty` is a whole number from 1. Goods of one line that came back in two conditions are two returns.
 - The store's name is copied again by each edit of a draft. The returner's name, code, job title and department are HR's
-  as of the save that named them; HR's permanent delete of a person rewrites the names and leaves the id beside them.
+  as of the save that named them, and then as of the posting; HR's permanent delete of a person rewrites the names and
+  leaves the id beside them.
 - While a return is a draft its store does not retire. Its evidence changes while it is a draft and never afterwards.
 - `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the posting.
   `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in a

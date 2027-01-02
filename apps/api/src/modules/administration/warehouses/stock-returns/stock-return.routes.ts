@@ -1,8 +1,8 @@
 // Stock returns (P6 plan §4.1): `administrationStockReturn.view` reads the register, a record and its files,
 // within its branch; `administrationStockReturn.create` writes a draft on a posted issue of a branch it
-// reaches, changes it, files its evidence and cancels it. What may still come back of an issue is the issues'
-// own route. No return is deleted: it ends in a terminal status, and the DELETE here takes a file's link off.
-// Its posting, its paper and its signed copy come with their slices.
+// reaches, changes it, files its evidence, posts it and cancels it. What may still come back of an issue is the
+// issues' own route. No return is deleted: it ends in a terminal status, and the DELETE here takes a file's
+// link off. Its paper and its signed copy come with their slice.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -12,6 +12,7 @@ import {
   CancelAdministrationStockDocumentSchema,
   CreateAdministrationStockReturnSchema,
   ListAdministrationStockReturnsQuerySchema,
+  PostAdministrationStockDocumentSchema,
   UpdateAdministrationStockReturnSchema,
   objectId,
 } from '@ecms/contracts';
@@ -26,6 +27,7 @@ import {
   getAdministrationStockReturn,
   getAdministrationStockReturnAttachment,
   listAdministrationStockReturns,
+  postAdministrationStockReturn,
   removeAdministrationStockReturnAttachment,
   updateAdministrationStockReturn,
 } from './stock-return.controller';
@@ -62,6 +64,13 @@ export const buildAdministrationStockReturnsRouter = (): Router => {
     authorize('administrationStockReturn.create'),
     validate({ params: IdParamSchema, body: UpdateAdministrationStockReturnSchema }),
     asyncHandler(updateAdministrationStockReturn),
+  );
+  router.post(
+    '/:id/post',
+    authenticate,
+    authorize('administrationStockReturn.create'),
+    validate({ params: IdParamSchema, body: PostAdministrationStockDocumentSchema }),
+    asyncHandler(postAdministrationStockReturn),
   );
   router.post(
     '/:id/cancel',

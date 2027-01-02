@@ -1929,7 +1929,7 @@ describe('the stock-return routes (P6 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P6.4a’s eight, each under its key and its schema, and deletes no return', () => {
+  it('serves P6.4a’s eight and its posting, each under its key and its schema, and deletes no return', () => {
     expect(
       routes.map((r) =>
         [
@@ -1944,6 +1944,7 @@ describe('the stock-return routes (P6 plan §4.1)', () => {
       'GET /:id administrationStockReturn.view ',
       'POST / administrationStockReturn.create CreateAdministrationStockReturnSchema',
       'PATCH /:id administrationStockReturn.create UpdateAdministrationStockReturnSchema',
+      'POST /:id/post administrationStockReturn.create PostAdministrationStockDocumentSchema',
       'POST /:id/cancel administrationStockReturn.create CancelAdministrationStockDocumentSchema',
       'POST /:id/attachments administrationStockReturn.create AddAdministrationStockDocumentFileSchema',
       'GET /:id/attachments/:attachmentId administrationStockReturn.view ',

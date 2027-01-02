@@ -441,8 +441,8 @@ export interface AdministrationSignatoryDto {
 // and cancel together (P4.5a), then its submission (P4.5b) and its issue (P4.6). A stock adjustment's
 // four and an item gone down to its minimum come together, with the first posting (P5.3b); the close
 // of an order and of a request, with the act that ends an order short (P5.5); a supplier return's one,
-// with its posting (P5.7b); a goods receipt's one, with its own (P5.8); and a material request's four,
-// with its decision (P6.2).
+// with its posting (P5.7b); a goods receipt's one, with its own (P5.8); a material request's four, with its
+// decision (P6.2); and a stock return's one, with its posting (P6.4b).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
@@ -470,6 +470,7 @@ export const AdministrationEvents = {
   MaterialRequestApproved: 'administration.materialRequest.approved',
   MaterialRequestRejected: 'administration.materialRequest.rejected',
   MaterialRequestCancelled: 'administration.materialRequest.cancelled',
+  StockReturnPosted: 'administration.stockReturn.posted',
 } as const;
 export type AdministrationEventName =
   (typeof AdministrationEvents)[keyof typeof AdministrationEvents];
@@ -770,7 +771,13 @@ export const AdministrationItemBelowMinPayloadV1 = z.object({
   warehouseId: objectId(),
   warehouseCode: z.string(),
   branchId: objectId(),
-  docType: z.enum(['goodsReceipt', 'supplierReturn', 'openingBalance', 'stockAdjustment']),
+  docType: z.enum([
+    'goodsReceipt',
+    'supplierReturn',
+    'openingBalance',
+    'stockAdjustment',
+    'stockReturn',
+  ]),
   docId: objectId(),
   number: z.string(),
   items: z.array(
@@ -842,6 +849,27 @@ export const AdministrationMaterialRequestCancelledPayloadV1 = z.object({
 });
 export type AdministrationMaterialRequestCancelledPayload = z.infer<
   typeof AdministrationMaterialRequestCancelledPayloadV1
+>;
+
+/**
+ * Goods of a stock issue came back to the store that gave them out (phase-6 §10.3). `departmentId` is the
+ * department that had asked for them, and `recipientDepartmentId` that of whoever received them, as the issue
+ * names both, the second null where HR had given none. `at` is the instant of the posting. No quantity, no
+ * condition, no reason and nobody's name.
+ */
+export const AdministrationStockReturnPostedPayloadV1 = z.object({
+  stockReturnId: objectId(),
+  number: z.string(),
+  branchId: objectId(),
+  lineCount: zod3Number().check(integer()).min(0),
+  warehouseId: objectId(),
+  stockIssueId: objectId(),
+  departmentId: objectId(),
+  recipientDepartmentId: objectId().nullable(),
+  at: z.string(),
+});
+export type AdministrationStockReturnPostedPayload = z.infer<
+  typeof AdministrationStockReturnPostedPayloadV1
 >;
 
 // ── Notices (phase-2 §11.1; phase-3 §11) ────────────────────────────────────

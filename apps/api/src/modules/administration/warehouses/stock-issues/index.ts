@@ -3,9 +3,16 @@ import './stock-issue-request-answer';
 import './stock-issue-warehouse-hold';
 
 // What a stock return asks of the issue it cites (P6 plan §4.2, §7.7): the issue itself, what may still come
-// back of its lines, and why it would refuse the return; and the reader that the returns register, so that an
-// issue's record names those posted of it (§6.6).
-export { stockIssueForReturn, stockIssueWithin } from './stock-issue-returnable';
+// back of its lines, and why it would refuse the return; what the return's posting takes back of it, and the
+// signal of that; and the reader that the returns register, so that an issue's record names those posted of it
+// (§6.6).
+export { signalStockIssueAndRequest } from './stock-issue-audit';
+export {
+  stockIssueForReturn,
+  stockIssueWithin,
+  stockIssuesReady,
+  takeBackIssued,
+} from './stock-issue-returning';
 export {
   registerStockIssueReturnReader,
   type StockIssueReturnReader,

@@ -1,7 +1,7 @@
 // The stock return's state machine, tested as the pure table it is (design §5.16 specs 1 to 6; P6 plan §7.2) —
 // no database, no request, no clock. The table is every document's that posts once, and
 // `shared/posting-lifecycle.spec.ts` holds its shape; what is the return's own is its one key, which counts
-// in a branch, and the acts its record offers so far.
+// in a branch, and the acts its record offers.
 import {
   ADMINISTRATION_POSTING_STATUSES as STATUSES,
   ADMINISTRATION_STOCK_RETURN_ACTIONS,
@@ -43,13 +43,17 @@ describe('the table (P6 plan §7.2)', () => {
   });
 });
 
-it('a record offers the acts of the contract, from a draft alone, and no posting before its route (P6.4b)', () => {
+it('a record offers the acts of the contract, in its order, each from a draft alone', () => {
   expect(STOCK_RETURN_ACTS.map(({ key }) => key)).toEqual([...ADMINISTRATION_STOCK_RETURN_ACTIONS]);
   expect(STOCK_RETURN_ACTS).toEqual([
     { key: 'edit', from: ['draft'] },
+    { key: 'post', from: ['draft'] },
     { key: 'cancel', from: ['draft'] },
   ]);
-  expect(TABLE.filter((row) => row.action === 'cancel').map((row) => row.from)).toEqual(
-    statusesWhere(POSTING_CONTENT_EDITABLE),
-  );
+  for (const act of ['post', 'cancel']) {
+    expect(
+      TABLE.filter((row) => row.action === act).map((row) => row.from),
+      act,
+    ).toEqual(statusesWhere(POSTING_CONTENT_EDITABLE));
+  }
 });

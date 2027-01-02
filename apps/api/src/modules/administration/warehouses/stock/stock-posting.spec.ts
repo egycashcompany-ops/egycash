@@ -187,6 +187,7 @@ describe('a leg’s guarded write (ADR-050 decisions 3 and 6)', () => {
     openingBalance: { lastMovementAt: null },
     goodsReceipt: {},
     supplierReturn: { onHandQty: { $gte: 3 } },
+    issueReturn: {},
     adjustmentIn: {},
     adjustmentOut: { onHandQty: { $gte: 3 } },
     writeOff: { onHandQty: { $gte: 3 } },
@@ -343,8 +344,9 @@ describe('what refuses a posting (P5 plan §4.4)', () => {
     item(PEN, { stockTracked: false });
     if (!REFUSED.notStocked.includes(kind)) {
       await post([leg(0, { kind })]);
-      // A receipt moves nothing; a return was handed over because its line moved stock when it came.
-      expect(mocks.move).toHaveBeenCalledTimes(kind === 'supplierReturn' ? 1 : 0);
+      // A receipt moves nothing; a return of either kind was handed over because its line moved stock
+      // when it came, or when it went out.
+      expect(mocks.move).toHaveBeenCalledTimes(kind === 'goodsReceipt' ? 0 : 1);
       return;
     }
     expect(await refusalOf([leg(0, { kind })])).toEqual({

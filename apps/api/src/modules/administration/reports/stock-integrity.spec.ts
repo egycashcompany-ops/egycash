@@ -2,11 +2,12 @@
 // again in a transaction before it is told, and nothing read for whoever may not have it. The features are
 // mocked by one small set of books, which a transaction may see otherwise than the first pass did; what
 // their own functions read is their own specs', and the whole path on a real database the integration suite's.
-import type {
-  AdministrationStockDocumentKind,
-  AdministrationStockIntegrityCheck,
-  AdministrationStockIntegrityDto,
-  DataScope,
+import {
+  ADMINISTRATION_STOCK_DOCUMENT_KINDS,
+  type AdministrationStockDocumentKind,
+  type AdministrationStockIntegrityCheck,
+  type AdministrationStockIntegrityDto,
+  type DataScope,
 } from '@ecms/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '../../../shared/types';
@@ -139,6 +140,9 @@ vi.mock('../warehouses/opening-balances/index', () => ({
 vi.mock('../warehouses/stock-adjustments/index', () => ({
   postedAdjustmentLines: posted('stockAdjustment'),
 }));
+vi.mock('../warehouses/stock-returns/index', () => ({
+  postedStockReturnLines: posted('stockReturn'),
+}));
 vi.mock('../procurement/purchase-orders/index', () => ({
   receivedCounters: (read: ReportRead) => asked('received', read, ({ received }) => received),
   heldOfRequests: sums('held', ({ held }) => held),
@@ -200,11 +204,12 @@ const counts = (id: string, counted: number): CountedDocument => ({
 
 /** Books in which everything agrees: one document of each kind, an order of three, two requests. */
 const clean = (): Books => {
-  const [receipt, back, opening, adjustment] = [
+  const [receipt, back, opening, adjustment, handedBack] = [
     doc('goodsReceipt', 'goodsReceipt', 12),
     doc('supplierReturn', 'supplierReturn', 5),
     doc('openingBalance', 'openingBalance', 40),
     doc('stockAdjustment', 'adjustmentOut', 9),
+    doc('stockReturn', 'issueReturn', 2),
   ];
   return {
     movements: { 's1:pen': [38, 4], 's2:ink': [6, 1] },
@@ -215,12 +220,14 @@ const clean = (): Books => {
       supplierReturn: [back],
       openingBalance: [opening],
       stockAdjustment: [adjustment],
+      stockReturn: [handedBack],
     },
     legs: {
       goodsReceipt: [legOf(receipt, 'in')],
       supplierReturn: [legOf(back, 'out')],
       openingBalance: [legOf(opening, 'in')],
       stockAdjustment: [legOf(adjustment, 'out')],
+      stockReturn: [legOf(handedBack, 'in')],
     },
     uncited: [],
     received: [counts('po1', 7), counts('po2', 0), counts('po3', 4)],
@@ -267,7 +274,7 @@ describe('books that agree', () => {
     expect(warehouse).toBeNull();
     expect(checks).toEqual([
       { check: 'balances', ran: true, compared: 3, found: 0, differences: [] },
-      { check: 'documents', ran: true, compared: 4, found: 0, differences: [] },
+      { check: 'documents', ran: true, compared: 5, found: 0, differences: [] },
       { check: 'counters', ran: true, compared: 6, found: 0, differences: [] },
       { check: 'requests', ran: true, compared: 3, found: 0, differences: [] },
     ]);
@@ -320,34 +327,36 @@ describe('what differs is found by its own check, and by no other', () => {
     ).toEqual(expected);
   });
 
-  const KINDS = ['goodsReceipt', 'supplierReturn', 'openingBalance', 'stockAdjustment'] as const;
-  it.each(KINDS)('a movement that is missing, twice, or in another store: %s', async (kind) => {
-    const moved = (change: (leg: MovedLeg) => MovedLeg[]) => {
-      plant((books) => (books.legs[kind] = books.legs[kind].flatMap(change)));
-      return administrationStockIntegrity({});
-    };
-    const said = (report: AdministrationStockIntegrityDto) =>
-      of(report, 'documents').differences.map((one) => [
-        ...[one.figure, one.warehouse?.code, one.document, one.expected, one.actual],
+  it.each(ADMINISTRATION_STOCK_DOCUMENT_KINDS)(
+    'a movement that is missing, twice, or in another store: %s',
+    async (kind) => {
+      const moved = (change: (leg: MovedLeg) => MovedLeg[]) => {
+        plant((books) => (books.legs[kind] = books.legs[kind].flatMap(change)));
+        return administrationStockIntegrity({});
+      };
+      const said = (report: AdministrationStockIntegrityDto) =>
+        of(report, 'documents').differences.map((one) => [
+          ...[one.figure, one.warehouse?.code, one.document, one.expected, one.actual],
+        ]);
+      const qty = clean().legs[kind][0]?.qty ?? 0;
+      const document = { kind, id: `${kind}1`, number: `${kind} 1` };
+
+      const missing = await moved(() => []);
+      expect(founds(missing)).toEqual({ documents: 1 });
+      expect(said(missing)).toEqual([['movedQty', 'S1', document, qty, 0]]);
+
+      const twice = await moved((leg) => [leg, leg]);
+      expect(founds(twice)).toEqual({ documents: 1 });
+      expect(said(twice)).toEqual([['movedQty', 'S1', document, qty, 2 * qty]]);
+
+      const elsewhere = await moved((leg) => [{ ...leg, warehouseId: 's2' }]);
+      expect(founds(elsewhere)).toEqual({ documents: 2 });
+      expect(said(elsewhere)).toEqual([
+        ['movedQty', 'S1', document, qty, 0],
+        ['movedQty', 'S2', document, 0, qty],
       ]);
-    const qty = clean().legs[kind][0]?.qty ?? 0;
-    const document = { kind, id: `${kind}1`, number: `${kind} 1` };
-
-    const missing = await moved(() => []);
-    expect(founds(missing)).toEqual({ documents: 1 });
-    expect(said(missing)).toEqual([['movedQty', 'S1', document, qty, 0]]);
-
-    const twice = await moved((leg) => [leg, leg]);
-    expect(founds(twice)).toEqual({ documents: 1 });
-    expect(said(twice)).toEqual([['movedQty', 'S1', document, qty, 2 * qty]]);
-
-    const elsewhere = await moved((leg) => [{ ...leg, warehouseId: 's2' }]);
-    expect(founds(elsewhere)).toEqual({ documents: 2 });
-    expect(said(elsewhere)).toEqual([
-      ['movedQty', 'S1', document, qty, 0],
-      ['movedQty', 'S2', document, 0, qty],
-    ]);
-  });
+    },
+  );
 
   it('a movement of a document that is not posted, or not there at all', async () => {
     plant((books) => {
@@ -359,7 +368,7 @@ describe('what differs is found by its own check, and by no other', () => {
     const report = await administrationStockIntegrity({});
     expect(founds(report)).toEqual({ documents: 1 });
     expect(of(report, 'documents')).toMatchObject({
-      compared: 5,
+      compared: 6,
       differences: [
         {
           document: { kind: 'goodsReceipt', id: 'draft1', number: 'GRN 9' },
@@ -378,7 +387,7 @@ describe('what differs is found by its own check, and by no other', () => {
     };
     const report = await administrationStockIntegrity({});
     expect(founds(report)).toEqual({ documents: 1 });
-    expect(of(report, 'documents')).toMatchObject({ compared: 5, differences: [row] });
+    expect(of(report, 'documents')).toMatchObject({ compared: 6, differences: [row] });
     for (const [warehouseId, found] of [
       ['s1', 0],
       ['s2', 1],

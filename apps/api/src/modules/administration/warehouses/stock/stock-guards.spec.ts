@@ -252,6 +252,7 @@ describe('one function moves a balance (decision 2)', () => {
       'warehouses/goods-receipts/goods-receipt.service.ts',
       'warehouses/opening-balances/opening-balance.service.ts',
       'warehouses/stock-adjustments/stock-adjustment.service.ts',
+      'warehouses/stock-returns/stock-return.service.ts',
       `${STOCK}/index.ts`,
       `${STOCK}/stock-posting.ts`,
       'warehouses/supplier-returns/supplier-return.service.ts',

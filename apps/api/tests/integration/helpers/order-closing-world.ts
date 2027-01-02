@@ -625,7 +625,15 @@ export const eventsSince = (from: number, ...of: readonly { id: string }[]) =>
   });
 export const heardSoFar = (): number => heard.length;
 
-type Told = 'purchaseOrder' | 'purchaseRequest' | 'goodsReceipt' | 'supplierReturn' | 'stock';
+type Told =
+  | 'purchaseOrder'
+  | 'purchaseRequest'
+  | 'goodsReceipt'
+  | 'supplierReturn'
+  | 'materialRequest'
+  | 'stockIssue'
+  | 'stockReturn'
+  | 'stock';
 export const trail = async (entityType: Told, { id }: { id: string }) =>
   (
     await AuditLogModel.find({

@@ -379,10 +379,14 @@ describe('what moved', () => {
     expect(keeper(from('openingBalance'))).toBe(true);
     expect(keeper(from('supplierReturn'))).toBe(false);
     expect(keeper(from('stockAdjustment'))).toBe(false);
+    expect(keeper(from('stockReturn'))).toBe(false);
     // Whoever only approves an adjustment opens it all the same.
     const approver = await opens({ 'administrationStockAdjustment.approve': 'organization' });
     expect(approver(from('stockAdjustment', B))).toBe(true);
     expect(approver(from('openingBalance'))).toBe(false);
+    const receiver = await opens({ 'administrationStockReturn.view': 'branch' });
+    expect(receiver(from('stockReturn'))).toBe(true);
+    expect(receiver(from('stockReturn', B))).toBe(false);
   });
 
   it('answers for every document that moves stock', () => {

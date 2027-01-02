@@ -1,6 +1,7 @@
 // The one writer of stock (P5 plan §7.6; design §2.4.4; ADR-050): what a document's posting moves, in
-// the transaction that posts it. A receipt, a return, an opening balance and an adjustment hand their
-// lines here, and nothing else in the module writes a movement or a balance (`stock-door.spec.ts`).
+// the transaction that posts it. A receipt, a supplier's return, an opening balance, an adjustment and a
+// stock return hand their lines here, and nothing else in the module writes a movement or a balance
+// (`stock-door.spec.ts`).
 //
 // IT OPENS NO TRANSACTION. The caller's holds the number, the document, what the document cites and
 // this, so all of it commits or none does. And it catches nothing: whatever it refuses is thrown, since
@@ -44,7 +45,7 @@ export interface StockLeg {
   unitId: Types.ObjectId;
   kind: AdministrationStockMovementKind;
   qty: number;
-  /** On a return and an adjustment alone. */
+  /** On a return of either kind and an adjustment alone. */
   reasonCode: string | null;
   reason: string | null;
   /** On a receipt and an opening alone, what one unit cost, with its currency: null together. */
@@ -86,9 +87,9 @@ export const stockReady = async (): Promise<void> => {
 /** What a kind asks of its line's item, and of its row. A kind without a row does not compile. */
 interface KindRule {
   /**
-   * A line of an item no store keeps (OD-14 C). A receipt records it and moves nothing. A return is
-   * handed over only for lines that moved stock when they came, so it does not ask again. The others
-   * were written of a stock item, so one that is none now is refused.
+   * A line of an item no store keeps (OD-14 C). A receipt records it and moves nothing. A return of
+   * either kind is handed over only for lines that moved stock as they came or as they went out, so it
+   * does not ask again. The others were written of a stock item, so one that is none now is refused.
    */
   notStocked: 'movesNothing' | 'notAsked' | 'refused';
   /** A retired item takes no more in, and what is left of it still goes out or is put right (OD-70 A). */
@@ -118,6 +119,7 @@ export const STOCK_KIND_RULES: Readonly<Record<AdministrationStockMovementKind, 
     onlyFirst: false,
     keeps: 'reason',
   },
+  issueReturn: { notStocked: 'notAsked', retiredItem: 'taken', onlyFirst: false, keeps: 'reason' },
   adjustmentIn: {
     notStocked: 'refused',
     retiredItem: 'taken',

@@ -23,6 +23,7 @@ import {
   numbersHeld,
   onDay,
   onHand,
+  printsTold,
 } from './goods-receipt-world';
 import { toldBy } from './order-closing-world';
 import { stored as requestStored, trail as requestTrail } from './material-request-world';
@@ -259,8 +260,9 @@ export const untouched = async (
 /**
  * Whatever a case was about: what each store holds is what moved in it, and the integrity report finds a
  * movement for every posted return and none for another; each year's series gave as many numbers as there are
- * posted returns, with no gap; each line of an issue says what its posted returns brought back; and only a
- * posted return has a number, a day and the names of that day, only a cancelled one the stamp of it.
+ * posted returns, with no gap; each line of an issue says what its posted returns brought back; only a posted
+ * return has a number, a day and the names of that day, and may hold a signed copy, only a cancelled one the
+ * stamp of it; and no print of one is on the trail, for its form is not counted.
  */
 export const returnsHeldAfterEach = async (): Promise<void> => {
   await heldAfterEach();
@@ -269,6 +271,7 @@ export const returnsHeldAfterEach = async (): Promise<void> => {
     AdministrationStockReturnModel.find().lean().exec(),
   ]);
   await numbersHeld('stockReturn', returns);
+  expect([...(await printsTold('stockReturn')).keys()], 'the prints of returns').toEqual([]);
   const came = new Map<string, number>();
   for (const { status, lines } of returns) {
     for (const { issueLineId, qty } of status === 'posted' ? lines : []) {
@@ -289,8 +292,9 @@ export const returnsHeldAfterEach = async (): Promise<void> => {
       name,
     ).toEqual(stamps.map(() => doc.status === 'posted'));
     if (doc.status !== 'posted') {
-      const { postedByName, keeperEmployeeId, keeperName } = doc;
-      expect([postedByName, keeperEmployeeId, keeperName], name).toEqual([null, null, null]);
+      const { postedByName, keeperEmployeeId, keeperName, signedCopy } = doc;
+      const ofADay = [postedByName, keeperEmployeeId, keeperName, signedCopy];
+      expect(ofADay, name).toEqual([null, null, null, null]);
     }
     expect(doc.cancelledAt !== null, name).toBe(doc.status === 'cancelled');
   }

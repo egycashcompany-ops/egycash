@@ -8217,7 +8217,10 @@ Repository-wide findings outside this module are listed for the owner in
     title and department.
   - *The eleven cases of a signed copy's life are one file,* `tests/integration/helpers/signed-copies-cases.ts`, which
     the receipts' and the supplier returns' suite and the new one of these two both run.
-  - *Rollback* (RK-30): revert the change. What it wrote are two fields and a file that the older code leaves alone.
+  - *Both papers print the notes of the whole document* beside those of its lines, as the receipt's and the supplier
+    return's do; §8 now says so.
+  - *Rollback* (RK-30): revert the change. The counts of an issue's prints and the links to the signed copies, of issues
+    and of returns, stay stored and are read by nothing; the filed copies stay in Files.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

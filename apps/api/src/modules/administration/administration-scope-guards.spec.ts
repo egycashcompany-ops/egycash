@@ -932,11 +932,13 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     ]);
   });
 
-  it('a receipt’s print is held to the act’s scope too, and the forms to their readers’ (P5.9)', () => {
-    const service = read(RECEIPT.replace('.repository.ts', '.service.ts'));
-    expect(service).toContain('const { before, scope } = await this.reached(PRINT, id, ctx);');
-    expect(service).toContain('await repository.recordPrint(id, new Date(), scope);');
-    expect(read(RECEIPT)).toMatch(/async recordPrint\([\s\S]*?this\.baseFilter\(scope, \{/);
+  it('the print of a receipt and of a stock issue is held to the act’s scope too, and the forms to their readers’ (P5.9, P6.6)', () => {
+    for (const file of [RECEIPT, ISSUE]) {
+      const service = read(file.replace('.repository.ts', '.service.ts'));
+      expect(service).toContain('const { before, scope } = await this.reached(PRINT, id, ctx);');
+      expect(service).toContain('await repository.recordPrint(id, new Date(), scope);');
+      expect(read(file)).toMatch(/async recordPrint\([\s\S]*?this\.baseFilter\(scope, \{/);
+    }
     const form = (file: string): string => {
       const source = read(file.replace('.repository.ts', '.service.ts'));
       const from = source.slice(source.indexOf('  async print('));
@@ -944,10 +946,11 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       expect(body.length, `the scan found the print of ${file}`).toBeGreaterThan(100);
       return body;
     };
-    // The return's own read is under `.view`; the adjustment's opens to whoever decides it too.
+    // A return's own read is under `.view`; the adjustment's opens to whoever decides it too.
     expect(form(RETURN)).toContain('const doc = await this.get(id, ctx);');
+    expect(form(HANDED_BACK)).toContain('const doc = await this.get(id, ctx);');
     expect(form(ADJUSTMENT)).toContain('repository.findById(id, scopeSelector(ctx, VIEW))');
-    for (const file of [RETURN, ADJUSTMENT]) {
+    for (const file of [RETURN, ADJUSTMENT, HANDED_BACK]) {
       expect(form(file), file).not.toMatch(/keyReachesBranch|this\.loadFor/);
     }
     // Each route asks its one key, so whoever only decides an adjustment prints nothing of it; and its
@@ -956,6 +959,8 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       [RECEIPT, 'administrationGoodsReceipt.print'],
       [RETURN, 'administrationSupplierReturn.view'],
       [ADJUSTMENT, 'administrationStockAdjustment.view'],
+      [ISSUE, 'administrationStockIssue.print'],
+      [HANDED_BACK, 'administrationStockReturn.view'],
     ] as const) {
       const [, gate, name = 'none'] =
         /'\/:id\/print',\s*authenticate,\s*(.*),\n(?:(?!router\.)[\s\S])*?asyncHandler\((\w+)\)/.exec(
@@ -1044,7 +1049,9 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
   it.each([
     ['a receipt', RECEIPT],
     ['a return', RETURN],
-  ])('the signed copy of %s is held to the act’s scope too (P5.9)', (_, file) => {
+    ['a stock issue', ISSUE],
+    ['a stock return', HANDED_BACK],
+  ])('the signed copy of %s is held to the act’s scope too (P5.9, P6.6)', (_, file) => {
     const files = read(file.replace('.repository.ts', '-files.ts'));
     expect(files).toContain(
       'const { before, scope } = await service.loadFor(CREATE, POSTING_IS_POSTED, id, input, ctx);',
@@ -1053,11 +1060,14 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
   });
 
   it.each([
-    ['a receipt', RECEIPT, 'GoodsReceipt'],
-    ['a return', RETURN, 'SupplierReturn'],
+    ['a receipt', RECEIPT, 'GoodsReceipt', 'scanStates, signedCopyScan'],
+    ['a return', RETURN, 'SupplierReturn', 'scanStates, signedCopyScan'],
+    // It has no list of files, so its record says the copy's scan alone.
+    ['a stock issue', ISSUE, 'StockIssue', 'signedCopyScan'],
+    ['a stock return', HANDED_BACK, 'StockReturn', 'scanStates, signedCopyScan'],
   ])(
-    'the signed copy of %s is opened by whoever opens the record, which says its scan state, and its writes answer a caller who may not with no body (P5.9)',
-    (_, file, name) => {
+    'the signed copy of %s is opened by whoever opens the record, which says its scan state, and its writes answer a caller who may not with no body (P5.9, P6.6)',
+    (_, file, name, scans) => {
       const routes = read(file.replace('.repository.ts', '.routes.ts'));
       const controller = read(file.replace('.repository.ts', '.controller.ts'));
       const named = (text: string): string => {
@@ -1089,7 +1099,7 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
         );
       }
       expect(named('detail')).toContain('signedCopy.scan(doc),');
-      expect(named('detail')).toContain('{ ...record, scanStates, signedCopyScan },');
+      expect(named('detail')).toContain(`{ ...record, ${scans} },`);
       expect(named('answerWrite')).toMatch(
         /if \(\(await service\.readable\(String\(doc\._id\), ctx\)\) === null\) \{\s*noContent\(res\);\s*return;\s*\}/,
       );

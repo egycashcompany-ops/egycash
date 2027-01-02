@@ -20,8 +20,8 @@ its entry here in the same PR.
     is posted.
   - Each print of a posted stock issue is counted, and has a row in the audit trail: the first is the original, and
     every one after it a numbered copy. The issue says how many times it was printed, and when last. A draft gives a
-    preview, without a number or the names of its signers, which is not counted. The paper of a return is not counted
-    either, and a cancelled draft has none.
+    preview, without a number or the names of the warehouse's keeper and of whoever posts it, which is not counted. The
+    paper of a return is not counted either, and a cancelled draft has none.
   - Neither paper says a price. An issue's names the request it answers, the department that asked, and whoever took
     the goods, with their code, job title and department; a return's says the issue the goods came back of, who brought
     them, and the condition and the reason of each line. Both name the warehouse's keeper, and whoever posted the

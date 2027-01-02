@@ -25,6 +25,7 @@ import {
   numbersHeld,
   onDay,
   onHand,
+  printsTold,
 } from './goods-receipt-world';
 import {
   approved,
@@ -256,13 +257,15 @@ export const untouched = async (
  * movement for every posted issue and none for another; each year's series gave as many numbers as there are
  * posted issues, with no gap; each line of a request says what its posted issues gave out, and the request
  * where that leaves it: closed when nothing of it is left, and not before; and only a posted issue has a
- * number, a day and the names of that day, only a cancelled one the stamp of it.
+ * number, a day and the names of that day, is ever counted as printed, by a row of the trail for each
+ * number, and may hold a signed copy; only a cancelled one has the stamp of it.
  */
 export const issuesHeldAfterEach = async (): Promise<void> => {
   await heldAfterEach();
-  const [requests, issues] = await Promise.all([
+  const [requests, issues, printed] = await Promise.all([
     AdministrationMaterialRequestModel.find().lean().exec(),
     AdministrationStockIssueModel.find().lean().exec(),
+    printsTold('stockIssue'),
   ]);
   await numbersHeld('stockIssue', issues);
   const went = new Map<string, number>();
@@ -300,7 +303,12 @@ export const issuesHeldAfterEach = async (): Promise<void> => {
     if (doc.status !== 'posted') {
       const { postedByName, keeperEmployeeId, keeperName } = doc;
       expect([postedByName, keeperEmployeeId, keeperName], name).toEqual([null, null, null]);
+      expect([doc.printCount, doc.signedCopy], name).toEqual([0, null]);
     }
+    expect(printed.get(String(doc._id)) ?? [], `${name}: a row for each print`).toEqual(
+      Array.from({ length: doc.printCount }, (_, i) => i + 1),
+    );
+    expect(doc.lastPrintedAt !== null, `${name}: when it was`).toBe(doc.printCount > 0);
     expect(doc.cancelledAt !== null, name).toBe(doc.status === 'cancelled');
   }
 };

@@ -436,7 +436,10 @@ const HOOKS: readonly AdministrationHookPoint[] = [
   'openingBalance.post.beforeWrite',
   'goodsReceipt.post.beforeWrite',
   'stockIssue.post.beforeWrite',
+  'stockIssue.print.beforeWrite',
+  'stockIssue.signedCopy.beforeWrite',
   'stockReturn.post.beforeWrite',
+  'stockReturn.signedCopy.beforeWrite',
 ];
 /**
  * Every suite's `afterEach`: what a store holds is what moved in it, and what moved was approved. The

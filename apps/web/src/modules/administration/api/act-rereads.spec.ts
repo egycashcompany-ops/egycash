@@ -73,6 +73,8 @@ const RETURNS = [
 ];
 /** What waits on management may be a request at the company's rung; nothing of it moves the stock. */
 const MATERIALS = [administrationKeys.materialRequests, ['executive', 'decisions']];
+/** Its saves send their writer back to the item box as well, or to the store's. */
+const MATERIALS_SAVED = [...MATERIALS, administrationKeys.items, administrationKeys.warehouses];
 interface Act {
   mutateAsync: (input: never) => Promise<unknown>;
 }
@@ -236,6 +238,18 @@ const ACTS: Case[] = [
     ADJUSTMENTS,
   ],
   [
+    'write a material request',
+    materials.useCreateMaterialRequest,
+    materialsApi.createMaterialRequest,
+    MATERIALS_SAVED,
+  ],
+  [
+    'edit a material request',
+    materials.useUpdateMaterialRequest,
+    materialsApi.updateMaterialRequest,
+    MATERIALS_SAVED,
+  ],
+  [
     'submit a material request',
     materials.useSubmitMaterialRequest,
     materialsApi.submitMaterialRequest,
@@ -319,36 +333,36 @@ describe('an act on a request of either kind, an RFQ, an adjustment, an opening,
   );
 });
 
-describe('a material request’s write refused (P6.W1a, P6.W1b)', () => {
-  // What its submission may be refused for with no version moved, an item or its store since; and what its
-  // cancel may: something of it was issued.
+describe('a material request’s write refused (P6.W1a, P6.W1b, P6.W2)', () => {
+  // What its saves and its submission may be refused for with no version moved, an item or its store since;
+  // and what its cancel may: something of it was issued.
   const {
     ADMINISTRATION_ITEM_UNIT_CHANGED: UNIT,
     ADMINISTRATION_REFERENCE_INACTIVE: RETIRED,
     ADMINISTRATION_TRANSITION_BLOCKED: BLOCKED,
   } = ErrorCodes;
   const judgedFor = (name: string): string[] =>
-    name.startsWith('submit')
+    /^(?:write|edit|submit)/u.test(name)
       ? [BLOCKED, RETIRED, UNIT]
       : name.startsWith('cancel')
         ? [BLOCKED]
         : [];
   it.each(
     ACTS.flatMap(([name, useAct, send, all]) =>
-      all === MATERIALS ? [{ name, useAct, send }] : [],
+      all === MATERIALS || all === MATERIALS_SAVED ? [{ name, useAct, send, all }] : [],
     ),
   )(
     're-reads the request where the refusal says that it moved on, and nothing otherwise: $name',
-    async ({ name, useAct, send }) => {
+    async ({ name, useAct, send, all }) => {
       const refused = (code: string): Promise<unknown[]> =>
         after(useAct, send, new ApiError(code, 'x', 422));
       for (const code of [
         ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
         ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
       ])
-        expect(await refused(code), code).toEqual(MATERIALS);
+        expect(await refused(code), code).toEqual(all);
       for (const code of [BLOCKED, RETIRED, UNIT])
-        expect(await refused(code), code).toEqual(judgedFor(name).includes(code) ? MATERIALS : []);
+        expect(await refused(code), code).toEqual(judgedFor(name).includes(code) ? all : []);
       for (const code of [
         ErrorCodes.VALIDATION_FAILED,
         ErrorCodes.FILE_TYPE_NOT_ALLOWED,
@@ -688,6 +702,8 @@ describe('a stock document’s save refused for a unit that changed since', () =
       [adjustments.useUpdateStockAdjustment, adjustmentsApi.updateStockAdjustment],
       [openings.useCreateOpeningBalance, openingsApi.createOpeningBalance],
       [openings.useUpdateOpeningBalance, openingsApi.updateOpeningBalance],
+      [materials.useCreateMaterialRequest, materialsApi.createMaterialRequest],
+      [materials.useUpdateMaterialRequest, materialsApi.updateMaterialRequest],
     ] as const) {
       const forgotten = vi.spyOn(QueryClient.prototype, 'removeQueries');
       await after(useSave, send, new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409));

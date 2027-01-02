@@ -14,7 +14,7 @@ import { STORE } from './stock-fixtures';
 
 const STAMP = '2027-01-03T09:00:00.000Z';
 const CREATE = 'administrationMaterialRequest.create';
-const UPDATE = 'administrationMaterialRequest.update';
+const EDIT = 'administrationMaterialRequest.edit';
 const APPROVE = 'administrationMaterialRequest.approve';
 const CANCEL = 'administrationMaterialRequest.cancel';
 
@@ -142,7 +142,7 @@ export const materialDraft = (
     submittedBy: null,
     approvedAt: null,
     approvedByUserId: null,
-    availableActions: [act('edit', UPDATE), act('submit', CREATE), act('cancel', CANCEL)],
+    availableActions: [act('edit', EDIT), act('submit', CREATE), act('cancel', CANCEL)],
     version: 0,
     ...over,
   });

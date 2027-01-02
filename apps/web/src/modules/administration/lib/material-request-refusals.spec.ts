@@ -1,11 +1,13 @@
-// What the server refuses of a material request, in words (P6 plan §4.4, §9.4; P6.W1b): each detail the API
-// sends of a submission, a decision and a cancel, its own worded first and the rest as any request's; and its
-// alert, which says each once, on a line of its own, and a line's by its item.
+// What the server refuses of a material request, in words (P6 plan §4.4, §9.4; P6.W1b, P6.W2): each detail the
+// API sends of a save, a submission, a decision and a cancel, its own worded first and the rest as any
+// request's; its alert, which says each once, on a line of its own, and a line's by its item; what the editor
+// says in place of the record's words, and beside which of its boxes; and why no request can be begun.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
   ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS,
   ADMINISTRATION_MATERIAL_REQUEST_DECISION_PROBLEMS,
+  ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS,
   ADMINISTRATION_MATERIAL_REQUEST_SUBMIT_PROBLEMS,
   ErrorCodes,
 } from '@ecms/contracts';
@@ -16,7 +18,9 @@ import { formatNumber } from '../../../shared/lib/format';
 import {
   MATERIAL_REFUSAL_KEYS,
   materialRefusalAlert,
+  materialRefusalAt,
   materialRefusalWords,
+  materialStartKey,
 } from './material-request-refusals';
 
 const P = 'administration.materialRequests';
@@ -24,9 +28,11 @@ const P = 'administration.materialRequests';
 const ANY = 'administration.purchaseRequests';
 const {
   ADMINISTRATION_APPROVAL_CHAIN_MISSING: CHAIN,
+  ADMINISTRATION_EMPLOYEE_EXITED: EXITED,
   ADMINISTRATION_ITEM_UNIT_CHANGED: UNIT,
   ADMINISTRATION_REFERENCE_INACTIVE: INACTIVE,
   ADMINISTRATION_TRANSITION_BLOCKED: BLOCKED,
+  VALIDATION_FAILED: INVALID,
 } = ErrorCodes;
 const t = (key: string, params?: Record<string, number | string>): string =>
   translate('ar', key, params);
@@ -39,10 +45,11 @@ const refused = (code: string, ...details: [field: string, code: string][]): Api
   );
 
 const item = (line: number) => ({ line, part: 'itemId' });
+const AT_STORE = { warehouse: true } as const;
 /** Each detail as the API sends it, and what it becomes: its own words, or any request's. */
 const ROWS = [
-  [BLOCKED, 'warehouseId', 'otherBranch', `${P}.refusals.otherBranch`, null],
-  [INACTIVE, 'warehouseId', 'inactive', `${P}.refusals.warehouseInactive`, null],
+  [BLOCKED, 'warehouseId', 'otherBranch', `${P}.refusals.otherBranch`, AT_STORE],
+  [INACTIVE, 'warehouseId', 'inactive', `${P}.refusals.warehouseInactive`, AT_STORE],
   [
     BLOCKED,
     'lines.1.itemId',
@@ -51,6 +58,20 @@ const ROWS = [
     item(1),
   ],
   [UNIT, 'lines.2.itemId', 'unitChanged', `${P}.lines.unitChanged`, item(2)],
+  [
+    BLOCKED,
+    'lines.2.lineId',
+    'duplicateLine',
+    `${P}.refusals.duplicateLine`,
+    { line: 2, part: 'lineId' },
+  ],
+  [
+    BLOCKED,
+    'lines.1.lineId',
+    'unknownLine',
+    `${ANY}.refusals.unknownLine`,
+    { line: 1, part: 'lineId' },
+  ],
   [BLOCKED, 'departmentId', 'copyMoved', `${P}.refusals.copyMoved`, null],
   [BLOCKED, 'lines.0.issuedQty', 'issued', `${P}.refusals.issued`, null],
   [CHAIN, 'approval', 'noChain', `${P}.refusals.chain.noChain`, null],
@@ -62,6 +83,10 @@ const ROWS = [
   [BLOCKED, 'cuts', 'nothingLeft', `${ANY}.refusals.nothingLeft`, null],
   [BLOCKED, 'cuts.1.qty', 'cutTooLarge', `${ANY}.refusals.cutTooLarge`, { cut: 1 }],
   [BLOCKED, 'cuts.0.lineId', 'unknownLine', `${ANY}.refusals.unknownLine`, { cut: 0 }],
+  [BLOCKED, 'requester', 'noEmployee', `${ANY}.refusals.requester.noEmployee`, null],
+  [BLOCKED, 'requester', 'unplaced', `${ANY}.refusals.requester.unplaced`, null],
+  [BLOCKED, 'requester', 'placementMismatch', `${ANY}.refusals.requester.placementMismatch`, null],
+  [EXITED, 'requester', 'exited', `${ANY}.refusals.requester.exited`, null],
   [BLOCKED, 'approvalSteps', 'decided', `${ANY}.reasons.decided`, null],
 ] as const;
 
@@ -76,9 +101,10 @@ describe('a material request’s refusal', () => {
     },
   );
 
-  it('words every problem the contracts name for its submission, its decision and its cancel', () => {
+  it('words every problem the contracts name for its draft, its submission, its decision and its cancel', () => {
     const worded = ROWS.map(([, , problem]): string => problem);
     for (const problem of [
+      ...ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS,
       ...ADMINISTRATION_MATERIAL_REQUEST_SUBMIT_PROBLEMS,
       ...ADMINISTRATION_MATERIAL_REQUEST_DECISION_PROBLEMS,
       ...ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS,
@@ -152,5 +178,85 @@ describe('its alert', () => {
     expect(materialRefusalAlert(cut, 'ar', t, { shown })).toBe(t(`${P}.refusals.copyMoved`));
     const unknown = refused(BLOCKED, ['x', 'y']);
     expect(materialRefusalAlert(unknown, 'ar', t)).toBe(errorMessage(unknown, 'ar'));
+  });
+});
+
+describe('what its editor says (P6.W2)', () => {
+  const E = `${P}.editor`;
+  const PICK_AGAIN = 'administration.stockAdjustments.editor.pickAgain';
+  const RETIRED = 'administration.purchaseOrders.refusals.warehouseInactive';
+
+  it('is what to change on the form, where the record says to edit the request', () => {
+    for (const [code, field, problem, onForm] of [
+      [BLOCKED, 'warehouseId', 'otherBranch', `${E}.otherBranch`],
+      [INACTIVE, 'warehouseId', 'inactive', RETIRED],
+      [UNIT, 'lines.1.itemId', 'unitChanged', PICK_AGAIN],
+    ] as const) {
+      const error = refused(code, [field, problem]);
+      const [said] = materialRefusalWords(error, true);
+      const [asRecord] = materialRefusalWords(error);
+      expect(said?.key, problem).toBe(onForm);
+      expect(said?.place, problem).toEqual(asRecord?.place);
+      expect(asRecord?.key, problem).not.toBe(onForm);
+      expect(MATERIAL_REFUSAL_KEYS).toContain(onForm);
+      expect(materialRefusalAlert(error, 'ar', t, { onForm: true }), problem).toContain(t(onForm));
+    }
+    // The rest it says as the record does.
+    const error = refused(
+      BLOCKED,
+      ['lines.0.itemId', 'notStocked'],
+      ['lines.1.lineId', 'unknownLine'],
+    );
+    expect(materialRefusalWords(error, true)).toEqual(materialRefusalWords(error));
+  });
+
+  it('is found by the box it is said at: the store, a line of it, or that line’s item', () => {
+    const words = materialRefusalWords(
+      refused(
+        BLOCKED,
+        ['warehouseId', 'otherBranch'],
+        ['lines.0.itemId', 'notStocked'],
+        ['lines.1.lineId', 'duplicateLine'],
+        ['departmentId', 'copyMoved'],
+      ),
+      true,
+    );
+    const at = (...[place]: [Parameters<typeof materialRefusalAt>[1]]): string | undefined =>
+      materialRefusalAt(words, place);
+    expect(at({ warehouse: true })).toBe(`${E}.otherBranch`);
+    expect(at({ line: 0, part: 'itemId' })).toBe(
+      'administration.stockAdjustments.refusals.notStocked',
+    );
+    expect(at({ line: 1, part: 'lineId' })).toBe(`${P}.refusals.duplicateLine`);
+    for (const place of [
+      { line: 0, part: 'lineId' },
+      { line: 1, part: 'itemId' },
+      { line: 2, part: 'itemId' },
+    ] as const)
+      expect(at(place), JSON.stringify(place)).toBeUndefined();
+    // A decision's cut is no line of the form.
+    const cut = materialRefusalWords(refused(BLOCKED, ['cuts.0.qty', 'cutTooLarge']));
+    expect(materialRefusalAt(cut, { line: 0, part: 'qty' })).toBeUndefined();
+    expect(materialRefusalAt(cut, { warehouse: true })).toBeUndefined();
+  });
+
+  it('is why none can be begun, in what is wrong with who asks, or the top bar’s branch', () => {
+    const key = (field: string, problem: string): string | null =>
+      materialStartKey(refused(INVALID, [field, problem]));
+    expect(key('branchId', 'OUT_OF_REACH')).toBe(`${E}.branchOutOfReach`);
+    expect(MATERIAL_REFUSAL_KEYS).toContain(`${E}.branchOutOfReach`);
+    // What the record would say of that branch asks to save again, and there is nothing to save yet.
+    expect(t(`${E}.branchOutOfReach`)).not.toBe(t(`${ANY}.refusals.branchOutOfReach`));
+    for (const [code, field, problem, words] of ROWS.filter(([, field]) => field === 'requester')) {
+      expect(materialStartKey(refused(code, [field, problem])), problem).toBe(words);
+    }
+    // Any other failure is the read's own, with its retry.
+    for (const error of [
+      null,
+      new Error('lost'),
+      new ApiError(ErrorCodes.INTERNAL, 'x', 500),
+      new ApiError(ErrorCodes.FORBIDDEN, 'x', 403),
+    ])
+      expect(materialStartKey(error)).toBeNull();
   });
 });

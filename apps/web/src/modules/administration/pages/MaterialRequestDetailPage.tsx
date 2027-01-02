@@ -1,12 +1,12 @@
-// One material request's record (P6 plan §9.4; P6.W1a, P6.W1b): what a department asks of a store, by which lines;
+// One material request's record (P6 plan §9.4; P6.W1a, P6.W1b, P6.W2): what a department asks of a store, by which lines;
 // what was lowered of each, and, once it is approved, what the store gave and has still to give; its files;
 // its approval chain with the rounds before it; and how it stands. Written after the purchase request's
 // record, with each step it has been through set out as on a stock adjustment's.
 //
 // EVERY BUTTON IS AN ACT THE SERVER LISTED (`availableActions`), enabled, or disabled with its reason under it:
 // never worked out here from the status or the reader's keys. A decision and a return stand in the approval
-// panel while it offers them, and otherwise come up to the header. Each is a dialog, handed the live record.
-// The edit, listed too, waits for the editor it opens (P6.W2).
+// panel while it offers them, and otherwise come up to the header. Each is a dialog, handed the live record, but
+// the edit, which opens the editor.
 //
 // THE RECORD IS OPENED UNDER `.view` OR `.approve`: whoever decides requests opens what they decide, so the
 // register's crumb is a link for a `.view` holder alone. It is mounted afresh for each `:id`, so a dialog left
@@ -19,7 +19,7 @@
 // ids: the names are the platform directory's, and an account gone or not yet read is a dash. A cancel with
 // nobody behind it was the system's own (P6 plan §7.10).
 import { Fragment, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB,
   ADMINISTRATION_REQUEST_ATTACHMENT_MIMES,
@@ -37,6 +37,7 @@ import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
+import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
@@ -356,10 +357,10 @@ const LinesCard = ({
 
 // ── The page ────────────────────────────────────────────────────────────────
 
-/** An act the record has a button for, each opening its dialog. */
+/** An act the record has a button for. */
 type MaterialRequestAct = RequestAct<(typeof MATERIAL_RECORD_ACTS)[number]>;
-/** The open dialog, if any, by the act whose button opened it. */
-type OpenAct = MaterialRequestAct['key'] | null;
+/** The open dialog, if any, by the act whose button opened it — every act but the edit's route. */
+type OpenAct = Exclude<MaterialRequestAct['key'], 'edit'> | null;
 
 /** The acts a record is opened to do next: its submission and its decision. */
 const PRIMARY: readonly string[] = ['submit', 'decide'];
@@ -368,6 +369,7 @@ const PRIMARY: readonly string[] = ['submit', 'decide'];
 const MaterialRequestRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const navigate = useNavigate();
   const { data: request, isPending, isFetching, isPaused, error, refetch } = useMaterialRequest(id);
   const [open, setOpen] = useState<OpenAct>(null);
   /** Closes the dialog of the act answered, and never another opened while its answer was out. */
@@ -409,17 +411,23 @@ const MaterialRequestRecord = ({ id }: { id: string }): JSX.Element => {
     ));
   const actButton = (act: MaterialRequestAct): JSX.Element => {
     const why = reasonOf(act);
+    const { key } = act;
     return (
       <Button
-        key={act.key}
+        key={key}
         size="sm"
-        variant={PRIMARY.includes(act.key) ? 'primary' : 'secondary'}
+        variant={PRIMARY.includes(key) ? 'primary' : 'secondary'}
         disabled={!act.enabled}
-        data-material-act={act.key}
+        data-material-act={key}
         {...(why === undefined ? {} : { title: why })}
-        onClick={() => setOpen(act.key)}
+        {...(key === 'edit' ? { leftIcon: <EditIcon className="h-4 w-4" /> } : {})}
+        onClick={() =>
+          key === 'edit'
+            ? navigate(`/administration/material-requests/${request.id}/edit`)
+            : setOpen(key)
+        }
       >
-        {t(`${ANY}.acts.${act.key}`)}
+        {t(`${ANY}.acts.${key}`)}
       </Button>
     );
   };

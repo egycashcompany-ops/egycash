@@ -30,20 +30,11 @@ import { qtyOk } from './purchase-request-form';
 import { mergedBox, saidText } from './quotation-form';
 import { type AdjustmentRefusalPlace } from './refusals';
 import { shortOnHand } from './stock-adjustment-view';
-import {
-  boxesIn,
-  itemOf,
-  newStockLine,
-  pickedItem,
-  saidQty,
-  storedLineItem,
-  type StockLineForm,
-} from './stock-line-form';
+import { newStockLine, pickedItem, storedLineItem } from './stock-line-form';
+import { mergedStockLines, type NamedStockLine } from './stock-line-merge';
 
 /** One line as the editor holds it. */
-export interface AdjustmentLineForm extends StockLineForm {
-  /** The id of a line the draft already has; null for a new one. */
-  lineId: string | null;
+export interface AdjustmentLineForm extends NamedStockLine {
   kind: AdministrationStockAdjustmentKind | '';
   reasonCode: AdministrationStockAdjustmentReason | '';
   /** The words of `other`. */
@@ -170,75 +161,15 @@ export const adjustmentChanges = (
 
 // ── A stale save ────────────────────────────────────────────────────────────
 
-/** The boxes of a line that are one value each: an item and its names (`itemOf`), a kind and its reason,
- *  and a quantity and its unit. */
-const reasonOf = ({ kind, reasonCode, reason }: AdjustmentLineForm) => ({
-  kind,
-  reasonCode,
-  reason,
-});
-const saidIn = ({ qty, unitId }: AdjustmentLineForm): string => `${saidQty(qty)} ${unitId}`;
-
-/** A line by the id it is stored under, or by its key while it has none. */
-const idOf = ({ lineId, key }: AdjustmentLineForm): string => lineId ?? key;
-
-/** The lines after a stale save, as `rebaseAdjustmentAfterStale` says. */
-const mergedLines = (
-  opened: readonly AdjustmentLineForm[],
-  typed: readonly AdjustmentLineForm[],
-  fresh: readonly AdjustmentLineForm[],
-  unanswered: readonly AdjustmentLineForm[],
-): AdjustmentLineForm[] => {
-  /** The added lines that a stored one answers for, by key: none is asked for twice. */
-  const stored = new Set<string>();
-  const said = (line: AdjustmentLineForm): string =>
-    JSON.stringify(sentLine({ ...line, lineId: null }));
-  const sentAs = (line: AdjustmentLineForm): AdjustmentLineForm | undefined => {
-    // As it was written: an item counted in another unit since has its box empty here.
-    const { was } = line;
-    const written = said(was === null ? line : { ...line, qty: was.qty, unitId: was.unitId });
-    const sent = unanswered.find(
-      (one) => one.lineId === null && !stored.has(one.key) && said(one) === written,
-    );
-    if (sent !== undefined) stored.add(sent.key);
-    return sent;
-  };
-  return [
-    ...fresh.flatMap((line): AdjustmentLineForm[] => {
-      const before = opened.find((one) => idOf(one) === idOf(line)) ?? sentAs(line);
-      if (before === undefined) return [line];
-      const held = typed.find((one) => idOf(one) === idOf(before));
-      if (held === undefined) return [];
-      const copies = unanswered.filter((one) => idOf(one) === idOf(before));
-      const box = (saidOf: (one: AdjustmentLineForm) => string): AdjustmentLineForm =>
-        mergedBox(saidOf, before, held, line, copies);
-      const picked = box(({ itemId }) => itemId);
-      // An item both sides hold is named, and counted, as the draft has it now.
-      const item = itemOf(picked.itemId === line.itemId ? line : picked);
-      const counted = box(saidIn);
-      return [
-        {
-          key: held.key,
-          lineId: line.lineId,
-          ...item,
-          ...reasonOf(box((one) => JSON.stringify([one.kind, one.reasonCode, reasonWords(one)]))),
-          ...boxesIn(item.unitId, { qty: counted.qty }, counted),
-          notes: box(({ notes }) => saidText(notes)).notes,
-        },
-      ];
-    }),
-    ...typed.filter((line) => line.lineId === null && !stored.has(line.key)),
-  ];
-};
+/** A kind and its reason, with the words of `other`, are one value where two saves meet. */
+const saidReason = (line: AdjustmentLineForm): string =>
+  JSON.stringify([line.kind, line.reasonCode, reasonWords(line)]);
 
 /**
  * The form after a stale save (design §13.6 E): the reader's own changes since the form opened, laid box
- * by box over the draft as it now is, so the next Save never undoes the other one. The other save's lines
- * come first, in its order, then the lines added here; a line either side took off stays off, for its id
- * would be refused. The store is the draft's own.
- *
- * `unanswered` is what this reader's unanswered saves sent. One may be stored all the same, with the lines
- * it added under ids the form never learned: each is known by what it says, and keeps its card.
+ * by box over the draft as it now is, so the next Save never undoes the other one; its lines as
+ * `stock-line-merge.ts` says. The store is the draft's own. `unanswered` is what this reader's unanswered
+ * saves sent, any of which may be stored all the same.
  */
 export const rebaseAdjustmentAfterStale = (
   opened: AdjustmentForm,
@@ -254,11 +185,18 @@ export const rebaseAdjustmentAfterStale = (
     now.notes,
     unanswered.map(({ notes }) => notes),
   ),
-  lines: mergedLines(
-    opened.lines,
-    form.lines,
-    now.lines,
-    unanswered.flatMap(({ lines }) => lines),
+  lines: mergedStockLines(
+    {
+      opened: opened.lines,
+      typed: form.lines,
+      fresh: now.lines,
+      unanswered: unanswered.flatMap(({ lines }) => lines),
+    },
+    (line) => JSON.stringify(sentLine({ ...line, lineId: null })),
+    (box) => {
+      const { kind, reasonCode, reason } = box(saidReason);
+      return { kind, reasonCode, reason };
+    },
   ),
 });
 

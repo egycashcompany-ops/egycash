@@ -73,6 +73,11 @@ const state = vi.hoisted(() => ({
 }));
 /** The buttons as the last drawing drew them. */
 const page = vi.hoisted(() => ({ buttons: [] as Record<string, unknown>[] }));
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useNavigate: () => navigate,
+}));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
@@ -135,7 +140,7 @@ type Detail = AdministrationMaterialRequestDetailDto;
 
 const VIEW = 'administrationMaterialRequest.view';
 const CREATE = 'administrationMaterialRequest.create';
-const UPDATE = 'administrationMaterialRequest.update';
+const EDIT = 'administrationMaterialRequest.edit';
 const APPROVE = 'administrationMaterialRequest.approve';
 const CANCEL = 'administrationMaterialRequest.cancel';
 const P = 'administration.materialRequests';
@@ -543,11 +548,11 @@ describe('its files', () => {
     const offered = (over: Partial<Detail>): boolean =>
       render(materialDraft(over), [VIEW, CREATE]).includes(ADD);
     expect(offered({})).toBe(true);
-    expect(offered({ availableActions: [act('edit', UPDATE)] })).toBe(true);
+    expect(offered({ availableActions: [act('edit', EDIT)] })).toBe(true);
     expect(offered({ availableActions: [act('submit', CREATE)] })).toBe(true);
     expect(
       offered({
-        availableActions: [act('edit', UPDATE, 'outOfReach'), act('submit', CREATE, 'outOfReach')],
+        availableActions: [act('edit', EDIT, 'outOfReach'), act('submit', CREATE, 'outOfReach')],
       }),
     ).toBe(false);
     for (const html of [render(), render(materialPending())]) {
@@ -631,15 +636,22 @@ describe('its acts', () => {
     return button;
   };
 
-  it('are those the server listed, whatever the status, but for the edit, which has no editor yet', () => {
+  it('are those the server listed, whatever the status, the edit first', () => {
     const listed = [...ALL].reverse().concat(act('issue', CREATE));
     for (const status of ADMINISTRATION_MATERIAL_REQUEST_STATUSES) {
       const html = render(materialDetail({ status, availableActions: listed }), [VIEW, CREATE]);
       // Whoever may cancel it withdraws nothing beside that.
-      expect(actsIn(html), status).toEqual(['submit:on', 'decide:on', 'return:on', 'cancel:on']);
+      expect(actsIn(html), status).toEqual([
+        'edit:on',
+        'submit:on',
+        'decide:on',
+        'return:on',
+        'cancel:on',
+      ]);
       expect(actsIn(render(materialDetail({ status, availableActions: [] }))), status).toEqual([]);
     }
     for (const [key, variant] of [
+      ['edit', 'secondary'],
       ['submit', 'primary'],
       ['decide', 'primary'],
       ['return', 'secondary'],
@@ -687,6 +699,20 @@ describe('its acts', () => {
     expect(
       reasonsIn(render(materialPending({ availableActions: [act('decide', APPROVE)] }))),
     ).toEqual([]);
+  });
+
+  it('open the draft’s editor by the edit, and no dialog', () => {
+    const request = materialDraft();
+    render(request, [VIEW, CREATE]);
+    (buttonOf('edit').onClick as () => void)();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/administration/material-requests/mr-1/edit');
+    expect(state.open).toBeNull();
+    expect(render(request, [VIEW, CREATE])).not.toContain('role="dialog"');
+    // Held, it says why, and leads nowhere.
+    const held = act('edit', EDIT, 'outOfReach');
+    const html = render(materialDraft({ availableActions: [held] }), [VIEW, CREATE]);
+    expect(actsIn(html)).toEqual(['edit:off']);
+    expect(reasonsIn(html)).toEqual([ar(`${ANY}.reasons.outOfReach`)]);
   });
 
   it('open their dialog on the live record, and close it alone', () => {

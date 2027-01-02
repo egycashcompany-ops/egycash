@@ -26,11 +26,9 @@ export const leftToIssue = ({
 }: Pick<AdministrationMaterialRequestLineDto, 'cancelledQty' | 'issuedQty' | 'qty'>): number =>
   qty - cancelledQty - issuedQty;
 
-/**
- * The acts the record draws, in the contracts' order. Its edit is listed too, and has no button before there is
- * an editor for it to open (P6.W2).
- */
+/** The acts the record draws, in the contracts' order. */
 export const MATERIAL_RECORD_ACTS = [
+  'edit',
   'submit',
   'decide',
   'return',

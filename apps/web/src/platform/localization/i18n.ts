@@ -22626,6 +22626,7 @@ const en: Record<string, string> = {
   'administration.home.cards.materialRequests':
     'What the departments ask of the warehouses, its approval, and what was issued of it.',
   'administration.home.materialRequestsAwaitingDecision': 'Material requests to decide',
+  'administration.materialRequests.create': 'New material request',
   'administration.materialRequests.fields.issueStatus': 'Issue state',
   'administration.materialRequests.filters.issueStatus': 'All issue states',
   'administration.materialRequests.issueStatus.notIssued': 'Not issued',
@@ -22633,6 +22634,8 @@ const en: Record<string, string> = {
   'administration.materialRequests.issueStatus.fullyIssued': 'Fully issued',
   'administration.materialRequests.empty.filtered': 'No material requests match these filters.',
   'administration.materialRequests.empty.none': 'No material requests yet.',
+  'administration.materialRequests.empty.noneCreate':
+    'No material requests yet — write one with «New material request».',
   'administration.materialRequests.awaiting.empty':
     'No material request within your reach awaits a decision.',
   'administration.materialRequests.lines.issued': 'Issued',
@@ -22645,6 +22648,8 @@ const en: Record<string, string> = {
     'The warehouse this request is made to is not in the request’s branch — edit the request and choose one that is.',
   'administration.materialRequests.refusals.warehouseInactive':
     'The warehouse this request is made to is retired — edit the request and choose another.',
+  'administration.materialRequests.refusals.duplicateLine':
+    'This line is on the request twice — keep it once.',
   'administration.materialRequests.refusals.issued':
     'Something of this request has been issued, so it can no longer be cancelled.',
   'administration.materialRequests.refusals.copyMoved':
@@ -22657,6 +22662,28 @@ const en: Record<string, string> = {
     'Nobody but you can decide the step this request would wait on. Ask an administrator to give “Approve material requests” to another person at that step, or ask another focal point of your department to raise the request.',
   'administration.materialRequests.attachments.labelHint':
     'What the file is — such as the list of what is needed or the department’s letter.',
+  'administration.materialRequests.editor.editTitle': 'Edit material request',
+  'administration.materialRequests.editor.notStarted': 'You cannot write a material request now',
+  'administration.materialRequests.editor.branchOutOfReach':
+    'Your department’s branch is outside the branch chosen in the top bar — choose it there, or “The whole company” (or “All my sites”).',
+  'administration.materialRequests.editor.noStore': 'Your branch has no active warehouse',
+  'administration.materialRequests.editor.noStoreWhy':
+    'A material request is made to an active warehouse of your own branch — ask whoever keeps the warehouses’ details.',
+  'administration.materialRequests.editor.noStoreLeft':
+    'The request’s branch has no active warehouse — ask whoever keeps the warehouses’ details.',
+  'administration.materialRequests.editor.storesUnread':
+    'The branch’s warehouses could not be read, so another cannot be chosen now.',
+  'administration.materialRequests.editor.otherBranch':
+    'This warehouse is not in the request’s branch — choose one that is.',
+  'administration.materialRequests.editor.storeNotOffered':
+    'This warehouse is no longer among the active ones of your branch — choose another.',
+  'administration.materialRequests.editor.movedOn':
+    'This request can no longer be edited: it is now “{{status}}”.',
+  'administration.materialRequests.editor.record': 'The request’s page',
+  'administration.materialRequests.editor.recordUnknown':
+    'The server did not confirm the save, so this request may have been saved. Look at the material requests before saving again.',
+  'administration.materialRequests.editor.unread':
+    'This request could not be read again — the form stays as it is, with your changes, and the request may have changed since.',
   // The opening balances (P5.W2): the register, the record with its evidence and its two acts, what a
   // refusal says, and the draft's editor (§9.4).
   'administration.openingBalances.title': 'Opening balances',
@@ -45990,6 +46017,7 @@ const ar: Record<string, string> = {
   'administration.home.cards.materialRequests':
     'ما تطلبه الإدارات من المخازن، واعتماده، وما صُرف منه.',
   'administration.home.materialRequestsAwaitingDecision': 'طلبات صرف بانتظار قرار ضمن نطاقك',
+  'administration.materialRequests.create': 'طلب صرف جديد',
   'administration.materialRequests.fields.issueStatus': 'حالة الصرف',
   'administration.materialRequests.filters.issueStatus': 'كل حالات الصرف',
   'administration.materialRequests.issueStatus.notIssued': 'لم يُصرف',
@@ -45997,6 +46025,8 @@ const ar: Record<string, string> = {
   'administration.materialRequests.issueStatus.fullyIssued': 'صُرف بالكامل',
   'administration.materialRequests.empty.filtered': 'لا توجد طلبات صرف مطابقة لعوامل التصفية.',
   'administration.materialRequests.empty.none': 'لا توجد طلبات صرف بعد.',
+  'administration.materialRequests.empty.noneCreate':
+    'لا توجد طلبات صرف بعد — أنشئ طلبًا من «طلب صرف جديد».',
   'administration.materialRequests.awaiting.empty': 'لا يوجد طلب صرف ضمن نطاقك بانتظار قرار.',
   'administration.materialRequests.lines.issued': 'المصروف',
   'administration.materialRequests.lines.left': 'المتبقي للصرف',
@@ -46008,6 +46038,8 @@ const ar: Record<string, string> = {
     'المخزن المطلوب منه الصرف لا يتبع فرع الطلب — عدّل الطلب واختر مخزنًا من هذا الفرع.',
   'administration.materialRequests.refusals.warehouseInactive':
     'المخزن المطلوب منه الصرف موقوف — عدّل الطلب واختر مخزنًا آخر.',
+  'administration.materialRequests.refusals.duplicateLine':
+    'هذا البند مكرر في الطلب — أبقِه مرة واحدة.',
   'administration.materialRequests.refusals.issued':
     'صُرف شيء من هذا الطلب، فلم يعد إلغاؤه ممكنًا.',
   'administration.materialRequests.refusals.copyMoved':
@@ -46020,6 +46052,28 @@ const ar: Record<string, string> = {
     'لا يوجد غيرك من يبت في الخطوة التي سينتظرها هذا الطلب. اطلب من مسؤول النظام منح صلاحية «اعتماد طلبات الصرف» لشخص آخر في هذه الخطوة، أو اطلب من منسق آخر في إدارتك أن يقدّم الطلب.',
   'administration.materialRequests.attachments.labelHint':
     'ما هذا الملف — مثل كشف الأصناف المطلوبة أو خطاب الإدارة.',
+  'administration.materialRequests.editor.editTitle': 'تعديل طلب الصرف',
+  'administration.materialRequests.editor.notStarted': 'لا يمكنك كتابة طلب صرف الآن',
+  'administration.materialRequests.editor.branchOutOfReach':
+    'فرع إدارتك خارج الفرع المختار في الشريط العلوي — اختره هناك، أو اختر «الشركة كلها» (أو «كل فروعي»).',
+  'administration.materialRequests.editor.noStore': 'لا يوجد مخزن نشط في فرعك',
+  'administration.materialRequests.editor.noStoreWhy':
+    'يُوجَّه طلب الصرف إلى مخزن نشط في فرعك — راجع المسؤول عن بيانات المخازن.',
+  'administration.materialRequests.editor.noStoreLeft':
+    'لا يوجد في فرع الطلب مخزن نشط — راجع المسؤول عن بيانات المخازن.',
+  'administration.materialRequests.editor.storesUnread':
+    'تعذّرت قراءة مخازن الفرع، فلا يمكن اختيار مخزن آخر الآن.',
+  'administration.materialRequests.editor.otherBranch':
+    'هذا المخزن لا يتبع فرع الطلب — اختر مخزنًا من هذا الفرع.',
+  'administration.materialRequests.editor.storeNotOffered':
+    'لم يعد هذا المخزن من المخازن النشطة في فرعك — اختر مخزنًا آخر.',
+  'administration.materialRequests.editor.movedOn':
+    'لم يعد تعديل هذا الطلب ممكنًا: حالته الآن «{{status}}».',
+  'administration.materialRequests.editor.record': 'صفحة الطلب',
+  'administration.materialRequests.editor.recordUnknown':
+    'لم يؤكد الخادم الحفظ، وربما حُفظ هذا الطلب. راجع طلبات الصرف قبل الحفظ مجددًا.',
+  'administration.materialRequests.editor.unread':
+    'تعذّرت قراءة الطلب من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّر الطلب منذ آخر قراءة.',
   // الأرصدة الافتتاحية (P5.W2): السجل، وصفحة الرصيد ومستنداته والترحيل والإلغاء، وما يقال عند الرفض،
   // ثم محرر المسودة.
   'administration.openingBalances.title': 'الأرصدة الافتتاحية',

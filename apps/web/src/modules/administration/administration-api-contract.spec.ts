@@ -948,13 +948,16 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     },
   );
 
-  it('the material requests: list, what awaits a decision, one, each act and a draft’s files (P6.W1a, P6.W1b)', () => {
+  it('the material requests: list, what awaits a decision, one, the stores one may ask, a draft written and edited, each act and a draft’s files (P6.W1a, P6.W1b, P6.W2)', () => {
     const routes = read('warehouses/material-requests/material-request.routes.ts');
     const served = declared(routes);
     for (const route of [
       'get /',
       'get /awaiting-decision',
+      'get /warehouses',
       'get /:id',
+      'post /',
+      'patch /:id',
       'post /:id/submit',
       'post /:id/decide',
       'post /:id/return',
@@ -968,12 +971,16 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     // A literal registered after '/:id' would be read as a request's id — and 400.
     const registered = (path: string): number =>
       routes.search(new RegExp(`router\\.get\\(\\s*'${path}'`, 'u'));
-    expect(registered('/awaiting-decision')).toBeGreaterThan(-1);
-    expect(registered('/awaiting-decision')).toBeLessThan(registered('/:id'));
+    for (const literal of ['/awaiting-decision', '/warehouses']) {
+      expect(registered(literal), literal).toBeGreaterThan(-1);
+      expect(registered(literal), literal).toBeLessThan(registered('/:id'));
+    }
     for (const call of [
       '`/administration/material-requests${buildQuery(params)}`',
       '`/administration/material-requests/awaiting-decision${buildQuery(params)}`',
       'get<AdministrationMaterialRequestDetailDto>(`/administration/material-requests/${id}`)',
+      // The branch's own, or of a draft, which the one field of its strict query names.
+      '`/administration/material-requests/warehouses${buildQuery({ materialRequestId })}`',
       '`/administration/material-requests/${id}/${name}`',
       'fetchBlob(`/administration/material-requests/${id}/attachments/${attachmentId}`)',
     ]) {
@@ -999,9 +1006,17 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     for (const name of ['submit', 'decide', 'return', 'cancel']) {
       expect(MATERIAL_CLIENT, name).toContain(`=> act(id, '${name}', body);`);
     }
-    // One call for the four; its writing comes with its editor (P6.W2).
-    expect(MATERIAL_CLIENT.match(/\bpost</gu)).toHaveLength(1);
-    expect(MATERIAL_CLIENT).not.toMatch(/\bpatch\b[<(]/u);
+    // The create, and the acts' one call; the edit is the one PATCH.
+    expect(
+      MATERIAL_CLIENT.match(/\bpost<AdministrationMaterialRequestDetailDto \| undefined>\(/gu),
+    ).toHaveLength(2);
+    expect(MATERIAL_CLIENT).toMatch(
+      /post<AdministrationMaterialRequestDetailDto \| undefined>\(\s*'\/administration\/material-requests',\s*body,?\s*\)/u,
+    );
+    expect(MATERIAL_CLIENT.match(/\bpatch</gu)).toHaveLength(1);
+    expect(MATERIAL_CLIENT).toMatch(
+      /patch<AdministrationMaterialRequestDetailDto \| undefined>\(\s*`\/administration\/material-requests\/\$\{id\}`,\s*body,?\s*\)/u,
+    );
   });
 
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {

@@ -94,6 +94,13 @@ export const writableWarehousesKey = (
 ): readonly unknown[] => listKey(ADMINISTRATION_MODULE, 'warehouses', { writable: of });
 
 /**
+ * The stores a material request may ask (P6.W2): of the branch a new one would be filed in, or of a draft's.
+ * Under `warehouses`, as the writer's stores are, for a store opened or retired changes them.
+ */
+export const requestableWarehousesKey = (materialRequestId?: string): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'warehouses', { requestable: materialRequestId ?? null });
+
+/**
  * What the reader may do per branch (`GET /administration/warehouses/branch-options`). Its own
  * subtree: no warehouse write changes a key's reach, so no warehouse signal refetches it.
  */

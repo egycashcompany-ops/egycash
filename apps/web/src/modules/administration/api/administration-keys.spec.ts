@@ -48,6 +48,7 @@ import {
   materialRequestKey,
   materialRequestListKey,
   materialRequestsAwaitingDecisionKey,
+  requestableWarehousesKey,
   openingBalanceKey,
   openingBalanceListKey,
   orderGoodsReceiptsKey,
@@ -90,7 +91,10 @@ import {
 } from './catalog-queries';
 import { GOODS_RECEIPT_SUBTREES, rereadGoodsReceipt } from './goods-receipts-queries';
 import * as receiptsApi from './goods-receipts-api';
-import { MATERIAL_REQUEST_SUBTREES } from './material-requests-queries';
+import {
+  MATERIAL_REQUEST_SAVE_SUBTREES,
+  MATERIAL_REQUEST_SUBTREES,
+} from './material-requests-queries';
 import { OPENING_BALANCE_SUBTREES, rereadOpeningBalance } from './opening-balances-queries';
 import * as openingsApi from './opening-balances-api';
 import {
@@ -238,6 +242,15 @@ describe('the module’s query keys', () => {
       expect(key).not.toEqual(warehouseListKey({}));
     }
     expect(openable).not.toEqual(writable);
+    // So do the stores a material request may ask: the branch's own, and those of each draft's (P6.W2).
+    const requestable = [requestableWarehousesKey(), requestableWarehousesKey('mr-1')];
+    for (const key of requestable) {
+      expect(reachedBy('administration.warehouse', key), JSON.stringify(key)).toBe(true);
+      for (const other of [writable, openable, warehouseListKey({})])
+        expect(key).not.toEqual(other);
+    }
+    expect(requestable[0]).not.toEqual(requestable[1]);
+    expect(requestable[1]).not.toEqual(requestableWarehousesKey('mr-2'));
     // A request's branch signal reaches its register and its record (P2.W1), the register's
     // counts and what awaits a decision (P2.W2), and what awaits sourcing (P3.W1), and no item,
     // unit or category write moves them: none changes a request's own snapshots.
@@ -479,6 +492,12 @@ describe('the module’s query keys', () => {
     expect(MATERIAL_REQUEST_SUBTREES).toEqual([
       administrationKeys.materialRequests,
       ['executive', 'decisions'],
+    ]);
+    // Its save reads the items' names and units, and is refused for a store retired since (P6.W2).
+    expect(MATERIAL_REQUEST_SAVE_SUBTREES).toEqual([
+      ...MATERIAL_REQUEST_SUBTREES,
+      administrationKeys.items,
+      administrationKeys.warehouses,
     ]);
     // An opening's posting moves the stock, and nothing of one waits on senior management (P5.W2).
     expect(OPENING_BALANCE_SUBTREES).toEqual([

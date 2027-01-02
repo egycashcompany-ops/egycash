@@ -11,6 +11,18 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: material requests, written.** P6.W2 of Phase 6
+  ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). A department's focal point writes «طلب صرف» on
+  screen: a new one from the list, and a draft from its page. No ready-made role holds the keys before Phase 6 is
+  complete.
+  - It asks for the warehouse, chosen from those in use in the requester's branch and chosen already where there is one,
+    and for the lines: an item, how many in the item's unit, and notes. It says nothing of what is in stock.
+  - Whoever may begin none is told why before anything is written: an account with no employee, an employee with no
+    department, a branch that has no warehouse in use, or another branch chosen in the top bar.
+  - A draft may be saved with no line yet, and may change its warehouse. A warehouse retired since says so, and another
+    is asked for. An item retired since says so beside its line.
+  - A draft open in two windows does not undo itself: the second save is told, and the form then holds the changes of
+    both, except on a line that the other removed.
 - **Administrative Affairs: material requests, acted on.** P6.W1b of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). The page that writes a request comes with the next
   part, so the list stays empty until then.

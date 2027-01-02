@@ -39,10 +39,15 @@ import {
   type AdministrationRfqSupplierDto,
 } from './administration-procurement.js';
 import {
+  ADMINISTRATION_REQUEST_CUT_PROBLEMS,
   AdministrationRequestLineSchema,
+  DecideAdministrationRequestSchema,
   administrationRequestReason,
+  type AdministrationRequestCutProblem,
+  type DecideAdministrationRequest,
 } from './administration-requests.js';
 import {
+  ADMINISTRATION_APPROVAL_UNIT_PROBLEMS,
   ADMINISTRATION_MAX_DOCUMENT_LINES,
   AdministrationDaySchema,
   administrationSearch,
@@ -2224,14 +2229,28 @@ export const MR_HOLDS_WAREHOUSE: AdministrationMaterialRequestGuardSet = {
 };
 
 /** The acts a request's record may offer (phase-6 §4.4): each joins with the slice that ships it. */
-export const ADMINISTRATION_MATERIAL_REQUEST_ACTIONS = ['edit', 'cancel', 'withdraw'] as const;
+export const ADMINISTRATION_MATERIAL_REQUEST_ACTIONS = [
+  'edit',
+  'submit',
+  'decide',
+  'return',
+  'cancel',
+  'withdraw',
+] as const;
 export type AdministrationMaterialRequestAction =
   (typeof ADMINISTRATION_MATERIAL_REQUEST_ACTIONS)[number];
 
-/** Why a listed act is not enabled: its key does not reach the request, or the reader did not ask for it. */
+/**
+ * Why a listed act is not enabled: its key does not reach the request; the reader did not ask for it; they
+ * asked for it or submitted it, so they decide none of it; the rung it waits on is not theirs; or the
+ * round was decided on, so it is no longer theirs to withdraw.
+ */
 export const ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS = [
   'outOfReach',
   'notRequester',
+  'separationOfDuties',
+  'notYourStep',
+  'decided',
 ] as const;
 export type AdministrationMaterialRequestActionReason =
   (typeof ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS)[number];
@@ -2251,6 +2270,36 @@ export const ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS = [
 ] as const;
 export type AdministrationMaterialRequestDraftProblem =
   (typeof ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS)[number];
+
+/**
+ * What a draft still lacks when it is submitted (the same code's detail `code`), beside 'otherBranch' above,
+ * which is asked again: 'lines' with 'noLines'; 'lines.<i>.itemId' with 'itemMissing', 'itemInactive' or
+ * 'notStocked', whichever of its lines it is; or 'departmentId' with 'copyMoved', which a decision and a
+ * return also meet.
+ */
+export const ADMINISTRATION_MATERIAL_REQUEST_SUBMIT_PROBLEMS = [
+  'noLines',
+  'itemMissing',
+  'itemInactive',
+  'notStocked',
+  ...ADMINISTRATION_APPROVAL_UNIT_PROBLEMS,
+] as const;
+export type AdministrationMaterialRequestSubmitProblem =
+  (typeof ADMINISTRATION_MATERIAL_REQUEST_SUBMIT_PROBLEMS)[number];
+
+/** Why an approver's cuts are refused: every request's words (`ADMINISTRATION_REQUEST_CUT_PROBLEMS`). */
+export const ADMINISTRATION_MATERIAL_REQUEST_DECISION_PROBLEMS =
+  ADMINISTRATION_REQUEST_CUT_PROBLEMS;
+export type AdministrationMaterialRequestDecisionProblem = AdministrationRequestCutProblem;
+
+/**
+ * Why a cancel is refused although its caller may cancel (the same code's detail `code`): 'approvalSteps'
+ * with 'decided', the requester's own withdrawal once the round has its first entry; or
+ * 'lines.<i>.issuedQty' with 'issued', something of the line having been given out.
+ */
+export const ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS = ['decided', 'issued'] as const;
+export type AdministrationMaterialRequestCancelProblem =
+  (typeof ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS)[number];
 
 /**
  * A line: every request's, with the unit its quantity was written in. `unitId` chooses no unit, as an
@@ -2303,6 +2352,32 @@ export type UpdateAdministrationMaterialRequest = z.infer<
 >;
 
 /**
+ * A draft sent to its approval chain: the version it was read at, and nothing else. The number, its date and
+ * the chain are the server's.
+ */
+export const SubmitAdministrationMaterialRequestSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type SubmitAdministrationMaterialRequest = z.infer<
+  typeof SubmitAdministrationMaterialRequestSchema
+>;
+
+/** A decision, with the cuts an approval may make: every request's (P6.0). */
+export const DecideAdministrationMaterialRequestSchema = DecideAdministrationRequestSchema;
+export type DecideAdministrationMaterialRequest = DecideAdministrationRequest;
+
+/** A return for amendment (OD-72 B): a draft again under its number, with why. */
+export const ReturnAdministrationMaterialRequestSchema = z
+  .object({
+    version: zod3Number().check(integer()).min(0),
+    reason: administrationRequestReason,
+  })
+  .strict();
+export type ReturnAdministrationMaterialRequest = z.infer<
+  typeof ReturnAdministrationMaterialRequestSchema
+>;
+
+/**
  * A cancel, or the requester's own withdrawal: the version it was read at and, where the act needs one, its
  * reason. A draft that never took a number ends without one.
  */
@@ -2338,6 +2413,13 @@ export const ListAdministrationMaterialRequestsQuerySchema = PaginationQuerySche
   .strict();
 export type ListAdministrationMaterialRequestsQuery = z.infer<
   typeof ListAdministrationMaterialRequestsQuerySchema
+>;
+
+/** What awaits a decision within the reader's `.approve` reach, the oldest submission first. */
+export const ListAdministrationMaterialRequestsAwaitingDecisionQuerySchema =
+  PaginationQuerySchema.pick({ page: true, pageSize: true }).strict();
+export type ListAdministrationMaterialRequestsAwaitingDecisionQuery = z.infer<
+  typeof ListAdministrationMaterialRequestsAwaitingDecisionQuerySchema
 >;
 
 /**
@@ -2383,6 +2465,12 @@ export interface AdministrationMaterialRequestDto {
   version: number;
 }
 
+/** A row of what awaits a decision: the register's, with since when it waits. */
+export interface AdministrationMaterialRequestAwaitingDecisionDto extends AdministrationMaterialRequestDto {
+  /** Since its current rung began to wait: the round's latest decision, else the submission. */
+  waitingSince: string | null;
+}
+
 /**
  * A line: its item as the last save copied it, and its counters. What is left to give out is `qty` less the
  * other two.
@@ -2415,6 +2503,22 @@ export interface AdministrationMaterialRequestDetailDto extends AdministrationMa
   requester: AdministrationPersonCopyDto;
   lines: AdministrationMaterialRequestLineDto[];
   attachments: AdministrationStockDocumentFileDto[];
+  /**
+   * The current round on the chain it was submitted on, as the engine reads it for this reader. Null while
+   * it holds no pin, as every draft, and once its department left its branch; off `pendingApproval` it marks
+   * no rung and offers nobody a decision. A rejection's reason is its entry's `comment`.
+   */
+  approvalTrail: ApprovalTrailDto | null;
+  approvalRounds: AdministrationApprovalRoundDto[];
+  submittedBy: string | null;
+  approvedAt: string | null;
+  approvedByUserId: string | null;
+  rejectedAt: string | null;
+  rejectedByUserId: string | null;
+  /** The latest return; the audit trail holds each one. */
+  returnedAt: string | null;
+  returnedByUserId: string | null;
+  returnReason: string | null;
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;

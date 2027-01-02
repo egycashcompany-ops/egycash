@@ -6,6 +6,7 @@ import { type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
+import { type Cut, type FoldedLine } from '../../shared/line-cuts';
 import type { AdministrationMaterialRequestDoc } from './material-request.model';
 
 /** The audited request — a LITERAL pair, so the realtime registry's scan can classify it. */
@@ -54,7 +55,7 @@ export const signalMaterialRequest = (id: string, branchId: string): void => {
 /** One row of an act, then its signal. */
 const recordAct = async (
   doc: AdministrationMaterialRequestDoc,
-  action: 'create' | 'update' | 'cancel',
+  action: 'create' | 'update' | 'statusChange' | 'approvalDecision' | 'cancel',
   changes: AuditChange[],
 ): Promise<void> => {
   const id = String(doc._id);
@@ -78,6 +79,61 @@ export const auditMaterialRequestEdited = async (
 ): Promise<void> => {
   const changes = diffChanges(materialRequestSnapshot(before), materialRequestSnapshot(after));
   if (changes.length > 0) await recordAct(after, 'update', changes);
+};
+
+/** A draft left for its chain: the status's move, and the number when this submission took it. */
+export const auditMaterialRequestSubmitted = async (
+  before: AdministrationMaterialRequestDoc,
+  after: AdministrationMaterialRequestDoc,
+): Promise<void> => {
+  const facts = ({ status, number }: AdministrationMaterialRequestDoc) => ({ status, number });
+  await recordAct(after, 'statusChange', diffChanges(facts(before), facts(after)));
+};
+
+/**
+ * A decision on a rung, any rung (OD-82 A): the status's move when it settled the chain, the engine's own
+ * changes as it returned them, for it wrote none itself (ADR-041 decision 7), then the type, the comment and
+ * each cut as its line's item code and the amount removed. Every rung it settled is in `approvalSteps`.
+ */
+export const auditMaterialRequestDecided = async (
+  before: AdministrationMaterialRequestDoc,
+  after: AdministrationMaterialRequestDoc,
+  decision: {
+    auditChanges: readonly AuditChange[];
+    requestType: string;
+    comment: string | null;
+    cuts: readonly Cut[];
+  },
+): Promise<void> => {
+  const codeOf = new Map(before.lines.map(({ _id, itemCode }) => [String(_id), itemCode]));
+  const cuts = decision.cuts.map(({ lineId, qty }) => ({
+    itemCode: codeOf.get(lineId.toLowerCase()),
+    qty,
+  }));
+  await recordAct(after, 'approvalDecision', [
+    ...diffChanges({ status: before.status }, { status: after.status }),
+    ...decision.auditChanges,
+    { field: 'requestType', old: null, new: decision.requestType },
+    { field: 'comment', old: null, new: decision.comment },
+    ...(cuts.length === 0 ? [] : [{ field: 'cuts', old: null, new: cuts }]),
+  ]);
+};
+
+/**
+ * A return for amendment (OD-72 B): back to draft, the reason, the round it archived and, where approvers
+ * had cut a line, its item's code with its quantity before and after, 0 for a line removed.
+ */
+export const auditMaterialRequestReturned = async (
+  before: AdministrationMaterialRequestDoc,
+  after: AdministrationMaterialRequestDoc,
+  { reason, round, folded }: { reason: string; round: number; folded: readonly FoldedLine[] },
+): Promise<void> => {
+  await recordAct(after, 'statusChange', [
+    ...diffChanges({ status: before.status }, { status: after.status }),
+    { field: 'reason', old: null, new: reason },
+    { field: 'round', old: null, new: round },
+    ...(folded.length === 0 ? [] : [{ field: 'folded', old: null, new: [...folded] }]),
+  ]);
 };
 
 /**

@@ -17,6 +17,7 @@ import {
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
   type AdministrationLineUnitDto,
+  type AdministrationMaterialRequestAwaitingDecisionDto,
   type AdministrationMaterialRequestDetailDto,
   type AdministrationMaterialRequestDto,
   type AdministrationOpeningBalanceDetailDto,
@@ -1573,11 +1574,20 @@ export const toAdministrationMaterialRequestDto = (
   version: doc.__v,
 });
 
+/** A row of what awaits a decision: the register's, with since when it waits. */
+export const toAdministrationMaterialRequestAwaitingDecisionDto = (
+  doc: AdministrationMaterialRequestDoc,
+): AdministrationMaterialRequestAwaitingDecisionDto => ({
+  ...toAdministrationMaterialRequestDto(doc),
+  waitingSince: isoOrNull(waitBeganAt(doc)),
+});
+
 /**
  * The record: the row, the request's note, its requester as HR had them, its lines, each of a draft with
  * the unit its item is counted in now, where the line's is another, and whether the item has retired since,
- * its files with their scan states, how it was cancelled, and `actions`, the server's answer for this
- * reader of what they may do now.
+ * its files with their scan states, the current round's `trail` as the engine read it for this reader, the
+ * rounds a return archived, every act's stamp, and `actions`, the server's answer for this reader of what
+ * they may do now.
  */
 export const toAdministrationMaterialRequestDetailDto = (
   doc: AdministrationMaterialRequestDoc,
@@ -1585,7 +1595,11 @@ export const toAdministrationMaterialRequestDetailDto = (
     units,
     retired,
     scanStates,
-  }: MaterialRequestRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
+    trail,
+  }: MaterialRequestRecord & {
+    scanStates: ReadonlyMap<string, ScanStatus | null>;
+    trail: ApprovalTrailDto | null;
+  },
   actions: AdministrationAvailableActionDto[],
 ): AdministrationMaterialRequestDetailDto => ({
   ...toAdministrationMaterialRequestDto(doc),
@@ -1607,6 +1621,16 @@ export const toAdministrationMaterialRequestDetailDto = (
     itemInactive: retired?.has(String(line.itemId)) ?? false,
   })),
   attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  approvalTrail: trail,
+  approvalRounds: approvalRoundsOf(doc),
+  submittedBy: idOrNull(doc.submittedBy),
+  approvedAt: isoOrNull(doc.approvedAt),
+  approvedByUserId: idOrNull(doc.approvedByUserId),
+  rejectedAt: isoOrNull(doc.rejectedAt),
+  rejectedByUserId: idOrNull(doc.rejectedByUserId),
+  returnedAt: isoOrNull(doc.returnedAt),
+  returnedByUserId: idOrNull(doc.returnedByUserId),
+  returnReason: doc.returnReason,
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,

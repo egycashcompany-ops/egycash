@@ -101,17 +101,27 @@ export const MATERIAL_REQUEST_TRANSITIONS: TransitionTable<
 ];
 
 /**
- * The acts a record offers, each with the statuses it starts from. Each joins with the slice that ships its
- * route, and a cancel's statuses with what may take a request to them: a draft's alone today.
+ * The acts a record offers, each with the statuses it starts from: a draft's edit, which has no row, and the
+ * rows above, a rung that does not settle the chain among the decisions. Each joins with its route.
  */
 export const MATERIAL_REQUEST_ACTS: readonly ActDef<
   AdministrationMaterialRequestStatus,
-  'edit' | 'cancel' | 'withdraw'
+  'edit' | 'submit' | 'decide' | 'return' | 'cancel' | 'withdraw'
 >[] = [
   { key: 'edit', from: ['draft'] },
-  { key: 'cancel', from: ['draft'] },
-  { key: 'withdraw', from: ['draft'] },
+  { key: 'submit', from: ['draft'] },
+  { key: 'decide', from: ['pendingApproval'] },
+  { key: 'return', from: ['pendingApproval'] },
+  { key: 'cancel', from: ['draft', 'pendingApproval', 'approved'] },
+  { key: 'withdraw', from: ['draft', 'pendingApproval'] },
 ];
 
 /** The key each act of the record runs under — the key `availableActions` names. */
-export const MATERIAL_REQUEST_ACT_KEYS = { edit: EDIT, cancel: CANCEL, withdraw: VIEW } as const;
+export const MATERIAL_REQUEST_ACT_KEYS = {
+  edit: EDIT,
+  submit: CREATE,
+  decide: APPROVE,
+  return: APPROVE,
+  cancel: CANCEL,
+  withdraw: VIEW,
+} as const;

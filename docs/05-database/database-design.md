@@ -1094,13 +1094,18 @@ prefixed `administration_` and their indexes are built at boot
   remainderCancelledAs: department|keeper|null, closedAt|null, + base fields }
 ```
 - What a department asks a store of its own branch for. It says what is needed and moves no stock. Since P6.1 a request
-  is written, edited and cancelled as a draft; what its submission, its decision and its issue write is in the
-  collection already, null, empty or zero, until the slices that write it.
+  is written, edited and cancelled as a draft, and since P6.2 submitted, decided, returned and cancelled; what its issue
+  and a cancel of its remainder write is in the collection already, zero or null, until the slices that write it.
 - `branchId` and `departmentId` are where its requester worked when they wrote it, the department as that branch's copy
   of it: the two scope fields. They and `requesterUserId` never change. The names beside them, the store's, the
-  items' and the requester's are copied again by each edit.
+  items' and the requester's are copied again by each edit and each submission.
 - A line is of an item kept in stock, and an item may stand on several lines, so a line's `_id` is what an edit keeps it
   by. `qty` is a whole number from 1, in the line's unit.
+- The first submission gives it its number and its `businessDate`, which it keeps when it is returned and sent again;
+  each submission pins the chain it waits on in `approvalWorkflowId` and `approvalChainShape`. A decision appends to
+  `approvalSteps`, and adds what its approver cut to the lines' `cancelledQty` in the same write. A return files the
+  round in `approvalRounds`, clears the chain, and folds the cuts: `qty` becomes what was left, `cancelledQty` zero, and
+  a line cut to nothing goes.
 - While a request stands, its items' units do not change; a cancelled draft lets go of them. A request that has not
   ended holds its store from retiring.
 - The attachments change while it is a draft and never afterwards.

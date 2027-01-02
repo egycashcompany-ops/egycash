@@ -55,6 +55,18 @@ const adjustmentIn = (warehouse: string): ExecutiveDecisionDto => ({
   },
   path: '/administration/stock-adjustments/s1',
 });
+const materialFrom = (warehouse: string): ExecutiveDecisionDto => ({
+  ...orderFrom(''),
+  requestType: 'administration.materialRequest',
+  id: 'm1',
+  number: 'MR-5',
+  detail: {
+    kind: 'materialRequest',
+    lineCount: 4,
+    warehouseName: { ar: warehouse, en: warehouse },
+  },
+  path: '/administration/material-requests/m1',
+});
 const brief = (dto = calm, isShort = false) =>
   briefDocument({ dto, decisions: { rows: [], total: 0, isShort }, appointments: [], diary: null });
 
@@ -162,6 +174,13 @@ describe('briefDocument', () => {
     expect(html).toContain(` · ${'س'.repeat(23)}…`);
     expect(html).not.toContain('س'.repeat(24));
     expect(listing(adjustmentIn('مخزن المطبوعات'))).toContain(' · مخزن المطبوعات');
+  });
+
+  it('and of a material request’s', () => {
+    const html = listing(materialFrom('س'.repeat(90)));
+    expect(html).toContain('طلب صرف، عدد البنود: 4');
+    expect(html).toContain(` · ${'س'.repeat(23)}…`);
+    expect(html).not.toContain('س'.repeat(24));
   });
 
   it('prints the first appointments of a crowded day and how many more there are', () => {

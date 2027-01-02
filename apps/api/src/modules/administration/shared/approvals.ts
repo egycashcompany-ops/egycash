@@ -104,6 +104,19 @@ registerApprovalRequestType(
   { audit: 'host' },
 );
 
+/** The material request's type (P6 plan §7.2; OD-39 A): one key, held at the level each rung names. */
+export const MATERIAL_REQUEST_APPROVAL_TYPE = 'administration.materialRequest';
+
+registerApprovalRequestType(
+  {
+    key: MATERIAL_REQUEST_APPROVAL_TYPE,
+    moduleId: 'administration',
+    name: { ar: 'طلبات الصرف', en: 'Material requests' },
+    permissionKeys: ['administrationMaterialRequest.approve'],
+  },
+  { audit: 'host' },
+);
+
 // ── The Unit ────────────────────────────────────────────────────────────────
 
 /** Where a document is filed: its branch, and the department copy it was raised in. */

@@ -135,7 +135,7 @@ describe('the declaration (P3 plan §11)', () => {
     const manifest = read('../../administration.module.ts');
     const tasks = manifest.slice(manifest.indexOf('scheduledTasks: ['));
     const entries = tasks.slice(0, tasks.indexOf('\n  ],')).split('\n    {\n').slice(1);
-    expect(entries).toHaveLength(5);
+    expect(entries).toHaveLength(6);
     const [, declaration = ''] = entries;
     expect(declaration).toContain("key: 'administration.rfqBiddingDue'");
     expect(declaration).toContain("cron: '0 6 * * *'");

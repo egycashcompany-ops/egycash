@@ -294,6 +294,10 @@ import {
   type AdministrationEventName,
   AdministrationGoodsReceiptPostedPayloadV1,
   AdministrationItemBelowMinPayloadV1,
+  AdministrationMaterialRequestApprovedPayloadV1,
+  AdministrationMaterialRequestCancelledPayloadV1,
+  AdministrationMaterialRequestRejectedPayloadV1,
+  AdministrationMaterialRequestSubmittedPayloadV1,
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
   AdministrationPurchaseOrderClosedPayloadV1,
@@ -904,13 +908,14 @@ export const EVENT_ENTITY_NAMES: Readonly<Record<string, LocalizedString>> = {
   custody: { en: 'Vault custody', ar: 'عهدة الخزينة' },
   shipmentAssignment: { en: 'Shipment assignment', ar: 'تعيين شحنة' },
 
-  // administration: the purchasing cycle's documents, in its order (P2–P4), then the stores' (P5).
+  // administration: the purchasing cycle's documents, in its order (P2–P4), then the stores' (P5, P6).
   purchaseRequest: { en: 'Purchase request', ar: 'طلب شراء' },
   rfq: { en: 'Request for quotation', ar: 'طلب عروض أسعار' },
   purchaseOrder: { en: 'Purchase order', ar: 'أمر شراء' },
   stockAdjustment: { en: 'Stock adjustment', ar: 'تسوية مخزنية' },
   goodsReceipt: { en: 'Goods receipt', ar: 'إذن استلام' },
   supplierReturn: { en: 'Supplier return', ar: 'مرتجع مشتريات' },
+  materialRequest: { en: 'Material request', ar: 'طلب صرف' },
   item: { en: 'Item', ar: 'صنف' },
 };
 
@@ -1670,8 +1675,8 @@ export const OPERATIONS_EVENT_SOURCE: EventCatalogSource = {
 // settles its chain (P2.4), its cancel with that act (P2.5); an RFQ's issue and cancel (P3.3), and
 // its award (P3.6); a purchase order's approval, rejection and cancel (P4.5a), its submission (P4.5b)
 // and its issue (P4.6); a stock adjustment's four, and an item gone down to its minimum (P5.3b); the
-// close of an order and of a request (P5.5); a supplier return's posting (P5.7b); and a goods
-// receipt's (P5.8).
+// close of an order and of a request (P5.5); a supplier return's posting (P5.7b); a goods receipt's
+// (P5.8); and a material request's four (P6.2).
 export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   Record<AdministrationEventName, z.ZodTypeAny | null>
 > = {
@@ -1696,6 +1701,10 @@ export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   [AdministrationEvents.SupplierReturnPosted]: AdministrationSupplierReturnPostedPayloadV1,
   [AdministrationEvents.GoodsReceiptPosted]: AdministrationGoodsReceiptPostedPayloadV1,
   [AdministrationEvents.ItemBelowMin]: AdministrationItemBelowMinPayloadV1,
+  [AdministrationEvents.MaterialRequestSubmitted]: AdministrationMaterialRequestSubmittedPayloadV1,
+  [AdministrationEvents.MaterialRequestApproved]: AdministrationMaterialRequestApprovedPayloadV1,
+  [AdministrationEvents.MaterialRequestRejected]: AdministrationMaterialRequestRejectedPayloadV1,
+  [AdministrationEvents.MaterialRequestCancelled]: AdministrationMaterialRequestCancelledPayloadV1,
 };
 
 export const ADMINISTRATION_EVENT_SOURCE: EventCatalogSource = {

@@ -108,9 +108,10 @@ describe('the table (P6 plan §7.2)', () => {
     expect(startsOf('cancel')).toEqual(statusesWhere(MR_CANCELLABLE));
   });
 
-  it('every row but the system’s names a key of this module, and the manifest declares all but the decision’s, which ships with it', () => {
+  it('every row but the system’s names a key of this module, and the manifest declares it', () => {
     const declared = new Set(declaredKeys());
     expect([...declared].sort()).toEqual([
+      'administrationMaterialRequest.approve',
       'administrationMaterialRequest.cancel',
       'administrationMaterialRequest.create',
       'administrationMaterialRequest.edit',
@@ -119,12 +120,7 @@ describe('the table (P6 plan §7.2)', () => {
     const undeclared = TABLE.filter((row) => !declared.has(row.permission ?? '')).map(
       (row) => `${row.action}: ${row.permission ?? 'the system’s'}`,
     );
-    expect(undeclared).toEqual([
-      'decide: administrationMaterialRequest.approve',
-      'decide: administrationMaterialRequest.approve',
-      'return: administrationMaterialRequest.approve',
-      'close: the system’s',
-    ]);
+    expect(undeclared).toEqual(['close: the system’s']);
   });
 
   it('the close, which nobody asks for, stamps its instant alone', () => {
@@ -137,13 +133,24 @@ describe('the table (P6 plan §7.2)', () => {
 });
 
 describe('the acts the record offers (P6 plan §4.4)', () => {
-  it('are the contract’s, a draft’s alone until a request can leave draft, each under its route’s key', () => {
+  it('are the contract’s, each from where its rows start, a draft’s edit beside them, under its route’s key', () => {
     expect(MATERIAL_REQUEST_ACTS.map((act) => act.key)).toEqual([
       ...ADMINISTRATION_MATERIAL_REQUEST_ACTIONS,
     ]);
-    for (const act of MATERIAL_REQUEST_ACTS) expect(act.from, act.key).toEqual(['draft']);
+    const startsOf = (test: (row: (typeof TABLE)[number]) => boolean) => [
+      ...new Set(TABLE.filter(test).map((row) => row.from)),
+    ];
+    for (const { key, from } of MATERIAL_REQUEST_ACTS) {
+      if (key === 'edit') expect(from).toEqual(statusesWhere(MR_CONTENT_EDITABLE));
+      else if (key === 'withdraw') {
+        expect(from).toEqual(startsOf((row) => row.ownWithdrawal === true));
+      } else expect(from, key).toEqual(startsOf((row) => row.action === key));
+    }
     expect(MATERIAL_REQUEST_ACT_KEYS).toEqual({
       edit: 'administrationMaterialRequest.edit',
+      submit: 'administrationMaterialRequest.create',
+      decide: 'administrationMaterialRequest.approve',
+      return: 'administrationMaterialRequest.approve',
       cancel: 'administrationMaterialRequest.cancel',
       withdraw: 'administrationMaterialRequest.view',
     });

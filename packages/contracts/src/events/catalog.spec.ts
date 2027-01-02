@@ -233,6 +233,11 @@ describe('coverage', () => {
       // P5.8: goods that came into a store on an order.
       'administration.goodsReceipt.posted',
       'administration.item.belowMin',
+      // P6.2: a material request's submission, its chain settled, and its cancel once submitted.
+      'administration.materialRequest.submitted',
+      'administration.materialRequest.approved',
+      'administration.materialRequest.rejected',
+      'administration.materialRequest.cancelled',
     ]);
     for (const name of ADMINISTRATION_EVENT_CONSTANTS) {
       expect(isCatalogedEventName(name), `${name} is not catalogued`).toBe(true);

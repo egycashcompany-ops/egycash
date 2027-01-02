@@ -1,19 +1,38 @@
-// A material request's acts (P6 plan §4). This slice ships its draft: made, edited by its requester alone,
-// and cancelled or withdrawn. Who may reach it is judged as on a purchase request, whose road it walks: the
-// key's scope finds it, the key must cover its department, and a draft is its requester's own.
+// A material request's acts (P6 plan §4, §7.2): its draft, made, edited and submitted by its requester
+// alone; its decisions and its return for amendment; its cancel, and its requester's own withdrawal. Who may
+// reach it is judged as on a purchase request, whose road it walks: the key's scope finds it, the key must
+// cover its department, and a draft is its requester's own. What the store gives out of it comes with the
+// issues.
+//
+// THE SUBMISSION IS ONE TRANSACTION. Its chain is read and its approvers found before it begins (OD-19 A);
+// the number is its first write, and one conditional write on the draft's version moves the request, so a
+// submission that loses its race gives its number back.
+//
+// A DECISION AND A RETURN ARE ONE CONDITIONAL WRITE EACH. The engine is asked once, outside any transaction,
+// and writes nothing for this type (ADR-041 decision 7); the write holds the version the act was judged at
+// and the round as it was read, so whichever act lands second misses, and is answered from the request as it
+// then stands.
 import {
+  MR_APPROVAL_PENDING,
   MR_CANCELLABLE,
   MR_CONTENT_EDITABLE,
+  formatAdministrationNumber,
   type AdministrationAvailableActionDto,
   type AdministrationLineUnitDto,
   type AdministrationMaterialRequestLineEdit,
+  type ApprovalTrailDto,
   type CancelAdministrationMaterialRequest,
   type CreateAdministrationMaterialRequest,
+  type DecideAdministrationMaterialRequest,
+  type ListAdministrationMaterialRequestsAwaitingDecisionQuery,
   type ListAdministrationMaterialRequestsQuery,
   type Paginated,
+  type ReturnAdministrationMaterialRequest,
+  type SubmitAdministrationMaterialRequest,
   type UpdateAdministrationMaterialRequest,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
+import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import {
   AppError,
   ForbiddenError,
@@ -36,38 +55,101 @@ import {
   unitsNowOf,
 } from '../../catalog/items/index';
 import { requesterNow, requesterOn } from '../../people/index';
+import { deciderNameOf, storedEntriesOf } from '../../shared/approval-trail';
+import {
+  MATERIAL_REQUEST_APPROVAL_TYPE,
+  approvalNotPending,
+  approvalNotYourStep,
+  approvalUnitOf,
+  chainForSubmission,
+  decideOnChain,
+  trailOnChain,
+} from '../../shared/approvals';
 import { branchSnap } from '../../shared/branch-snap';
 import { addDaysYmd, cairoDayStart } from '../../shared/cairo-day';
+import { nextNumber } from '../../shared/counter.model';
+import { loadOnChain, tellNextRung, type ChainDoor } from '../../shared/decision-steps';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
+import { statusesWhere } from '../../shared/lifecycle';
+import { cutsRefusal, foldCuts } from '../../shared/line-cuts';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
-import { inactiveItemsRefusal, isRequester, refuseIf } from '../../shared/refusals';
+import {
+  inactiveItemsRefusal,
+  isRequester,
+  refuseIf,
+  rejectionReasonRefusal,
+} from '../../shared/refusals';
+import { pairA1Of, separationOfDutiesRefusal } from '../../shared/separation-of-duties';
 import { runAdministrationHook } from '../../shared/test-hooks';
 import { cancelAuthorityOf } from '../../shared/withdrawal';
 import {
+  materialRequestApprovers,
+  materialRequestSubject,
+  materialRequestTrail,
+  requestTypeOf,
+} from './material-request-approval';
+import {
   auditMaterialRequestCancelled,
   auditMaterialRequestCreated,
+  auditMaterialRequestDecided,
   auditMaterialRequestEdited,
+  auditMaterialRequestReturned,
+  auditMaterialRequestSubmitted,
 } from './material-request-audit';
+import {
+  announceMaterialRequestApproved,
+  announceMaterialRequestCancelled,
+  announceMaterialRequestRejected,
+  announceMaterialRequestSubmitted,
+} from './material-request-events';
+import {
+  notifyApproved,
+  notifyAwaitingDecision,
+  notifyCancelled,
+  notifyRejected,
+  notifyReturned,
+  notifyStuck,
+  notifyUnissuedCancelled,
+} from './material-request-notices';
 import {
   cancelAuthorityRefusal,
   cancelRuleRefusal,
   draftLinesRefusal,
   invalidTransition,
+  issuedRefusal,
   materialRequestActions,
+  submitProblem,
 } from './material-request-rules';
 import { filingPlaceOf, storeToAsk } from './material-request-warehouses';
 import {
   type AdministrationMaterialRequestDoc,
   type AdministrationMaterialRequestLineSub,
 } from './material-request.model';
-import { administrationMaterialRequestRepository as repository } from './material-request.repository';
+import {
+  administrationMaterialRequestRepository as repository,
+  type CancelSet,
+  type DecisionSet,
+} from './material-request.repository';
 
 const VIEW = 'administrationMaterialRequest.view';
+const CREATE = 'administrationMaterialRequest.create';
 const EDIT = 'administrationMaterialRequest.edit';
+const APPROVE = 'administrationMaterialRequest.approve';
 const CANCEL = 'administrationMaterialRequest.cancel';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
+
+/** How a decision and a return reach it. */
+const ON_CHAIN: ChainDoor<
+  AdministrationMaterialRequestDoc['status'],
+  AdministrationMaterialRequestDoc
+> = {
+  name: 'material request',
+  approve: APPROVE,
+  pending: MR_APPROVAL_PENDING,
+  find: (id, scope) => repository.findById(id, scope),
+};
 
 /** The requests' yearly counters, each raised outside the transaction that takes a number. */
 const ensureSeriesCounter = seriesCounterOf(repository);
@@ -127,12 +209,59 @@ class AdministrationMaterialRequestService {
   }
 
   /**
-   * The request as `get` finds it for this reader, or null where it would 404. A write's answer asks it
-   * too: a role may hold `.create` without a key that reads, and the answer to a write must not be the read
-   * that gate refuses.
+   * The request as `get` finds it for this reader, under `.view` and then `.approve`, each with its own
+   * scope, or null where it would 404. A write's answer asks it too: a role may hold `.create`, or the
+   * override that decides, without a key that reads, and the answer to a write must not be the read that
+   * gate refuses.
    */
   async readable(id: string, ctx: AuthContext): Promise<AdministrationMaterialRequestDoc | null> {
-    return hasPermission(ctx, VIEW) ? repository.findById(id, scopeSelector(ctx, VIEW)) : null;
+    for (const key of [VIEW, APPROVE]) {
+      if (!hasPermission(ctx, key)) continue;
+      const doc = await repository.findById(id, scopeSelector(ctx, key));
+      if (doc !== null) return doc;
+    }
+    return null;
+  }
+
+  /** The current round as this reader sees it, or null while it has none (`materialRequestTrail`). */
+  async trailFor(
+    doc: AdministrationMaterialRequestDoc,
+    ctx: AuthContext,
+  ): Promise<ApprovalTrailDto | null> {
+    return materialRequestTrail(doc, ctx);
+  }
+
+  /** What awaits a decision within the reader's `.approve` reach, the oldest submission first. */
+  async awaitingDecision(
+    { page, pageSize }: ListAdministrationMaterialRequestsAwaitingDecisionQuery,
+    ctx: AuthContext,
+  ): Promise<Paginated<AdministrationMaterialRequestDoc>> {
+    return repository.list({
+      filter: { status: { $in: statusesWhere(MR_APPROVAL_PENDING) } },
+      page,
+      pageSize,
+      sortBy: 'submittedAt',
+      sortDir: 'asc',
+      sortableFields: ['submittedAt'],
+      scope: scopeSelector(ctx, APPROVE),
+    });
+  }
+
+  /** Whom the request waits on now, or null once it waits on nobody (`material-request-desk.ts`). */
+  async awaitedApprovers(id: string): Promise<string[] | null> {
+    const doc = await repository.findById(id);
+    if (doc === null || !MR_APPROVAL_PENDING[doc.status]) return null;
+    return (await materialRequestApprovers(doc)) ?? [];
+  }
+
+  /**
+   * Whether `.view`'s own scope finds the request: the cancel's route gate and its first read. Read, not
+   * reckoned, for the record opens through `.approve` too; and asked only where a cancel or a withdrawal
+   * could be offered.
+   */
+  async viewReads(doc: AdministrationMaterialRequestDoc, ctx: AuthContext): Promise<boolean> {
+    if (!MR_CANCELLABLE[doc.status] || !hasPermission(ctx, VIEW)) return false;
+    return (await repository.findById(String(doc._id), scopeSelector(ctx, VIEW))) !== null;
   }
 
   /**
@@ -146,16 +275,25 @@ class AdministrationMaterialRequestService {
     return { units: unitsNowOf(items), retired: new Set(retired.map(([id]) => id)) };
   }
 
-  /** What this reader may do with the request now (P6 plan §4.4). */
-  async actionsFor(
+  /**
+   * What this reader may do with the request now (P6 plan §4.4), `trail` and `viewReads` being what the
+   * methods of those names answered them.
+   */
+  actionsFor(
     doc: AdministrationMaterialRequestDoc,
     ctx: AuthContext,
-  ): Promise<AdministrationAvailableActionDto[]> {
+    trail: ApprovalTrailDto | null,
+    viewReads: boolean,
+  ): AdministrationAvailableActionDto[] {
     const branchId = String(doc.branchId);
     const departmentId = String(doc.departmentId);
     return materialRequestActions({
       status: doc.status,
+      lines: doc.lines,
       requesterUserId: doc.requesterUserId,
+      createdBy: doc.createdBy,
+      submittedBy: doc.submittedBy,
+      approvalSteps: doc.approvalSteps,
       userId: ctx.userId,
       holds: (key) => hasPermission(ctx, key),
       covers: (key) => keyCoversUnit(ctx, key, branchId, departmentId),
@@ -164,7 +302,8 @@ class AdministrationMaterialRequestService {
         const reach = selectorBranches(scopeSelector(ctx, key));
         return reach === 'all' || reach.includes(branchId);
       },
-      viewReads: MR_CANCELLABLE[doc.status] && (await this.readable(String(doc._id), ctx)) !== null,
+      viewReads,
+      trail,
     });
   }
 
@@ -214,17 +353,7 @@ class AdministrationMaterialRequestService {
     input: UpdateAdministrationMaterialRequest,
     ctx: AuthContext,
   ): Promise<AdministrationMaterialRequestDoc> {
-    const scope = scopeSelector(ctx, EDIT);
-    const before = await repository.findById(id, scope);
-    if (before === null) throw new NotFoundError('material request not found');
-    if (!keyCoversUnit(ctx, EDIT, String(before.branchId), String(before.departmentId))) {
-      throw new ForbiddenError(`${EDIT} does not cover this material request's department`);
-    }
-    if (!isRequester(before, ctx.userId)) {
-      throw new ForbiddenError('a draft is edited by its requester alone');
-    }
-    if (!MR_CONTENT_EDITABLE[before.status]) throw invalidTransition(before.status);
-    assertCurrentVersion(before, input.version);
+    const { before, scope } = await this.ownDraft(EDIT, id, input, ctx);
     const branchId = String(before.branchId);
     const store = await storeToAsk(input.warehouseId ?? String(before.warehouseId), branchId);
     const lines =
@@ -254,9 +383,170 @@ class AdministrationMaterialRequestService {
   }
 
   /**
+   * A draft sent to its chain (row 2): asked again whether it may stand as it is stored, its store, then
+   * its items, then the units they are counted in, and then whether anybody can decide it. It takes its
+   * number at the first submission alone, and is stored with its chain as it was read here: one edited in
+   * between applies to the next submission.
+   */
+  async submit(
+    id: string,
+    input: SubmitAdministrationMaterialRequest,
+    ctx: AuthContext,
+  ): Promise<AdministrationMaterialRequestDoc> {
+    const { before, scope } = await this.ownDraft(CREATE, id, input, ctx);
+    const branchId = String(before.branchId);
+    const store = await storeToAsk(String(before.warehouseId), branchId);
+    const lines = await this.linesToSubmit(before.lines);
+    // Whoever submits it is its requester, so nobody the pairs bar is counted among its approvers.
+    const { pin, approvers } = await chainForSubmission(
+      MATERIAL_REQUEST_APPROVAL_TYPE,
+      await approvalUnitOf(before),
+      pairA1Of({ ...before, submittedBy: ctx.userId }),
+    );
+    const [requester, branch] = await Promise.all([requesterNow(before), branchSnap(branchId)]);
+
+    // One instant for the stamp, the business date and the number's year (OD-57 A).
+    const submittedAt = new Date();
+    const numbering =
+      before.number === null ? documentNumberAt('materialRequest', submittedAt) : null;
+    await repository.ensureCollection();
+    if (numbering !== null) await ensureSeriesCounter(numbering.series);
+    await runAdministrationHook('materialRequest.submit.beforeWrite');
+    const after = await unitOfWork(async (session) => {
+      const taken: Partial<AdministrationMaterialRequestDoc> = {};
+      if (numbering !== null) {
+        const { kind, year, key } = numbering.series;
+        taken.number = formatAdministrationNumber(kind, year, await nextNumber(key, session));
+        taken.businessDate = numbering.businessDate;
+      }
+      return repository.updateById(
+        id,
+        {
+          status: 'pendingApproval',
+          ...taken,
+          approvalRequestType: MATERIAL_REQUEST_APPROVAL_TYPE,
+          approvalWorkflowId: new Types.ObjectId(pin.workflowId),
+          approvalChainShape: [...pin.steps],
+          approvalSteps: [],
+          submittedAt,
+          submittedBy: new Types.ObjectId(ctx.userId),
+          warehouse: { code: store.snap.code, name: store.snap.name },
+          lines,
+          branch,
+          ...requester,
+        },
+        { by: ctx.userId, version: input.version, scope, session },
+      );
+    });
+
+    await auditMaterialRequestSubmitted(before, after);
+    await notifyAwaitingDecision(after, approvers);
+    await announceMaterialRequestSubmitted(after);
+    return after;
+  }
+
+  /**
+   * One decision on the rung the engine gives the caller (rows 3 and 4), with the cuts an approval may make:
+   * they only lower a line, and never the whole of every line. A rung that leaves another to come keeps the
+   * status.
+   */
+  async decide(
+    id: string,
+    input: DecideAdministrationMaterialRequest,
+    ctx: AuthContext,
+  ): Promise<AdministrationMaterialRequestDoc> {
+    const { before, scope } = await loadOnChain(ON_CHAIN, id, input, ctx);
+    refuseIf(separationOfDutiesRefusal(before, ctx.userId, 'decide'));
+    const { decision: word, comment, cuts = [] } = input;
+    refuseIf(rejectionReasonRefusal(input));
+    refuseIf(cutsRefusal(before.lines, cuts));
+    const subject = await materialRequestSubject(before);
+    const decision = await decideOnChain(subject, ctx, { decision: word, comment }, before.status);
+
+    const at = decision.entries.at(-1)?.decidedAt ?? new Date();
+    const by = new Types.ObjectId(ctx.userId);
+    const set: DecisionSet =
+      decision.status === 'approved'
+        ? { status: 'approved', approvedAt: at, approvedByUserId: by }
+        : decision.status === 'rejected'
+          ? { status: 'rejected', rejectedAt: at, rejectedByUserId: by }
+          : {};
+
+    await repository.ensureCollection();
+    await runAdministrationHook('materialRequest.decide.beforeWrite');
+    const after = await repository.appendDecision(
+      id,
+      { version: input.version, entries: before.approvalSteps.length },
+      {
+        set,
+        entries: storedEntriesOf(before, decision, deciderNameOf(ctx)),
+        cuts: cuts.map(({ lineId, qty }) => ({ lineId: new Types.ObjectId(lineId), qty })),
+      },
+      ctx.userId,
+      scope,
+    );
+    if (after === null) throw await this.chainMiss(id, scope);
+
+    await auditMaterialRequestDecided(before, after, {
+      auditChanges: decision.auditChanges,
+      requestType: requestTypeOf(before),
+      comment,
+      cuts,
+    });
+    await this.tellAfterDecision(after);
+    return after;
+  }
+
+  /**
+   * A return for amendment (row 5): a draft again, under its number, for whoever stands on its chain or may
+   * step into it. Its round is archived and its pin goes with it; what the approvers cut is folded into the
+   * quantities, and a line cut to nothing is gone (PRQ-1). It is no event.
+   */
+  async returnForAmendment(
+    id: string,
+    { version, reason }: ReturnAdministrationMaterialRequest,
+    ctx: AuthContext,
+  ): Promise<AdministrationMaterialRequestDoc> {
+    const { before, scope } = await loadOnChain(ON_CHAIN, id, { version }, ctx);
+    refuseIf(separationOfDutiesRefusal(before, ctx.userId, 'return'));
+    const trail = await trailOnChain(await materialRequestSubject(before), ctx);
+    if (!trail.viewerMayDecide && !trail.viewerMayOverride) throw approvalNotYourStep();
+    const { lines, folded } = foldCuts(before.lines);
+    const at = new Date();
+    const round = before.approvalRounds.length + 1;
+
+    await repository.ensureCollection();
+    await runAdministrationHook('materialRequest.return.beforeWrite');
+    const after = await repository.archiveRound(
+      id,
+      { version, entries: before.approvalSteps.length },
+      {
+        set: {
+          status: 'draft',
+          lines,
+          approvalWorkflowId: null,
+          approvalChainShape: [],
+          returnedAt: at,
+          returnedByUserId: new Types.ObjectId(ctx.userId),
+          returnReason: reason,
+        },
+        round: { round, endedBy: 'returned', at, steps: before.approvalSteps },
+      },
+      ctx.userId,
+      scope,
+    );
+    if (after === null) throw await this.chainMiss(id, scope);
+
+    await auditMaterialRequestReturned(before, after, { reason, round, folded });
+    await notifyReturned(after);
+    return after;
+  }
+
+  /**
    * A cancel, or the requester's own withdrawal (rows 6 to 8): the request is found under `.view`, and then
-   * the caller either holds `.cancel` over its department or is its requester. A draft's alone until a
-   * request can leave draft.
+   * the caller either holds `.cancel` over its department or is its requester, who withdraws it before the
+   * round's first decision. Something issued refuses it. A draft's tells nobody and is no event; of any
+   * other, whoever it waited on is told, and its requester when somebody else ended it.
    */
   async cancel(
     id: string,
@@ -290,44 +580,117 @@ class AdministrationMaterialRequestService {
         reason: input.reason,
       }),
     );
+    refuseIf(issuedRefusal(before.lines));
 
+    const set: CancelSet = {
+      status: 'cancelled',
+      cancelledAt: new Date(),
+      cancelledByUserId: new Types.ObjectId(ctx.userId),
+      cancelReason: input.reason ?? null,
+    };
     await repository.ensureCollection();
     await runAdministrationHook('materialRequest.cancel.beforeWrite');
-    const after = await this.cancelDraft(id, input, ctx, scope);
+    const wasDraft = MR_CONTENT_EDITABLE[before.status];
+    const after = wasDraft
+      ? await this.cancelDraft(id, set, input.version, ctx, scope)
+      : await repository.cancelWrite(id, input.version, set, ctx.userId, scope);
+    if (after === null) throw await this.cancelMiss(id, scope);
+
     await auditMaterialRequestCancelled(before, after);
+    if (wasDraft) return after;
+    if (MR_APPROVAL_PENDING[before.status]) {
+      await notifyCancelled(after, await this.waitedOn(after));
+    }
+    await notifyUnissuedCancelled(after, ctx.userId);
+    await announceMaterialRequestCancelled(after);
     return after;
   }
 
   /**
+   * The caller's own draft, for its edit or its submission: found under the key's scope (404), within its
+   * cover and theirs alone (403), still a draft (422), at the version they saw (409).
+   */
+  private async ownDraft(
+    key: string,
+    id: string,
+    { version }: { version: number },
+    ctx: AuthContext,
+  ): Promise<{ before: AdministrationMaterialRequestDoc; scope: ScopeSelector }> {
+    const scope = scopeSelector(ctx, key);
+    const before = await repository.findById(id, scope);
+    if (before === null) throw new NotFoundError('material request not found');
+    if (!keyCoversUnit(ctx, key, String(before.branchId), String(before.departmentId))) {
+      throw new ForbiddenError(`${key} does not cover this material request's department`);
+    }
+    if (!isRequester(before, ctx.userId)) {
+      throw new ForbiddenError('a draft is edited and submitted by its requester alone');
+    }
+    if (!MR_CONTENT_EDITABLE[before.status]) throw invalidTransition(before.status);
+    assertCurrentVersion(before, version);
+    return { before, scope };
+  }
+
+  /**
    * A draft's cancel: the draft's own versioned update, under its draft condition. That condition is the
-   * edit's and not the cancel's, so its miss is read again in the cancel's own words: 404 once the scope no
-   * longer finds it, 422 once its status defines no cancel, else 409.
+   * edit's and not the cancel's, so its miss is read again in the cancel's own words.
    */
   private async cancelDraft(
     id: string,
-    { version, reason }: CancelAdministrationMaterialRequest,
+    set: CancelSet,
+    version: number,
     ctx: AuthContext,
     scope: ScopeSelector,
   ): Promise<AdministrationMaterialRequestDoc> {
     try {
-      return await repository.updateById(
-        id,
-        {
-          status: 'cancelled',
-          cancelledAt: new Date(),
-          cancelledByUserId: new Types.ObjectId(ctx.userId),
-          cancelReason: reason ?? null,
-        },
-        { by: ctx.userId, version, scope },
-      );
+      return await repository.updateById(id, set, { by: ctx.userId, version, scope });
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
-      const current = await repository.findById(id, scope);
-      if (current === null) throw new NotFoundError('material request not found');
-      throw MR_CANCELLABLE[current.status]
-        ? new StaleDocumentError()
-        : invalidTransition(current.status);
+      throw await this.cancelMiss(id, scope);
     }
+  }
+
+  /**
+   * Why a cancel's write matched nothing, from the request as it stands: 404 once the scope no longer finds
+   * it, 422 once its status defines no cancel or something of it was issued, else 409.
+   */
+  private async cancelMiss(id: string, scope: ScopeSelector): Promise<AppError> {
+    const current = await repository.findById(id, scope);
+    if (current === null) return new NotFoundError('material request not found');
+    if (!MR_CANCELLABLE[current.status]) return invalidTransition(current.status);
+    return issuedRefusal(current.lines) ?? new StaleDocumentError();
+  }
+
+  /** The same of a decision's or a return's: 404, 422 once it awaits no decision, else 409. */
+  private async chainMiss(id: string, scope: ScopeSelector): Promise<AppError> {
+    const current = await repository.findById(id, scope);
+    if (current === null) return new NotFoundError('material request not found');
+    return MR_APPROVAL_PENDING[current.status]
+      ? new StaleDocumentError()
+      : approvalNotPending(current.status);
+  }
+
+  /** Whom a request that was just cancelled waited on; nobody when that cannot be read, for it is ended. */
+  private async waitedOn(doc: AdministrationMaterialRequestDoc): Promise<string[]> {
+    return (await materialRequestApprovers(doc).catch(() => null)) ?? [];
+  }
+
+  /** Who hears of a decision, after its commit: its requester once the chain settled it, else the next rung. */
+  private async tellAfterDecision(doc: AdministrationMaterialRequestDoc): Promise<void> {
+    if (doc.status === 'approved') {
+      await notifyApproved(doc);
+      await announceMaterialRequestApproved(doc);
+      return;
+    }
+    if (doc.status === 'rejected') {
+      await notifyRejected(doc);
+      await announceMaterialRequestRejected(doc);
+      return;
+    }
+    await tellNextRung(doc, {
+      approversOf: materialRequestApprovers,
+      awaiting: notifyAwaitingDecision,
+      stuck: notifyStuck,
+    });
   }
 
   /**
@@ -374,6 +737,38 @@ class AdministrationMaterialRequestService {
     });
     refuseIf(unitChangedRefusal(outdated));
     return lines.filter((line) => line !== null);
+  }
+
+  /**
+   * The lines as they go to the approvers: each item in use and kept by a store today, called what it is
+   * called now, and still counted in the unit its quantity was written in.
+   */
+  private async linesToSubmit(
+    stored: readonly AdministrationMaterialRequestLineSub[],
+  ): Promise<AdministrationMaterialRequestLineSub[]> {
+    const items = await itemSnapsOf(stored.map(({ itemId }) => String(itemId)));
+    const wanted = stored.map((line) => ({ line, named: items.get(String(line.itemId)) }));
+    refuseIf(
+      submitProblem(
+        wanted.map(({ named }) => ({
+          item:
+            named === undefined
+              ? null
+              : {
+                  isActive: itemActiveFor(named.item, 'newReference'),
+                  stockTracked: named.snap.stockTracked,
+                },
+        })),
+      ),
+    );
+    const outdated: number[] = [];
+    const lines = wanted.map(({ line, named }, i) => {
+      const copy = named === undefined ? null : itemCopyOf(named, line.unitId);
+      if (copy === null) outdated.push(i);
+      return { ...line, ...copy };
+    });
+    refuseIf(unitChangedRefusal(outdated));
+    return lines;
   }
 
   /** A draft's lines as they stand, each with its item as it is called now, in the unit it was written in. */

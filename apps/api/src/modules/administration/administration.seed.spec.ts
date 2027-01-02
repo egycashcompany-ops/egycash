@@ -502,6 +502,95 @@ describe('the notices of a stock adjustment (P5 plan §11.1; P5.11a)', () => {
   });
 });
 
+describe('the notices of a material request (P6 plan §11.1; P6.2)', () => {
+  // Word for word, as the adjustment's are.
+  it.each([
+    [
+      'MaterialRequestAwaitingDecision',
+      'approval',
+      ['طلب صرف بانتظار قرارك', 'طلب الصرف {{number}} بانتظار قرارك.'],
+      [
+        'Material request awaiting your decision',
+        'Material request {{number}} is awaiting your decision.',
+      ],
+    ],
+    [
+      'MaterialRequestReminder',
+      'approval',
+      ['طلب صرف ما زال بانتظار قرارك', 'طلب الصرف {{number}} ما زال بانتظار قرارك.'],
+      [
+        'Material request still awaiting your decision',
+        'Material request {{number}} is still awaiting your decision.',
+      ],
+    ],
+    [
+      'MaterialRequestStuck',
+      'approval',
+      [
+        'طلب صرف لا يوجد من يبت فيه',
+        'طلب الصرف {{number}} متوقف، ولا يوجد الآن في سلسلة اعتماده من يستطيع البت فيه.',
+      ],
+      [
+        'Material request with nobody to decide it',
+        'Material request {{number}} is waiting, and nobody on its approval chain can decide it now.',
+      ],
+    ],
+    [
+      'MaterialRequestApproved',
+      'workflow',
+      ['تم اعتماد طلب صرف', 'تم اعتماد طلب الصرف {{number}}.'],
+      ['Material request approved', 'Material request {{number}} was approved.'],
+    ],
+    [
+      'MaterialRequestRejected',
+      'workflow',
+      ['تم رفض طلب صرف', 'تم رفض طلب الصرف {{number}}.'],
+      ['Material request rejected', 'Material request {{number}} was rejected.'],
+    ],
+    [
+      'MaterialRequestReturned',
+      'workflow',
+      ['أُعيد طلب صرف للتعديل', 'أُعيد إليك طلب الصرف {{number}} لتعديله.'],
+      [
+        'Material request returned for amendment',
+        'Material request {{number}} was returned to you for amendment.',
+      ],
+    ],
+    [
+      'MaterialRequestCancelled',
+      'workflow',
+      ['تم إلغاء طلب صرف', 'تم إلغاء طلب الصرف {{number}} الذي كان بانتظار قرارك.'],
+      [
+        'Material request cancelled',
+        'Material request {{number}}, which was awaiting your decision, was cancelled.',
+      ],
+    ],
+    [
+      'MaterialRequestUnissuedCancelled',
+      'workflow',
+      [
+        'أُلغي ما لم يُصرف من طلبك',
+        'أُلغيت من طلب الصرف {{number}} كميات لم تُصرف، وتعرض صفحته السبب.',
+      ],
+      [
+        'What was not issued of your request was cancelled',
+        'Quantities of material request {{number}} that had not been issued were cancelled. Its record shows the reason.',
+      ],
+    ],
+  ])(
+    '%s is seeded in-app and by email, in its category, interpolating the number alone, in the plan’s own words',
+    (member, category, ar, en) => {
+      expect(wordsOf(member)).toEqual({ ar, en });
+      expect(ensured(member)).toEqual({
+        variables: ['number', 'number'],
+        declared: true,
+        category,
+        channels: true,
+      });
+    },
+  );
+});
+
 describe('the notices of an order’s deliveries (P5 plan §11.1; P5.11b)', () => {
   // Word for word, as the adjustment's are.
   it.each([

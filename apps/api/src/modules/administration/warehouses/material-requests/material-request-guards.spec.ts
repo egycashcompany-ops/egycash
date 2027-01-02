@@ -1,7 +1,8 @@
 // The material request's source-scan guards (P6 plan §12.1), in the shape of the stock adjustment's. Each
 // holds a rule no type can: a status written from a second place, a write that skips its version, its key's
 // scope or its draft condition, a filter that spells statuses a guard set already names, a place or a unit
-// taken from a body, or an act that answers in another order than the plan's §4.2.
+// taken from a body, an act that answers in another order than the plan's §4.2, or the engine asked from
+// inside a transaction.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,13 +69,18 @@ describe('one writer of a request’s status (spec 9)', () => {
 
   it('inside the feature every write is the service’s but the files’ links, and none is raw', () => {
     const calls =
-      /\brepository\.(create|updateById|appendDecision|archiveRound|softDeleteById|restoreById|createManyUnordered)\(/;
+      /\brepository\.(create|updateById|appendDecision|archiveRound|cancelWrite|softDeleteById|restoreById|createManyUnordered)\(/;
     const links = /\brepository\.(pushAttachment|pullAttachment)\(/;
     const raw = /\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/;
     const feature = sources().filter((file) => file.startsWith(FEATURE));
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
     expect(feature.filter((file) => links.test(read(file)))).toEqual([FILES]);
-    expect(feature.filter((file) => raw.test(read(file)))).toEqual([]);
+    // One raw write, the repository's own: the cancel of a request past draft.
+    expect(feature.filter((file) => raw.test(read(file)))).toEqual([REPOSITORY]);
+    expect(repository.match(/\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g)).toEqual([
+      '.findOneAndUpdate(',
+    ]);
+    expect(body(repository, 'async cancelWrite')).toContain('.findOneAndUpdate(');
     for (const link of ['async pushAttachment', 'async pullAttachment']) {
       expect(body(repository, link), link).toContain('return writeLink(');
       expect(body(repository, link), link).toContain('this.draftAt(id, version, scope, {');
@@ -85,9 +91,19 @@ describe('one writer of a request’s status (spec 9)', () => {
 
   it('writes a status where an act of the table does, each once', () => {
     const written = (text: string) => [...text.matchAll(/\bstatus: '(\w+)'/g)].map((m) => m[1]);
-    expect(written(service)).toEqual(['draft', 'cancelled']);
+    expect(written(service)).toEqual([
+      'draft',
+      'pendingApproval',
+      'approved',
+      'rejected',
+      'draft',
+      'cancelled',
+    ]);
     expect(written(method('create'))).toEqual(['draft']);
-    expect(written(body(service, 'private async cancelDraft'))).toEqual(['cancelled']);
+    expect(written(method('submit'))).toEqual(['pendingApproval']);
+    expect(written(method('decide'))).toEqual(['approved', 'rejected']);
+    expect(written(method('returnForAmendment'))).toEqual(['draft']);
+    expect(written(method('cancel'))).toEqual(['cancelled']);
     // What the store gave out of it moves with the store's own act: a draft only starts at nothing.
     expect([...service.matchAll(/\bissueStatus: '(\w+)'/g)].map((m) => m[1])).toEqual([
       'notIssued',
@@ -119,7 +135,38 @@ describe('a write’s statuses come from a guard set (specs 8 and 13)', () => {
     );
   });
 
+  it('the cancel past draft holds the version, what may be cancelled and nothing issued in its filter', () => {
+    const write = body(repository, 'async cancelWrite');
+    inOrder(write, [
+      'this.baseFilter(scope, {',
+      '__v: version,',
+      'status: { $in: statusesWhere(MR_CANCELLABLE) },',
+      'lines: { $not: { $elemMatch: { issuedQty: { $gt: 0 } } } },',
+      '$set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 }',
+    ]);
+    expect(service).toContain(
+      'await repository.cancelWrite(id, input.version, set, ctx.userId, scope)',
+    );
+  });
+
+  it('a decision and a return write on the version they were judged at and the round as it was read', () => {
+    for (const [name, write, version] of [
+      ['decide', 'repository.appendDecision(', 'version: input.version'],
+      ['returnForAmendment', 'repository.archiveRound(', 'version'],
+    ] as const) {
+      const act = method(name);
+      expect(act.slice(act.indexOf(write)), name).toContain(
+        `{ ${version}, entries: before.approvalSteps.length },`,
+      );
+    }
+    // What the chain's write asks of the version, the pending set and the round is every document's, in
+    // `shared/approval-host.ts`; the repository hands it on, and names no status.
+    expect(body(repository, 'async appendDecision')).toContain('return this.appendToRound(');
+    expect(body(repository, 'async archiveRound')).toContain('return this.archiveAndSet(');
+  });
+
   it('no filter spells a status but the one a cancelled draft is told apart by', () => {
+    // The sets a decision and a return hand in are typed by the names of their fields, and no more.
     const spelled = ADMINISTRATION_MATERIAL_REQUEST_STATUSES.filter((status) =>
       repository.includes(`'${status}'`),
     );
@@ -144,6 +191,8 @@ describe('what a body cannot say', () => {
     expect(create).toContain('requesterUserId: new Types.ObjectId(ctx.userId),');
     expect(service.match(/itemCopyOf\([^)]*\)/g)).toEqual([
       'itemCopyOf(named, unitId, kept)',
+      // A submission compares the line's unit with the item's own of today; a save keeps what it had.
+      'itemCopyOf(named, line.unitId)',
       'itemCopyOf(named, line.unitId, line)',
     ]);
   });
@@ -165,13 +214,14 @@ describe('what a body cannot say', () => {
 });
 
 describe('every write is version-checked, and answers in one order (spec 10; P6 plan §4.2)', () => {
-  it('both writes carry the body’s version and the act’s own scope', () => {
+  it('every versioned write carries the body’s version and the act’s own scope: the edit, the submission, a draft’s cancel', () => {
     const updates = service.split('repository.updateById(').slice(1);
-    expect(updates).toHaveLength(2);
+    expect(updates).toHaveLength(3);
     expect(updates[0]).toMatch(
       /^id, set, \{\s*by: ctx\.userId,\s*version: input\.version,\s*scope,/,
     );
-    expect(updates[1]).toContain('{ by: ctx.userId, version, scope },');
+    expect(updates[1]).toContain('{ by: ctx.userId, version: input.version, scope, session },');
+    expect(updates[2]).toMatch(/^id, set, \{ by: ctx\.userId, version, scope \}\)/);
   });
 
   it('a create answers where its caller works, then the store, then its lines, and then writes', () => {
@@ -200,19 +250,125 @@ describe('every write is version-checked, and answers in one order (spec 10; P6 
     expect(fn(stores, 'branchOfDraft')).toContain('findById(id, scopeSelector(ctx, EDIT))');
   });
 
-  it('an edit answers reach, whose draft it is, its status, its version, then its rules, and then writes', () => {
-    inOrder(method('update'), [
+  it('a draft’s two acts answer reach, whose draft it is, its status and its version, each under its own key', () => {
+    inOrder(body(service, 'private async ownDraft'), [
+      'scopeSelector(ctx, key)',
       'repository.findById(id, scope)',
       "new NotFoundError('material request not found')",
-      'keyCoversUnit(ctx, EDIT,',
+      'keyCoversUnit(ctx, key,',
       'isRequester(before, ctx.userId)',
       'MR_CONTENT_EDITABLE[before.status]',
-      'assertCurrentVersion(before, input.version)',
+      'assertCurrentVersion(before, version)',
+    ]);
+    expect(method('update')).toContain('await this.ownDraft(EDIT, id, input, ctx);');
+    expect(method('submit')).toContain('await this.ownDraft(CREATE, id, input, ctx);');
+  });
+
+  it('an edit then answers its rules, and then writes', () => {
+    inOrder(method('update'), [
+      'this.ownDraft(',
       'storeToAsk(',
       'this.linesFrom(',
       'repository.ensureCollection()',
       'repository.updateById(',
       'auditMaterialRequestEdited(',
+    ]);
+  });
+
+  it('a submission then answers its store, its items, their units, and whether anybody can decide it, and then writes', () => {
+    const submit = method('submit');
+    inOrder(submit, [
+      'this.ownDraft(',
+      'storeToAsk(String(before.warehouseId), branchId)',
+      'this.linesToSubmit(before.lines)',
+      'chainForSubmission(',
+      'repository.ensureCollection()',
+      'ensureSeriesCounter(',
+      "runAdministrationHook('materialRequest.submit.beforeWrite')",
+      'unitOfWork(',
+      'auditMaterialRequestSubmitted(',
+      'notifyAwaitingDecision(',
+      'announceMaterialRequestSubmitted(',
+    ]);
+    inOrder(body(service, 'private async linesToSubmit'), [
+      'itemSnapsOf(',
+      'submitProblem(',
+      'itemCopyOf(named, line.unitId)',
+      'unitChangedRefusal(outdated)',
+    ]);
+    // A submission before its first number takes one, as the transaction's first write, so a lost race
+    // gives it back; and nothing is told, nor the engine asked, from inside it, for it may run again.
+    const start = submit.indexOf('unitOfWork(async (session) => {');
+    const block = submit.slice(start, submit.indexOf('\n    });\n', start));
+    inOrder(block, [
+      'await nextNumber(key, session)',
+      'repository.updateById(',
+      'scope, session }',
+    ]);
+    expect(block).not.toMatch(
+      /audit[A-Za-z]*\(|notify[A-Za-z]*\(|announce[A-Za-z]*\(|chainForSubmission\(|OnChain\(/,
+    );
+  });
+
+  it('a decision and a return start from what waits on one, under the key that approves or the override', () => {
+    const door = service.slice(service.indexOf('const ON_CHAIN: ChainDoor<'));
+    const bound = door.slice(0, door.indexOf('\n};\n'));
+    expect(bound).toContain('approve: APPROVE,');
+    expect(bound).toContain('pending: MR_APPROVAL_PENDING,');
+    expect(bound).toContain('find: (id, scope) => repository.findById(id, scope),');
+  });
+
+  it('a decision answers reach, the status, the version, the pairs, its rules, then the engine and its write', () => {
+    inOrder(method('decide'), [
+      // The status, then the version: `shared/decision-steps.spec.ts`.
+      'await loadOnChain(ON_CHAIN, id, input, ctx)',
+      "separationOfDutiesRefusal(before, ctx.userId, 'decide')",
+      'rejectionReasonRefusal(input)',
+      'cutsRefusal(before.lines, cuts)',
+      'materialRequestSubject(before)',
+      'decideOnChain(',
+      'repository.ensureCollection()',
+      "runAdministrationHook('materialRequest.decide.beforeWrite')",
+      'repository.appendDecision(',
+      'auditMaterialRequestDecided(',
+      'this.tellAfterDecision(',
+    ]);
+    // Decided once, outside any transaction, and through the adapter alone.
+    expect(service.match(/\bdecideOnChain\(/g)).toHaveLength(1);
+    expect(service.match(/\bunitOfWork\(/g)).toHaveLength(1);
+    expect(service).not.toMatch(/\bapprovalService\b|platform\/approvals/);
+  });
+
+  it('a return answers the same, by pair A1 alone, then the reader’s place on the chain, and then writes', () => {
+    inOrder(method('returnForAmendment'), [
+      'await loadOnChain(ON_CHAIN, id, { version }, ctx)',
+      "separationOfDutiesRefusal(before, ctx.userId, 'return')",
+      'trailOnChain(',
+      'approvalNotYourStep()',
+      'foldCuts(before.lines)',
+      'repository.ensureCollection()',
+      "runAdministrationHook('materialRequest.return.beforeWrite')",
+      'repository.archiveRound(',
+      'auditMaterialRequestReturned(',
+      'notifyReturned(',
+    ]);
+  });
+
+  it('what each miss answers: gone, then its status, then its version', () => {
+    inOrder(body(service, 'private async chainMiss'), [
+      'repository.findById(id, scope)',
+      'new NotFoundError(',
+      'MR_APPROVAL_PENDING[current.status]',
+      'new StaleDocumentError()',
+      'approvalNotPending(current.status)',
+    ]);
+    inOrder(body(service, 'private async cancelMiss'), [
+      'repository.findById(id, scope)',
+      'new NotFoundError(',
+      'MR_CANCELLABLE[current.status]',
+      'invalidTransition(current.status)',
+      'issuedRefusal(current.lines)',
+      'new StaleDocumentError()',
     ]);
   });
 
@@ -225,10 +381,17 @@ describe('every write is version-checked, and answers in one order (spec 10; P6 
       'cancelAuthorityRefusal(before.status, authority)',
       'assertCurrentVersion(before, input.version)',
       'cancelRuleRefusal(',
+      'issuedRefusal(before.lines)',
       'repository.ensureCollection()',
       "runAdministrationHook('materialRequest.cancel.beforeWrite')",
       'this.cancelDraft(',
+      'repository.cancelWrite(',
       'auditMaterialRequestCancelled(',
+      // A draft's tells nobody and is no event.
+      'if (wasDraft) return after;',
+      'notifyCancelled(',
+      'notifyUnissuedCancelled(',
+      'announceMaterialRequestCancelled(',
     ]);
     // The key's own cover of the request's department, and not that it is held at all.
     expect(method('cancel')).toMatch(/coversCancel: keyCoversUnit\(\s*ctx,\s*CANCEL,/u);
@@ -236,11 +399,7 @@ describe('every write is version-checked, and answers in one order (spec 10; P6 
     inOrder(body(service, 'private async cancelDraft'), [
       'repository.updateById(',
       'instanceof AppError',
-      'repository.findById(id, scope)',
-      'new NotFoundError(',
-      'MR_CANCELLABLE[current.status]',
-      'new StaleDocumentError()',
-      'invalidTransition(current.status)',
+      'throw await this.cancelMiss(id, scope)',
     ]);
   });
 

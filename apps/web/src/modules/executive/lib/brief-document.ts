@@ -215,15 +215,15 @@ const shortName = ({ ar, en }: LocalizedString): LocalizedString => ({
 });
 
 /**
- * A request as the paper names it: an order's supplier and an adjustment's warehouse go by a name that
- * leaves its row one line.
+ * A request as the paper names it: an order's supplier, and the warehouse of an adjustment or of a material
+ * request, go by a name that leaves its row one line.
  */
 const onPaper = (request: ExecutiveDecisionDto): ExecutiveDecisionDto => {
   const { detail } = request;
   if (detail.kind === 'purchaseOrder' && detail.supplierName !== null) {
     return { ...request, detail: { ...detail, supplierName: shortName(detail.supplierName) } };
   }
-  if (detail.kind === 'stockAdjustment') {
+  if (detail.kind === 'stockAdjustment' || detail.kind === 'materialRequest') {
     return { ...request, detail: { ...detail, warehouseName: shortName(detail.warehouseName) } };
   }
   return request;

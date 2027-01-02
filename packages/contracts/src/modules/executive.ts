@@ -171,6 +171,8 @@ export type ExecutiveDecisionDetail =
     }
   // No amount: an adjustment has none.
   | { kind: 'stockAdjustment'; lineCount: number; warehouseName: LocalizedString }
+  // The store that is asked; who asks, and for which department, every decision says.
+  | { kind: 'materialRequest'; lineCount: number; warehouseName: LocalizedString }
   | {
       kind: 'leaveRequest';
       leaveType: LocalizedString | null;

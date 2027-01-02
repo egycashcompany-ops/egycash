@@ -72,6 +72,9 @@ const ENTITY_ROUTES: Readonly<Record<string, (entityId: string) => string>> = {
   // A stock adjustment's record (P5.W1b, P5.11a): its approvers and whoever wrote it. It opens under
   // `.view` or `.approve`, as an order's does.
   'administration/stockAdjustment': (id) => `/administration/stock-adjustments/${id}`,
+  // A material request's record (P6.2, P6.W1a): its approvers and whoever asked. It opens under `.view` or
+  // `.approve`, as a purchase request's does.
+  'administration/materialRequest': (id) => `/administration/material-requests/${id}`,
   // A delivery that is late, to whoever receives at the stores it is to come to (P5.11b): the id is its
   // purchase order's, and the page what is due of that order there, for a keeper may not open an order.
   'administration/deliveryDue': (id) =>

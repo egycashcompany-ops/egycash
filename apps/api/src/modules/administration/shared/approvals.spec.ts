@@ -110,7 +110,7 @@ describe('the request type (ADR-041 decision 7; design §6.4)', () => {
   });
 
   it('registers the stock adjustment after them, one type for them all, offering its own `.approve` alone (P5 plan §7.3)', () => {
-    expect(registrations.slice(11)).toEqual([
+    expect(registrations.slice(11, 12)).toEqual([
       [
         {
           key: 'administration.stockAdjustment',
@@ -122,6 +122,21 @@ describe('the request type (ADR-041 decision 7; design §6.4)', () => {
       ],
     ]);
     expect(adapter.STOCK_ADJUSTMENT_APPROVAL_TYPE).toBe('administration.stockAdjustment');
+  });
+
+  it('registers the material request last, one type offering its own `.approve` alone (P6 plan §7.2)', () => {
+    expect(registrations.slice(12)).toEqual([
+      [
+        {
+          key: 'administration.materialRequest',
+          moduleId: 'administration',
+          name: { ar: 'طلبات الصرف', en: 'Material requests' },
+          permissionKeys: ['administrationMaterialRequest.approve'],
+        },
+        { audit: 'host' },
+      ],
+    ]);
+    expect(adapter.MATERIAL_REQUEST_APPROVAL_TYPE).toBe('administration.materialRequest');
   });
 });
 

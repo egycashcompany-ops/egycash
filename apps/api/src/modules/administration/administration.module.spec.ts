@@ -55,6 +55,7 @@ import { supplierFileAuthorizer } from './procurement/suppliers';
 import { goodsReceiptFileAuthorizer } from './warehouses/goods-receipts/index';
 import { materialRequestFileAuthorizer } from './warehouses/material-requests/index';
 import { openingBalanceFileAuthorizer } from './warehouses/opening-balances/index';
+import { materialRequestSweeps } from './warehouses/material-requests/index';
 import {
   stockAdjustmentFileAuthorizer,
   stockAdjustmentSweeps,
@@ -81,6 +82,7 @@ const WAITING_KEYS = [
   'administrationMaterialRequest.view',
   'administrationMaterialRequest.create',
   'administrationMaterialRequest.edit',
+  'administrationMaterialRequest.approve',
   'administrationMaterialRequest.cancel',
 ];
 
@@ -107,6 +109,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationItem.create',
       'administrationItem.edit',
       'administrationItem.view',
+      'administrationMaterialRequest.approve',
       'administrationMaterialRequest.cancel',
       'administrationMaterialRequest.create',
       'administrationMaterialRequest.edit',
@@ -211,13 +214,14 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(administrationModule.eventSubscriptions).toEqual([]);
     // P2.7: the purchase requests' daily sweep (P2 plan §11.2); P3.8: the RFQs' (P3 plan §11); P4.8:
     // the purchase orders' (P4 plan §11.2); P5.11a: the stock adjustments' (P5 plan §11.2); P5.12: the
-    // late deliveries'.
+    // late deliveries'; P6.2: the material requests' (P6 plan §11.2).
     expect((administrationModule.scheduledTasks ?? []).map((task) => task.key)).toEqual([
       'administration.purchaseRequestApprovals',
       'administration.rfqBiddingDue',
       'administration.purchaseOrderApprovals',
       'administration.stockAdjustmentApprovals',
       'administration.lateDeliveries',
+      'administration.materialRequestApprovals',
     ]);
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
@@ -325,8 +329,8 @@ describe('administration module manifest (Administrative Affairs)', () => {
     run.mockRestore();
   });
 
-  it('schedules the late deliveries’ daily sweep last, with the key that records a receipt: its key, owner and hour, retried by default, run by the sweep (P5.12; P5 plan §11.2)', async () => {
-    const task = administrationModule.scheduledTasks?.at(-1);
+  it('schedules the late deliveries’ daily sweep after them, with the key that records a receipt: its key, owner and hour, retried by default, run by the sweep (P5.12; P5 plan §11.2)', async () => {
+    const [, , , , task] = administrationModule.scheduledTasks ?? [];
     expect(task).toMatchObject({
       key: 'administration.lateDeliveries',
       description:
@@ -342,6 +346,23 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(approvals, 'the orders’ other sweep is another task').not.toHaveBeenCalled();
     run.mockRestore();
     approvals.mockRestore();
+  });
+
+  it('schedules the material requests’ daily sweep last: its key, owner and hour, retried by default, run by the sweep (P6.2; P6 plan §11.2)', async () => {
+    const task = administrationModule.scheduledTasks?.at(-1);
+    expect(administrationModule.scheduledTasks).toHaveLength(6);
+    expect(task).toMatchObject({
+      key: 'administration.materialRequestApprovals',
+      description:
+        'Remind approvers of material requests awaiting a decision, and report the stuck ones',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+    });
+    expect(task?.retry).toBeUndefined();
+    const run = vi.spyOn(materialRequestSweeps, 'run').mockResolvedValue();
+    await task?.handler();
+    expect(run).toHaveBeenCalledOnce();
+    run.mockRestore();
   });
 
   it('labels the supplier keys in formal Arabic, the resource genitive after its verbal noun', () => {
@@ -613,6 +634,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationMaterialRequest.edit': {
         en: 'Edit draft material requests',
         ar: 'تعديل مسودات طلبات الصرف',
+      },
+      'administrationMaterialRequest.approve': {
+        en: 'Approve material requests',
+        ar: 'اعتماد طلبات الصرف',
       },
       'administrationMaterialRequest.cancel': {
         en: 'Cancel material requests and what is left of them',
@@ -1010,10 +1035,10 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
     ).toEqual(['administrationStock.export']);
   });
 
-  it('the Administrative Affairs manager holds every approve key that has shipped (§6.5)', () => {
+  it('the Administrative Affairs manager holds every approve key that has shipped, but those that wait for their pages (§6.5)', () => {
     const approveKeys = administrationPermissions
-      .filter((p) => p.key.endsWith('.approve'))
-      .map((p) => p.key);
+      .map((p) => p.key)
+      .filter((key) => key.endsWith('.approve') && !WAITING_KEYS.includes(key));
     expect(approveKeys.length, 'an approve key has shipped').toBeGreaterThan(0);
     expect(bundle('administration-affairs-manager')?.permissionKeys).toEqual(
       expect.arrayContaining(approveKeys),
@@ -1301,12 +1326,22 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
       name: { ar: 'التسويات المخزنية', en: 'Stock adjustments' },
       permissionKeys: ['administrationStockAdjustment.approve'],
     });
+    expect(getApprovalRequestType('administration.materialRequest')).toEqual({
+      key: 'administration.materialRequest',
+      moduleId: 'administration',
+      name: { ar: 'طلبات الصرف', en: 'Material requests' },
+      permissionKeys: ['administrationMaterialRequest.approve'],
+    });
     expect(
       listApprovalRequestTypes()
         .filter((type) => type.moduleId === 'administration')
         .map((type) => type.key)
         .filter((key) => !key.startsWith('administration.purchaseOrder.')),
-    ).toEqual(['administration.purchaseRequest', 'administration.stockAdjustment']);
+    ).toEqual([
+      'administration.materialRequest',
+      'administration.purchaseRequest',
+      'administration.stockAdjustment',
+    ]);
     expect(read('administration.module.ts')).toContain("import './shared/approvals';");
   });
 
@@ -1710,7 +1745,7 @@ describe('the material-request routes (P6 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P6.1’s nine, each under its keys and its schema, and deletes no request', () => {
+  it('serves P6.1’s nine and P6.2’s four, each under its keys and its schema, and deletes no request', () => {
     expect(
       routes.map((r) =>
         [
@@ -1722,15 +1757,21 @@ describe('the material-request routes (P6 plan §4.1)', () => {
       ),
     ).toEqual([
       'GET / administrationMaterialRequest.view ListAdministrationMaterialRequestsQuerySchema',
-      // Before `/:id`, or its word is read as an id. Whoever writes a request reads the stores it may ask.
+      // Before `/:id`, or their words are read as ids. Whoever writes a request reads the stores it may ask.
+      'GET /awaiting-decision administrationMaterialRequest.approve ListAdministrationMaterialRequestsAwaitingDecisionQuerySchema',
       'GET /warehouses administrationMaterialRequest.create,administrationMaterialRequest.edit ListAdministrationRequestableWarehousesQuerySchema',
-      'GET /:id administrationMaterialRequest.view ',
+      // Whoever decides a request opens it, and its files, with no key to the register.
+      'GET /:id administrationMaterialRequest.view,administrationMaterialRequest.approve ',
       'POST / administrationMaterialRequest.create CreateAdministrationMaterialRequestSchema',
       'PATCH /:id administrationMaterialRequest.edit UpdateAdministrationMaterialRequestSchema',
+      'POST /:id/submit administrationMaterialRequest.create SubmitAdministrationMaterialRequestSchema',
+      // The override stands in for the key on these two; the engine judges which rung.
+      'POST /:id/decide administrationMaterialRequest.approve,approval.override DecideAdministrationMaterialRequestSchema',
+      'POST /:id/return administrationMaterialRequest.approve,approval.override ReturnAdministrationMaterialRequestSchema',
       // The service asks the cancel key, or whether the caller is the requester (row 6).
       'POST /:id/cancel administrationMaterialRequest.view CancelAdministrationMaterialRequestSchema',
       'POST /:id/attachments administrationMaterialRequest.create,administrationMaterialRequest.edit AddAdministrationStockDocumentFileSchema',
-      'GET /:id/attachments/:attachmentId administrationMaterialRequest.view ',
+      'GET /:id/attachments/:attachmentId administrationMaterialRequest.view,administrationMaterialRequest.approve ',
       // It takes a file's link off: no request is ever deleted.
       'DELETE /:id/attachments/:attachmentId administrationMaterialRequest.create,administrationMaterialRequest.edit AdministrationStockDocumentFileVersionSchema',
     ]);

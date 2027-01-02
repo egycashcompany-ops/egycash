@@ -1,7 +1,9 @@
 // What the suites of the material requests share (P6 plan §12.2): who asks the stores, in the world of the
 // stock adjustments, whose stores and items they ask for; and a request brought by the module's own routes
 // to wherever a case begins. `administration-material-requests.spec.ts` has the draft, its record and its
-// readers.
+// readers, `administration-material-request-decisions.spec.ts` what is submitted and decided, and
+// `administration-material-request-notices.spec.ts` whom it tells, its daily task and senior management's
+// page (P6.2).
 import { Types } from 'mongoose';
 import request from 'supertest';
 import { expect } from 'vitest';
@@ -11,12 +13,17 @@ import {
   type DataScope,
 } from '@ecms/contracts';
 import { AuditLogModel } from '../../../src/platform/audit/audit.model';
+import { rbacService } from '../../../src/platform/rbac';
+import { MATERIAL_REQUEST_APPROVAL_TYPE } from '../../../src/modules/administration/shared/approvals';
 import { AdministrationMaterialRequestModel } from '../../../src/modules/administration/warehouses/material-requests/material-request.model';
-import { data, plantEmployee, type Placement } from './administration-fixtures';
+import { data, plantEmployee, type Placement, type Reach } from './administration-fixtures';
 import {
   answered,
   as,
   bootAdjustments,
+  branchChain,
+  chainWriter,
+  departmentChain,
   pdf,
   person,
   type AdjustmentWorld,
@@ -28,6 +35,7 @@ import {
 export const VIEW = 'administrationMaterialRequest.view';
 export const CREATE = 'administrationMaterialRequest.create';
 export const EDIT = 'administrationMaterialRequest.edit';
+export const APPROVE = 'administrationMaterialRequest.approve';
 export const CANCEL = 'administrationMaterialRequest.cancel';
 /** What a department's requester holds (P6 plan §9.1). */
 export const ASKER_KEYS = [VIEW, CREATE, EDIT];
@@ -68,6 +76,8 @@ let serial = 0;
 interface Hired {
   keys?: string[];
   scope?: DataScope;
+  /** What their grant names, as the Users screen writes it: without it they stand on no rung of a chain. */
+  reach?: Reach;
   /** Where HR has them, when that is not where their login stands; null of a login that names nobody. */
   employee?: { branchId: string; departmentId: string; status?: 'active' | 'exited' } | null;
 }
@@ -75,9 +85,9 @@ interface Hired {
 export const requester = async (
   who: string,
   place: { branchId: string; departmentId: string },
-  { keys = ASKER_KEYS, scope = 'department', employee = place }: Hired = {},
+  { keys = ASKER_KEYS, scope = 'department', reach, employee = place }: Hired = {},
 ): Promise<Requester> => {
-  const signed = await person(`request-${who}`, keys, scope, place satisfies Placement);
+  const signed = await person(`request-${who}`, keys, scope, place satisfies Placement, reach);
   serial += 1;
   const employeeId =
     employee === null
@@ -91,6 +101,20 @@ export const requester = async (
           signed.id,
         );
   return { ...signed, ...place, employeeId };
+};
+
+/** The same person, with a second role of these keys at another scope. */
+export const withRole = async (
+  who: Person,
+  permissionKeys: string[],
+  scope: 'branch' | 'organization',
+): Promise<Person> => {
+  const role = await rbacService.createRole(
+    { name: { en: `Second of ${who.email}`, ar: `دور ثانٍ ${who.email}` }, permissionKeys },
+    here.world.adminId,
+  );
+  await rbacService.ensureAssignment(who.id, String(role._id), scope);
+  return { ...who, token: await here.world.login(who.email) };
 };
 
 /** A line, in the unit its item had when the case last read it. */
@@ -139,6 +163,25 @@ export const attach = (
   file = pdf(label),
 ): Promise<Answer> =>
   as(who).upload(`${at(doc)}/attachments`, { label, version: String(doc.version) }, file);
+
+const act = (who: Person, doc: Read, name: string, body: Record<string, unknown>) =>
+  as(who).post(`${at(doc)}/${name}`, { version: doc.version, ...body });
+export const submit = (doc: Read, who: Person = here.asker): Promise<Answer> =>
+  act(who, doc, 'submit', {});
+export const decide = (
+  who: Person,
+  doc: Read,
+  decision: string,
+  comment?: string,
+  cuts?: { lineId: string | undefined; qty: number }[],
+): Promise<Answer> =>
+  act(who, doc, 'decide', {
+    decision,
+    ...(comment === undefined ? {} : { comment }),
+    ...(cuts === undefined ? {} : { cuts }),
+  });
+export const returned = (who: Person, doc: Read, reason = 'راجع الكميات'): Promise<Answer> =>
+  act(who, doc, 'return', { reason });
 
 /** The ids of the register's rows, as one reader has them. */
 export const listed = async (
@@ -213,4 +256,57 @@ export const bootRequests = async (label: string): Promise<RequestWorld> => {
     reader: await person('request-reader', [VIEW], 'organization'),
   };
   return here;
+};
+
+// ── Its chain (P6.2) ────────────────────────────────────────────────────────
+
+/** A chain of the requests, whose every rung asks their own `.approve`. */
+export const writeRequestChain = chainWriter(MATERIAL_REQUEST_APPROVAL_TYPE, APPROVE);
+
+/** The world of the requests, with the people who decide them. */
+export interface DecisionWorld extends RequestWorld {
+  /** The first rung of the asker's department, the first of every other department of A, and the last of both. */
+  unitHead: Person;
+  branchHead: Person;
+  companyHead: Person;
+}
+let deciding: DecisionWorld;
+
+/** The draft sent to its chain. */
+export const submitted = async (doc: Read, who: Person = here.asker): Promise<Detail> =>
+  answered<Detail>(await submit(doc, who));
+/** Of the asker's department, and past its first rung: one approval is left. */
+export const atLastRung = async (doc: Read): Promise<Detail> =>
+  answered<Detail>(await decide(deciding.unitHead, await submitted(doc), 'approved'));
+export const approved = async (doc: Read): Promise<Detail> =>
+  answered<Detail>(await decide(deciding.companyHead, await atLastRung(doc), 'approved'));
+
+export const bootDecisions = async (label: string): Promise<DecisionWorld> => {
+  const world = await bootRequests(label);
+  const { branchAId: branchId } = world.world;
+  const { departmentAId: departmentId, departmentCatalogId } = world.wh;
+  deciding = {
+    ...world,
+    unitHead: await person(
+      'request-unit-head',
+      [APPROVE],
+      'department',
+      { branchId, departmentId },
+      { departmentCatalogId, branchIds: [] },
+    ),
+    branchHead: await person(
+      'request-branch-head',
+      [APPROVE],
+      'branch',
+      { branchId },
+      {
+        branchIds: [],
+      },
+    ),
+    companyHead: await person('request-company-head', [VIEW, APPROVE], 'organization'),
+  };
+  // None for the whole company: a department of B that is not the stores' has no chain, which a case needs.
+  await writeRequestChain(branchChain(), ['branch', 'organization']);
+  await writeRequestChain(departmentChain(), ['unit', 'organization']);
+  return deciding;
 };

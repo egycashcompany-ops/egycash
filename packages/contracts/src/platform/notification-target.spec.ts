@@ -66,6 +66,15 @@ describe('a notification about a record with a screen', () => {
     ).toBe(`/administration/stock-adjustments/${ID}`);
   });
 
+  it('opens a material request on its record, the route the administration screens declare', () => {
+    expect(
+      notificationTargetPath(
+        { moduleId: 'administration', entityType: 'materialRequest', entityId: ID },
+        'n1',
+      ),
+    ).toBe(`/administration/material-requests/${ID}`);
+  });
+
   it('opens a late delivery on what is due of its order, never the order, which a keeper may not open', () => {
     expect(
       notificationTargetPath(

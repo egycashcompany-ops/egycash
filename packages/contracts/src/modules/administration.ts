@@ -420,7 +420,8 @@ export interface AdministrationSignatoryDto {
 // and cancel together (P4.5a), then its submission (P4.5b) and its issue (P4.6). A stock adjustment's
 // four and an item gone down to its minimum come together, with the first posting (P5.3b); the close
 // of an order and of a request, with the act that ends an order short (P5.5); a supplier return's one,
-// with its posting (P5.7b); and a goods receipt's one, with its own (P5.8).
+// with its posting (P5.7b); a goods receipt's one, with its own (P5.8); and a material request's four,
+// with its decision (P6.2).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
@@ -444,6 +445,10 @@ export const AdministrationEvents = {
   SupplierReturnPosted: 'administration.supplierReturn.posted',
   GoodsReceiptPosted: 'administration.goodsReceipt.posted',
   ItemBelowMin: 'administration.item.belowMin',
+  MaterialRequestSubmitted: 'administration.materialRequest.submitted',
+  MaterialRequestApproved: 'administration.materialRequest.approved',
+  MaterialRequestRejected: 'administration.materialRequest.rejected',
+  MaterialRequestCancelled: 'administration.materialRequest.cancelled',
 } as const;
 export type AdministrationEventName =
   (typeof AdministrationEvents)[keyof typeof AdministrationEvents];
@@ -758,6 +763,66 @@ export const AdministrationItemBelowMinPayloadV1 = z.object({
 });
 export type AdministrationItemBelowMinPayload = z.infer<typeof AdministrationItemBelowMinPayloadV1>;
 
+/**
+ * What every event of a material request says of it (phase-6 §10.3): a purchase request's facts, the store
+ * it asks, and how much of it has been given out. The issue status is spelled out rather than imported, as
+ * a purchase request's order status is; the contracts' spec holds the two lists equal.
+ */
+const materialRequestFacts = {
+  materialRequestId: objectId(),
+  number: z.string(),
+  branchId: objectId(),
+  lineCount: zod3Number().check(integer()).min(0),
+  departmentId: objectId(),
+  requesterUserId: objectId(),
+  requesterEmployeeId: objectId(),
+  warehouseId: objectId(),
+  issueStatus: z.enum(['notIssued', 'partiallyIssued', 'fullyIssued']),
+};
+
+/**
+ * A material request left draft for its chain. One submitted again after a return says so again.
+ */
+export const AdministrationMaterialRequestSubmittedPayloadV1 = z.object({
+  ...materialRequestFacts,
+  status: z.literal('pendingApproval'),
+});
+export type AdministrationMaterialRequestSubmittedPayload = z.infer<
+  typeof AdministrationMaterialRequestSubmittedPayloadV1
+>;
+
+/**
+ * A material request's chain settled it: approved, so that its store may give it out, or rejected, for good
+ * (OD-72 B). A rung that does not settle is no event, nor is a return; a rejection's reason stays on the
+ * record, never here.
+ */
+export const AdministrationMaterialRequestApprovedPayloadV1 = z.object({
+  ...materialRequestFacts,
+  status: z.literal('approved'),
+});
+export type AdministrationMaterialRequestApprovedPayload = z.infer<
+  typeof AdministrationMaterialRequestApprovedPayloadV1
+>;
+export const AdministrationMaterialRequestRejectedPayloadV1 = z.object({
+  ...materialRequestFacts,
+  status: z.literal('rejected'),
+});
+export type AdministrationMaterialRequestRejectedPayload = z.infer<
+  typeof AdministrationMaterialRequestRejectedPayloadV1
+>;
+
+/**
+ * A material request cancelled, or withdrawn by whoever asked for it, once it had left draft. A draft's
+ * cancel is no event.
+ */
+export const AdministrationMaterialRequestCancelledPayloadV1 = z.object({
+  ...materialRequestFacts,
+  status: z.literal('cancelled'),
+});
+export type AdministrationMaterialRequestCancelledPayload = z.infer<
+  typeof AdministrationMaterialRequestCancelledPayloadV1
+>;
+
 // ── Notices (phase-2 §11.1; phase-3 §11) ────────────────────────────────────
 
 /**
@@ -774,7 +839,9 @@ export type AdministrationItemBelowMinPayload = z.infer<typeof AdministrationIte
  * on, or to whoever may step in when nobody is left, and what became of it to whoever wrote it. And what
  * the deliveries of an order tell (P5.11b): its buyer, of each receipt and return posted on it and once its
  * delivery date has passed; whoever receives at a store that something late is still to come to; and the
- * requesters it bought for, of what arrived for them and of what will not.
+ * requesters it bought for, of what arrived for them and of what will not. The material request's eight
+ * (P6.2; phase-6 §11.1): a purchase request's seven in its own words, and one to whoever asked, when
+ * somebody else ended what the store had not given out.
  */
 export const AdministrationTemplates = {
   PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
@@ -817,6 +884,15 @@ export const AdministrationTemplates = {
   DeliveryDueLate: 'administration.deliveryDue.late',
   PurchaseRequestGoodsReceived: 'administration.purchaseRequest.goodsReceived',
   PurchaseRequestDeliveryEnded: 'administration.purchaseRequest.deliveryEnded',
+  // P6.2: the material request's own, on its chain and once it ends.
+  MaterialRequestAwaitingDecision: 'administration.materialRequest.awaitingDecision',
+  MaterialRequestReminder: 'administration.materialRequest.reminder',
+  MaterialRequestStuck: 'administration.materialRequest.stuck',
+  MaterialRequestApproved: 'administration.materialRequest.approved',
+  MaterialRequestRejected: 'administration.materialRequest.rejected',
+  MaterialRequestReturned: 'administration.materialRequest.returned',
+  MaterialRequestCancelled: 'administration.materialRequest.cancelled',
+  MaterialRequestUnissuedCancelled: 'administration.materialRequest.unissuedCancelled',
 } as const;
 export type AdministrationTemplateKey =
   (typeof AdministrationTemplates)[keyof typeof AdministrationTemplates];

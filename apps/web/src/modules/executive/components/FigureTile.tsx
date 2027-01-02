@@ -62,6 +62,7 @@ const ICON: Record<CompanyFigureKey, ComponentType<SVGProps<SVGSVGElement>>> = {
   purchaseRequestsSubmitted: ClipboardIcon,
   purchaseOrdersAwaiting: CartIcon,
   stockAdjustmentsAwaiting: InboxIcon,
+  materialRequestsAwaiting: ClipboardIcon,
   suppliersActive: UsersIcon,
 };
 

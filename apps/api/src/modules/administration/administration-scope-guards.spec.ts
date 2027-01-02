@@ -506,14 +506,27 @@ describe('the integrity report is of the whole company (P5 plan §7.15)', () => 
 describe('documents of a department copy (§7.1, §7.3; P2.2)', () => {
   const documents = REPOSITORIES.filter((row) => row.kind === 'document');
   /**
-   * How each reads one record: a purchase request under each key that opens it in turn. A material
-   * request's approver comes with its decision, and until then `.view` alone opens one (P6.1).
+   * How each finds a requester's own draft for its edit and its submission: under that act's key, which must
+   * then cover its department. A purchase request asks it in each act, a material request in one place.
    */
-  const RECORD_READ: Record<string, RegExp> = {
-    administration_purchase_requests:
-      /for \(const key of \[VIEW, APPROVE\]\) \{\s*if \(!hasPermission\(ctx, key\)\) continue;\s*const doc = await repository\.findById\(id, scopeSelector\(ctx, key\)\);/,
-    administration_material_requests:
-      /return hasPermission\(ctx, VIEW\) \? repository\.findById\(id, scopeSelector\(ctx, VIEW\)\) : null;/,
+  const OWN_DRAFT: Record<string, { finds: RegExp; covers: string[] }> = {
+    administration_purchase_requests: {
+      finds:
+        /const scope = scopeSelector\(ctx, EDIT\);\s*const before = await repository\.findById\(id, scope\);/,
+      covers: [
+        'keyCoversUnit(ctx, EDIT, String(before.branchId), String(before.departmentId))',
+        'keyCoversUnit(ctx, CREATE, String(before.branchId), String(before.departmentId))',
+      ],
+    },
+    administration_material_requests: {
+      finds:
+        /const scope = scopeSelector\(ctx, key\);\s*const before = await repository\.findById\(id, scope\);/,
+      covers: [
+        'keyCoversUnit(ctx, key, String(before.branchId), String(before.departmentId))',
+        'this.ownDraft(EDIT, id, input, ctx)',
+        'this.ownDraft(CREATE, id, input, ctx)',
+      ],
+    },
   };
   /** Where each asks its `.create` key of the place it files in: a material request beside its stores. */
   const FILED_BY: Record<string, string> = {
@@ -547,18 +560,17 @@ describe('documents of a department copy (§7.1, §7.3; P2.2)', () => {
     expect(service).not.toContain('widestScopeSelector');
     // The register under `.view`; the record under each held key in turn; the edit under `.edit`.
     expect(service).toMatch(/const scope = scopeSelector\(ctx, VIEW\);/);
-    expect(service).toMatch(RECORD_READ[row.collection] ?? /^$/);
     expect(service).toMatch(
-      /const scope = scopeSelector\(ctx, EDIT\);\s*const before = await repository\.findById\(id, scope\);/,
+      /for \(const key of \[VIEW, APPROVE\]\) \{\s*if \(!hasPermission\(ctx, key\)\) continue;\s*const doc = await repository\.findById\(id, scopeSelector\(ctx, key\)\);/,
     );
+    const { finds, covers } = OWN_DRAFT[row.collection] ?? { finds: /^$/, covers: [] };
+    expect(service).toMatch(finds);
     expect(service).toMatch(/version: input\.version,\s*scope,/);
     // Writes ask the key's coverage of the request's Unit — its branch AND its department copy.
     expect(read(FILED_BY[row.collection] ?? '')).toContain(
       'keyCoversUnit(ctx, CREATE, branchId, copyId)',
     );
-    expect(service).toContain(
-      'keyCoversUnit(ctx, EDIT, String(before.branchId), String(before.departmentId))',
-    );
+    for (const asked of covers) expect(service).toContain(asked);
   });
 
   it.each(documents)('$file writes its branch and department once, at the create', (row) => {

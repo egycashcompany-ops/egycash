@@ -1,7 +1,16 @@
 import { Types, type QueryFilter } from 'mongoose';
-import { MR_APPROVAL_PENDING, MR_CONTENT_EDITABLE, MR_HOLDS_WAREHOUSE } from '@ecms/contracts';
+import {
+  MR_APPROVAL_PENDING,
+  MR_CANCELLABLE,
+  MR_CONTENT_EDITABLE,
+  MR_HOLDS_WAREHOUSE,
+} from '@ecms/contracts';
 import { type ScopeSelector } from '../../../../shared/types';
-import { ApprovalHostRepository } from '../../shared/approval-host';
+import { ApprovalHostRepository, type ChainRead } from '../../shared/approval-host';
+import {
+  type AdministrationApprovalEntrySub,
+  type AdministrationApprovalRoundSub,
+} from '../../shared/approval-trail';
 import { collectionReady } from '../../shared/collection-ready';
 import {
   highestNumberPipeline,
@@ -10,12 +19,39 @@ import {
 } from '../../shared/document-number';
 import { type AdministrationAttachmentSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
+import { counterMoves, type LineMove } from '../../shared/line-moves';
 import { LAST_ATTACHMENT_SLOT, writeLink } from '../../shared/link-write';
 import { invalidTransition } from './material-request-rules';
 import {
   AdministrationMaterialRequestModel,
   type AdministrationMaterialRequestDoc,
 } from './material-request.model';
+
+/** What the decision that settles the chain sets; nothing, of a rung that leaves another to come. */
+export type DecisionSet = Partial<
+  Pick<
+    AdministrationMaterialRequestDoc,
+    'status' | 'approvedAt' | 'approvedByUserId' | 'rejectedAt' | 'rejectedByUserId'
+  >
+>;
+
+/** What a cancel sets, a draft's and any other's. */
+export type CancelSet = Pick<
+  AdministrationMaterialRequestDoc,
+  'status' | 'cancelledAt' | 'cancelledByUserId' | 'cancelReason'
+>;
+
+/** What a return for amendment sets beside the round it archives. */
+export type ReturnSet = Pick<
+  AdministrationMaterialRequestDoc,
+  | 'status'
+  | 'lines'
+  | 'approvalWorkflowId'
+  | 'approvalChainShape'
+  | 'returnedAt'
+  | 'returnedByUserId'
+  | 'returnReason'
+>;
 
 class AdministrationMaterialRequestRepository extends ApprovalHostRepository<AdministrationMaterialRequestDoc> {
   protected readonly awaitingDecision = statusesWhere(MR_APPROVAL_PENDING);
@@ -80,6 +116,69 @@ class AdministrationMaterialRequestRepository extends ApprovalHostRepository<Adm
       warehouseId: new Types.ObjectId(warehouseId),
       status: { $in: statusesWhere(MR_HOLDS_WAREHOUSE) },
     });
+  }
+
+  // ── Its chain and its end (P6 plan §7.2) ──
+
+  /**
+   * A decision: the entries the engine returned, the cuts it carries, and the status and the stamp when it
+   * settles the chain. Null when it matched nothing; the caller re-reads to say why.
+   */
+  async appendDecision(
+    id: string,
+    read: ChainRead,
+    {
+      set,
+      entries,
+      cuts,
+    }: {
+      set: DecisionSet;
+      entries: readonly AdministrationApprovalEntrySub[];
+      cuts: readonly LineMove[];
+    },
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationMaterialRequestDoc | null> {
+    const change = { set, entries, ...counterMoves('cancelledQty', cuts) };
+    return this.appendToRound(id, read, change, by, scope);
+  }
+
+  /** A return for amendment: the round archived and emptied, and what the service sets. Null on a miss. */
+  async archiveRound(
+    id: string,
+    read: ChainRead,
+    change: { set: ReturnSet; round: AdministrationApprovalRoundSub },
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationMaterialRequestDoc | null> {
+    return this.archiveAndSet(id, read, change, by, scope);
+  }
+
+  /**
+   * The cancel of a request past draft: ONE write on the version it was judged at, a status that may be
+   * cancelled and nothing issued on any line, so a decision, a return or an issue that lands first makes it
+   * miss. Null then; the caller re-reads to say why. A draft's cancel is the draft's own versioned update.
+   */
+  async cancelWrite(
+    id: string,
+    version: number,
+    set: CancelSet,
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationMaterialRequestDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(scope, {
+          _id: new Types.ObjectId(id),
+          __v: version,
+          status: { $in: statusesWhere(MR_CANCELLABLE) },
+          lines: { $not: { $elemMatch: { issuedQty: { $gt: 0 } } } },
+        }),
+        { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
+        { returnDocument: 'after' },
+      )
+      .lean<AdministrationMaterialRequestDoc>()
+      .exec();
   }
 
   // ── Its files (P6 plan §4.3) ──

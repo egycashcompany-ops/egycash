@@ -70,6 +70,19 @@ const adjustment: ExecutiveDecisionDto = {
   path: '/administration/stock-adjustments/s1',
 };
 
+const material: ExecutiveDecisionDto = {
+  ...purchase,
+  requestType: 'administration.materialRequest',
+  id: 'm1',
+  number: 'MR-5',
+  detail: {
+    kind: 'materialRequest',
+    lineCount: 4,
+    warehouseName: { ar: 'مخزن المطبوعات', en: 'Stationery warehouse' },
+  },
+  path: '/administration/material-requests/m1',
+};
+
 describe('a request awaiting a decision', () => {
   it('names a purchase request by how much it asks for — it carries no amount', () => {
     expect(decisionTitle(t, 'en', purchase)).toBe('Purchase request, items: 3');
@@ -98,6 +111,16 @@ describe('a request awaiting a decision', () => {
     );
     expect(decisionInFull((key, params) => translate('ar', key, params), 'ar', adjustment)).toBe(
       'تسوية مخزنية، عدد البنود: 2 · ADJ-4 · Sami · مخزن المطبوعات',
+    );
+  });
+
+  it('names a material request by its lines, then says who asked, for which department, and the warehouse it asks', () => {
+    expect(decisionTitle(t, 'en', material)).toBe('Material request, lines: 4');
+    expect(decisionMeta(t, 'en', material, 'Cairo')).toBe(
+      'MR-5 · Sami · Fleet · Cairo · Stationery warehouse',
+    );
+    expect(decisionTitle((key, params) => translate('ar', key, params), 'ar', material)).toBe(
+      'طلب صرف، عدد البنود: 4',
     );
   });
 

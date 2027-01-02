@@ -10,7 +10,7 @@ import type { AuthContext } from '../../../shared/types';
 const mocks = vi.hoisted(() => ({
   itemCard: vi.fn(),
   warehouseCard: vi.fn(),
-  suppliers: vi.fn(),
+  otherSide: vi.fn(),
   sendItem: vi.fn(),
   sendWarehouse: vi.fn(),
   integrity: vi.fn(),
@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../warehouses/stock/index', () => ({
   administrationStockService: { itemCard: mocks.itemCard, warehouseCard: mocks.warehouseCard },
 }));
-vi.mock('./item-card', () => ({ suppliersOnCard: mocks.suppliers }));
+vi.mock('./item-card', () => ({ otherSideOf: mocks.otherSide }));
 vi.mock('./card-export', () => ({
   sendItemCardExport: mocks.sendItem,
   sendWarehouseCardExport: mocks.sendWarehouse,
@@ -35,7 +35,7 @@ const {
 
 const VIEW = 'administrationStock.view';
 const EXPORT = 'administrationStock.export';
-const [STORE, PEN, PIECE, OFFICE, RECEIPT, ADJUSTMENT, SUPPLIER, ROW] = [
+const [STORE, PEN, PIECE, OFFICE, RECEIPT, ADJUSTMENT, SUPPLIER, ROW, ISSUE] = [
   '64a0000000000000000000d1',
   '64a0000000000000000000c1',
   '64a0000000000000000000e1',
@@ -44,6 +44,7 @@ const [STORE, PEN, PIECE, OFFICE, RECEIPT, ADJUSTMENT, SUPPLIER, ROW] = [
   '64a0000000000000000000f2',
   '64a000000000000000000051',
   '64a000000000000000000061',
+  '64a0000000000000000000b2',
 ];
 const id = (hex: string) => new Types.ObjectId(hex);
 const named = (en: string) => ({ ar: `اسم ${en}`, en });
@@ -86,6 +87,11 @@ const writtenOff = {
   },
   source: { docType: 'stockAdjustment', docId: id(ADJUSTMENT), docNumber: 'ADJ-2026-000003' },
 };
+const issued = {
+  ...received,
+  ...{ kind: 'issue', direction: 'out', qty: 3, after: 10 },
+  source: { docType: 'stockIssue', docId: id(ISSUE), docNumber: 'ISS-2027-000001' },
+};
 const itemCard = (over: object = {}) => ({
   item: {
     id: PEN,
@@ -94,7 +100,7 @@ const itemCard = (over: object = {}) => ({
   warehouse: store,
   openingQty: 5,
   closingQty: 40,
-  rows: [received, writtenOff],
+  rows: [received, writtenOff, issued],
   totalItems: 41,
   stores: new Map([[STORE, store]]),
   opens: ({ source }: { source: { docType: string } }) => source.docType === 'goodsReceipt',
@@ -120,15 +126,18 @@ const warehouseCard = {
   categories: new Map([[OFFICE, { name: named('Stationery') }]]),
   units: new Map([[PIECE, named('Piece')]]),
 };
-const suppliers = new Map([
-  [
-    RECEIPT,
-    {
-      supplierId: id(SUPPLIER),
-      supplier: { code: 'SUP-1', name: named('Palm'), taxNumber: '123-456-789', address: 'Giza' },
-    },
-  ],
-]);
+const otherSide = {
+  suppliers: new Map([
+    [
+      RECEIPT,
+      {
+        supplierId: id(SUPPLIER),
+        supplier: { code: 'SUP-1', name: named('Palm'), taxNumber: '123-456-789', address: 'Giza' },
+      },
+    ],
+  ]),
+  departments: new Map([[ISSUE, named('Accounts')]]),
+};
 
 /** Who reads in English: Arabic is what a file that asked nobody would be in. */
 const ctx = { locale: 'en', permissions: {} } as AuthContext;
@@ -147,7 +156,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.itemCard.mockResolvedValue(itemCard());
   mocks.warehouseCard.mockResolvedValue(warehouseCard);
-  mocks.suppliers.mockResolvedValue(suppliers);
+  mocks.otherSide.mockResolvedValue(otherSide);
 });
 
 describe('an item’s card on the screen', () => {
@@ -157,7 +166,7 @@ describe('an item’s card on the screen', () => {
     const { page, pageSize, ...filters } = query;
     expect(mocks.itemCard.mock.calls).toEqual([[filters, { page, pageSize }, ctx, VIEW]]);
     // The other sides of the page's rows, and of no more than those.
-    expect(mocks.suppliers.mock.calls).toEqual([[[received, writtenOff]]]);
+    expect(mocks.otherSide.mock.calls).toEqual([[[received, writtenOff, issued]]]);
     expect(body).toEqual({
       success: true,
       data: {
@@ -174,7 +183,7 @@ describe('an item’s card on the screen', () => {
               ...{ kind: 'goodsReceipt', id: RECEIPT, number: 'GRN-2026-000007', opens: true },
             },
             supplier: { supplierId: SUPPLIER, code: 'SUP-1', name: named('Palm') },
-            ...{ reasonCode: null, reason: null, balanceAfter: 17 },
+            ...{ department: null, reasonCode: null, reason: null, balanceAfter: 17 },
           },
           {
             id: ROW,
@@ -185,7 +194,17 @@ describe('an item’s card on the screen', () => {
               ...{ kind: 'stockAdjustment', id: ADJUSTMENT, number: 'ADJ-2026-000003' },
               opens: false,
             },
-            ...{ supplier: null, reasonCode: 'damaged', reason: 'سقط', balanceAfter: 13 },
+            ...{ supplier: null, department: null },
+            ...{ reasonCode: 'damaged', reason: 'سقط', balanceAfter: 13 },
+          },
+          {
+            id: ROW,
+            at: '2026-12-20T22:05:00.000Z',
+            ...{ warehouseId: STORE, warehouseCode: 'CAI-1', warehouseName: named('Main store') },
+            ...{ kind: 'issue', direction: 'out', qty: 3 },
+            document: { kind: 'stockIssue', id: ISSUE, number: 'ISS-2027-000001', opens: false },
+            ...{ supplier: null, department: named('Accounts') },
+            ...{ reasonCode: null, reason: null, balanceAfter: 10 },
           },
         ],
       },
@@ -245,8 +264,8 @@ describe('a card’s file', () => {
     const query = { itemId: PEN, warehouseId: STORE };
     const { res } = await answer(exportAdministrationItemCard, query);
     expect(mocks.itemCard.mock.calls).toEqual([[query, null, ctx, EXPORT]]);
-    expect(mocks.suppliers.mock.calls).toEqual([[card.rows]]);
-    expect(mocks.sendItem.mock.calls).toEqual([[res, { card, suppliers }, query, 'en']]);
+    expect(mocks.otherSide.mock.calls).toEqual([[card.rows]]);
+    expect(mocks.sendItem.mock.calls).toEqual([[res, { card, otherSide }, query, 'en']]);
   });
 
   it('is the whole store’s card under `.export`, in the reader’s language', async () => {
@@ -257,7 +276,7 @@ describe('a card’s file', () => {
   });
 
   it('is not begun where the card, or whom it names, cannot be read', async () => {
-    mocks.suppliers.mockRejectedValueOnce(new Error('no primary'));
+    mocks.otherSide.mockRejectedValueOnce(new Error('no primary'));
     await expect(answer(exportAdministrationItemCard, { itemId: PEN })).rejects.toThrow();
     mocks.itemCard.mockRejectedValueOnce(new Error('item not found'));
     await expect(answer(exportAdministrationItemCard, { itemId: PEN })).rejects.toThrow();

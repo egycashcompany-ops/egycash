@@ -146,7 +146,7 @@ import type { StockReturnRecord } from './warehouses/stock-returns/stock-return.
 import type { AdministrationSupplierReturnDoc } from './warehouses/supplier-returns/supplier-return.model';
 import type { SupplierReturnRecord } from './warehouses/supplier-returns/supplier-return.service';
 // `import type`: the ledger's index loads the lists' controller, which loads this file, and so do the reports.
-import type { CardSuppliers } from './reports/index';
+import type { CardOtherSide } from './reports/index';
 import type {
   AdministrationStockMovementDoc,
   StockBalanceLabels,
@@ -1105,7 +1105,7 @@ const cardWarehouseOf = ({
 /** An item's card, on the days it was asked for, its figures the whole range's. It says no cost (§9.3). */
 export const toAdministrationItemCardDto = (
   { item, warehouse, openingQty, closingQty, rows, stores, opens }: StockItemCard,
-  suppliers: CardSuppliers,
+  { suppliers, departments }: CardOtherSide,
   { from, to }: { from?: string | undefined; to?: string | undefined },
 ): AdministrationItemCardDto => ({
   item: {
@@ -1120,10 +1120,12 @@ export const toAdministrationItemCardDto = (
   openingQty,
   closingQty,
   rows: rows.map((row) => {
-    const of = suppliers.get(String(row.source.docId));
+    const document = String(row.source.docId);
+    const of = suppliers.get(document);
     return {
       ...movementOf(row, { stores, opens }),
       supplier: of === undefined ? null : supplierOf({ supplierId: of.supplierId, ...of.supplier }),
+      department: departments.get(document) ?? null,
       balanceAfter: row.after,
     };
   }),
@@ -1643,6 +1645,10 @@ export const toAdministrationMaterialRequestDetailDto = (
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
+  remainderCancelledAt: isoOrNull(doc.remainderCancelledAt),
+  remainderCancelledByUserId: idOrNull(doc.remainderCancelledByUserId),
+  remainderCancelReason: doc.remainderCancelReason,
+  remainderCancelledAs: doc.remainderCancelledAs,
   closedAt: isoOrNull(doc.closedAt),
   availableActions: actions,
 });

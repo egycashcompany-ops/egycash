@@ -90,8 +90,8 @@ export const compareDocuments = (
 /** Each line of these documents: what `added` says other documents did to it, then its own counter. */
 export const compareCounters = (
   of: {
-    kind: 'purchaseOrder' | 'purchaseRequest' | 'goodsReceipt';
-    figure: 'receivedQty' | 'orderedQty' | 'returnedQty';
+    kind: 'purchaseOrder' | 'purchaseRequest' | 'goodsReceipt' | 'materialRequest' | 'stockIssue';
+    figure: 'receivedQty' | 'orderedQty' | 'returnedQty' | 'issuedQty';
   },
   documents: readonly CountedDocument[],
   added: ReadonlyMap<string, number>,
@@ -116,21 +116,17 @@ export const compareCounters = (
   ),
 });
 
-/** A request that is approved and should have closed. */
-export const leftOpen = ({
-  id,
-  number,
-}: {
-  id: string;
-  number: string | null;
-}): StockDifference => ({
-  figure: 'status',
-  warehouseId: null,
-  itemId: null,
-  document: { kind: 'purchaseRequest', id, number },
-  expected: 'closed',
-  actual: 'approved',
-});
+/** What a request of either kind is, once it is approved and should have closed. */
+export const leftOpen =
+  (kind: 'purchaseRequest' | 'materialRequest') =>
+  ({ id, number }: { id: string; number: string | null }): StockDifference => ({
+    figure: 'status',
+    warehouseId: null,
+    itemId: null,
+    document: { kind, id, number },
+    expected: 'closed',
+    actual: 'approved',
+  });
 
 const placeOf = ({ document, warehouse, item }: AdministrationStockDifferenceDto): string =>
   [document?.number, document?.id, warehouse?.code, item?.code]

@@ -126,6 +126,7 @@ export const itemCardRow = (
     code: 'SUP-00001',
     name: { ar: 'المتحدة للتوريدات', en: 'United Supplies' },
   },
+  department: null,
   reasonCode: null,
   reason: null,
   balanceAfter: 40,

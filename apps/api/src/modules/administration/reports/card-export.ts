@@ -28,7 +28,7 @@ import {
   type StockWarehouseCard,
   type WarehouseCardRow,
 } from '../warehouses/stock/index';
-import type { CardSuppliers } from './item-card';
+import type { CardOtherSide } from './item-card';
 
 // ── The item card ───────────────────────────────────────────────────────────
 
@@ -53,9 +53,8 @@ const ofMovement =
 export const itemCardExportColumns = ({
   stores,
   suppliers,
-}: Pick<StockItemCard, 'stores'> & {
-  suppliers: CardSuppliers;
-}): readonly CsvColumn<ItemCardLine>[] => [
+  departments,
+}: Pick<StockItemCard, 'stores'> & CardOtherSide): readonly CsvColumn<ItemCardLine>[] => [
   { ar: 'التاريخ', en: 'Date', cell: ofMovement(({ at }) => cairoYmd(at)) },
   {
     ar: 'رقم المستند',
@@ -68,8 +67,9 @@ export const itemCardExportColumns = ({
     en: 'Other party',
     typed: true,
     cell: ofMovement((movement, locale) => {
-      const of = suppliers.get(String(movement.source.docId));
-      if (of !== undefined) return of.supplier.name[locale];
+      const document = String(movement.source.docId);
+      const other = suppliers.get(document)?.supplier.name ?? departments.get(document);
+      if (other !== undefined) return other[locale];
       // Why goods went back, or came back, is not whom they went to or came from.
       if (movement.kind === 'supplierReturn' || movement.kind === 'issueReturn') return '';
       return [reasonWord(movement, locale), movement.reason ?? '']
@@ -202,11 +202,11 @@ const sendCard = async (
 
 export const sendItemCardExport = async (
   res: Response,
-  { card, suppliers }: { card: StockItemCard; suppliers: CardSuppliers },
+  { card, otherSide }: { card: StockItemCard; otherSide: CardOtherSide },
   query: ExportAdministrationItemCardQuery,
   locale: Locale,
 ): Promise<void> => {
-  const columns = itemCardExportColumns({ stores: card.stores, suppliers });
+  const columns = itemCardExportColumns({ stores: card.stores, ...otherSide });
   const line = (one: ItemCardLine): string => csvRow(columns, one, locale);
   await sendCard(
     res,

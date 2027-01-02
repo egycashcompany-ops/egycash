@@ -54,14 +54,15 @@ export const counterMoves = (
 /**
  * That each line exists, and that `counter` may rise by its move within the line's `limit` less
  * `taken`: an order's line, and a material request's, takes no more than its quantity less what was
- * cancelled of it, a receipt's gives back no more than it accepted. An `$expr` that finds the line by its
- * id, since `$elemMatch` cannot compare two fields of one element; it counts the lines that pass, so a line
- * that is not there fails too, where a comparison with a missing value would let it by.
+ * cancelled of it, and the cancel of what is left of a material request no more than its quantity less what
+ * was issued; a receipt's gives back no more than it accepted. An `$expr` that finds the line by its id,
+ * since `$elemMatch` cannot compare two fields of one element; it counts the lines that pass, so a line that
+ * is not there fails too, where a comparison with a missing value would let it by.
  */
 export const everyLineHasRoom = (
   moves: readonly LineMove[],
   counter: LineCounter,
-  taken: 'cancelledQty' | 'receivedQty' | null,
+  taken: 'cancelledQty' | 'receivedQty' | 'issuedQty' | null,
   limit: 'qty' | 'acceptedQty' = 'qty',
 ) => ({
   $expr: {

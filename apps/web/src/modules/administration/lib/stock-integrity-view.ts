@@ -16,6 +16,7 @@ export const STOCK_FIGURE_KEYS: Readonly<Record<AdministrationStockIntegrityFigu
   movedQty: 'administration.stock.integrity.figure.movedQty',
   receivedQty: 'administration.stock.integrity.figure.receivedQty',
   orderedQty: 'administration.purchaseRequests.lines.ordered',
+  issuedQty: 'administration.materialRequests.lines.issued',
   returnedQty: 'administration.stock.integrity.figure.returnedQty',
   status: 'administration.purchaseRequests.columns.status',
 };
@@ -70,6 +71,11 @@ export const STOCK_DIFFERENCE_DOCUMENTS: Readonly<
     word: 'administration.stock.integrity.purchaseRequest',
     path: '/administration/purchase-requests',
     openedBy: ['administrationPurchaseRequest.view', 'administrationPurchaseRequest.approve'],
+  },
+  materialRequest: {
+    word: 'administration.stock.integrity.materialRequest',
+    path: '/administration/material-requests',
+    openedBy: ['administrationMaterialRequest.view', 'administrationMaterialRequest.approve'],
   },
 };
 

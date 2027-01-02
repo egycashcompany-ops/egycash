@@ -1,7 +1,9 @@
-// What the integrity report asks of the stock returns (P5 plan §7.15; P6 plan §7.11): what each posted one
-// should have put back. Which rows a query finds is the integration suite's.
+// What the module's reports ask of the stock returns (P6 plan §7.11): what each posted one should have put
+// back, and which department had asked for the goods, which the ledger is told as this file loads. Which rows
+// a query finds is the integration suite's.
 import { Types } from 'mongoose';
 import { afterEach, expect, it, vi } from 'vitest';
+import { departmentsOfMovements } from '../stock/index';
 import { postedStockReturnLines } from './stock-return-reports';
 import { administrationStockReturnRepository as repository } from './stock-return.repository';
 
@@ -34,4 +36,16 @@ it('a posted return should have moved all of it, in one store or in them all', a
     [read, { status: { $in: ['posted'] }, warehouseId: id(3) }],
     [read, { status: { $in: ['posted'] } }],
   ]);
+});
+
+it('the department that had asked is told to whoever asks it of the return’s movements', async () => {
+  const department = { departmentName: { ar: 'الخزينة', en: 'Treasury' } };
+  const departmentsOf = vi
+    .spyOn(repository, 'departmentsOf')
+    .mockResolvedValue([{ _id: id(1), department }]);
+  const ids = [String(id(1))];
+  expect([...(await departmentsOfMovements({ stockIssue: [], stockReturn: ids }))]).toEqual([
+    [String(id(1)), department.departmentName],
+  ]);
+  expect(departmentsOf.mock.calls).toEqual([[ids]]);
 });

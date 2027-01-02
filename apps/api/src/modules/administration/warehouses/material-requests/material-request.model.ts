@@ -17,8 +17,10 @@
 import { Schema, model, type Types } from 'mongoose';
 import {
   ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES,
+  ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_DOORS,
   ADMINISTRATION_MATERIAL_REQUEST_STATUSES,
   type AdministrationMaterialRequestIssueStatus,
+  type AdministrationMaterialRequestRemainderDoor,
   type AdministrationMaterialRequestStatus,
   type ApprovalStep,
   type LocalizedString,
@@ -107,7 +109,7 @@ export interface AdministrationMaterialRequestDoc extends BaseDocFields {
   remainderCancelledAt: Date | null;
   remainderCancelledByUserId: Types.ObjectId | null;
   remainderCancelReason: string | null;
-  remainderCancelledAs: 'department' | 'keeper' | null;
+  remainderCancelledAs: AdministrationMaterialRequestRemainderDoor | null;
   closedAt: Date | null;
 }
 
@@ -171,7 +173,11 @@ const materialRequestSchema = new Schema<AdministrationMaterialRequestDoc>(
     remainderCancelledAt: { type: Date, default: null },
     remainderCancelledByUserId: { type: Schema.Types.ObjectId, default: null },
     remainderCancelReason: { type: String, default: null },
-    remainderCancelledAs: { type: String, enum: ['department', 'keeper', null], default: null },
+    remainderCancelledAs: {
+      type: String,
+      enum: [...ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_DOORS, null],
+      default: null,
+    },
     closedAt: { type: Date, default: null },
     ...baseFields,
   },

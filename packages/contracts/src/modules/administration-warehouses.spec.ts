@@ -24,6 +24,8 @@ import {
   ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS,
   ADMINISTRATION_MATERIAL_REQUEST_DECISION_PROBLEMS,
   ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS,
+  ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_DOORS,
+  ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_PROBLEMS,
   ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES,
   ADMINISTRATION_MATERIAL_REQUEST_STATUSES,
   ADMINISTRATION_MATERIAL_REQUEST_SUBMIT_PROBLEMS,
@@ -136,6 +138,7 @@ import {
   directionOf,
   isBelowMin,
 } from './administration-warehouses.js';
+import { ADMINISTRATION_REQUEST_REMAINDER_PROBLEMS } from './administration-requests.js';
 
 const oid = (n: number): string => n.toString(16).padStart(24, '0');
 const tools = { ar: 'مخزن الأدوات', en: 'Tools store' };
@@ -635,6 +638,8 @@ describe('the integrity report, «مطابقة الأرصدة» (P5 plan §7.15)
       'movedQty',
       'receivedQty',
       'orderedQty',
+      // P6.5.
+      'issuedQty',
       'returnedQty',
       'status',
     ]);
@@ -1713,6 +1718,8 @@ describe('a material request (P6 plan §4.1, §6.1, §7.2; P6.1)', () => {
       'decide',
       'return',
       'cancel',
+      // P6.5.
+      'cancelRemainder',
       'withdraw',
       // P6.3.
       'issue',
@@ -1724,6 +1731,7 @@ describe('a material request (P6 plan §4.1, §6.1, §7.2; P6.1)', () => {
       'notYourStep',
       'decided',
       'draftIssue',
+      'nothingIssued',
     ]);
     expect(ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS).toEqual([
       'otherBranch',
@@ -1743,6 +1751,13 @@ describe('a material request (P6 plan §4.1, §6.1, §7.2; P6.1)', () => {
       ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS,
     );
     expect(ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS).toEqual(['decided', 'issued', 'draft']);
+    // And the cancel of what is left of it, by one of two (P6.5).
+    expect(ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_PROBLEMS).toEqual([
+      'nothingIssued',
+      ...ADMINISTRATION_REQUEST_REMAINDER_PROBLEMS,
+      'draft',
+    ]);
+    expect(ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_DOORS).toEqual(['department', 'keeper']);
   });
 
   it('takes a store, notes and lines, trimmed; a draft may hold no line yet, and null is no note', () => {

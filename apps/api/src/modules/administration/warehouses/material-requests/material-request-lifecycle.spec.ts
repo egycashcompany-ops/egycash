@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ADMINISTRATION_MATERIAL_REQUEST_ACTIONS,
+  ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_DOORS,
   ADMINISTRATION_MATERIAL_REQUEST_STATUSES,
   MR_APPROVAL_PENDING,
   MR_CANCELLABLE,
@@ -24,6 +25,7 @@ import {
 import {
   MATERIAL_REQUEST_ACTS,
   MATERIAL_REQUEST_ACT_KEYS,
+  MATERIAL_REQUEST_REMAINDER_KEYS,
   MATERIAL_REQUEST_TRANSITIONS as TABLE,
 } from './material-request-lifecycle';
 
@@ -134,7 +136,7 @@ describe('the table (P6 plan §7.2)', () => {
 });
 
 describe('the acts the record offers (P6 plan §4.4)', () => {
-  it('are the contract’s, each from where its rows start, a draft’s edit and the issue of it beside them, under its route’s key', () => {
+  it('are the contract’s, each from where its rows start, a draft’s edit, the cancel of what is left and the issue of it beside them, under its route’s key', () => {
     expect(MATERIAL_REQUEST_ACTS.map((act) => act.key)).toEqual([
       ...ADMINISTRATION_MATERIAL_REQUEST_ACTIONS,
     ]);
@@ -143,9 +145,11 @@ describe('the acts the record offers (P6 plan §4.4)', () => {
     ];
     for (const { key, from } of MATERIAL_REQUEST_ACTS) {
       if (key === 'edit') expect(from).toEqual(statusesWhere(MR_CONTENT_EDITABLE));
-      // It begins a document of its own, and moves nothing of the request.
-      else if (key === 'issue') expect(from).toEqual(statusesWhere(MR_ISSUABLE));
-      else if (key === 'withdraw') {
+      // The one begins a document of its own, and moves nothing of the request; the other leaves it approved
+      // while something is left, and closes it by the system's row once nothing is.
+      else if (key === 'issue' || key === 'cancelRemainder') {
+        expect(from, key).toEqual(statusesWhere(MR_ISSUABLE));
+      } else if (key === 'withdraw') {
         expect(from).toEqual(startsOf((row) => row.ownWithdrawal === true));
       } else expect(from, key).toEqual(startsOf((row) => row.action === key));
     }
@@ -159,5 +163,13 @@ describe('the acts the record offers (P6 plan §4.4)', () => {
       // The stock issue's own key, which its form asks.
       issue: 'administrationStockIssue.create',
     });
+    // What is left of it is ended under two keys, its department's asked first (§7.5).
+    expect(Object.entries(MATERIAL_REQUEST_REMAINDER_KEYS)).toEqual([
+      ['department', 'administrationMaterialRequest.cancel'],
+      ['keeper', 'administrationStockIssue.create'],
+    ]);
+    expect(Object.keys(MATERIAL_REQUEST_REMAINDER_KEYS)).toEqual([
+      ...ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_DOORS,
+    ]);
   });
 });

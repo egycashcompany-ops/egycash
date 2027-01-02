@@ -3,6 +3,7 @@
 // record offers each reader. What every request asks the same way is in `shared/` (P6.0). No database and no
 // clock: the service reads the facts, and these decide.
 import {
+  ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_DOORS,
   ErrorCodes,
   MR_APPROVAL_PENDING,
   MR_ISSUABLE,
@@ -10,6 +11,8 @@ import {
   type AdministrationMaterialRequestActionReason,
   type AdministrationMaterialRequestCancelProblem,
   type AdministrationMaterialRequestDraftProblem,
+  type AdministrationMaterialRequestRemainderDoor,
+  type AdministrationMaterialRequestRemainderProblem,
   type AdministrationMaterialRequestStatus,
   type AdministrationMaterialRequestSubmitProblem,
   type AdministrationStockIssueDraftProblem,
@@ -18,7 +21,13 @@ import {
 import { AppError } from '../../../../shared/errors';
 import { judgeChainAct, type ViewerPlace } from '../../shared/chain-acts';
 import { availableActions, type ActJudgement } from '../../shared/lifecycle';
-import { leftOf, type RequestLineCounters } from '../../shared/line-cuts';
+import {
+  leftOf,
+  remainderOf as takenOf,
+  remainderRefusal as refusedRemainder,
+  type Cut,
+  type RequestLineCounters,
+} from '../../shared/line-cuts';
 import { isRequester, stockLinesRefusal, type SentStockLine } from '../../shared/refusals';
 import { type ChainAct, type PairFacts } from '../../shared/separation-of-duties';
 import { beforeDecision, cancelRulesOf } from '../../shared/withdrawal';
@@ -26,6 +35,7 @@ import { type MaterialRequestDraftIssue } from './material-request-issues';
 import {
   MATERIAL_REQUEST_ACTS,
   MATERIAL_REQUEST_ACT_KEYS,
+  MATERIAL_REQUEST_REMAINDER_KEYS,
   MATERIAL_REQUEST_TRANSITIONS,
 } from './material-request-lifecycle';
 
@@ -144,21 +154,70 @@ export const draftIssuesRefusal = (
       );
 };
 
+/** A line of it: what was asked, what was cancelled of that, and what the store gave out. */
+type IssuedLine = RequestLineCounters & { _id: unknown; issuedQty: number };
+
+const issuedOf = ({ issuedQty }: { issuedQty: number }): number => issuedQty;
+
+// ── The cancel of what is left (P6 plan §7.5) ───────────────────────────────
+
+/** What the cancel of what is left takes, line by line: what the body names, or all that is left to issue. */
+export const remainderOf = (
+  lines: readonly IssuedLine[],
+  sent: readonly Cut[] | undefined,
+): Cut[] => takenOf(lines, sent, issuedOf);
+
+/**
+ * Why what is left may not be cancelled as sent, or null: every request's rule, with this document's own word
+ * while nothing of it was issued, `lines` · `nothingIssued`. That a stock issue of it is in draft is asked
+ * apart, and only where nothing would be left.
+ */
+export const remainderRefusal = (
+  lines: readonly IssuedLine[],
+  sent: readonly Cut[] | undefined,
+): AppError | null =>
+  refusedRemainder<IssuedLine, AdministrationMaterialRequestRemainderProblem>(lines, sent, {
+    servedOf: issuedOf,
+    nothingServed: 'nothingIssued',
+    message: 'what is left of this material request cannot be cancelled as sent',
+  });
+
+/** What a reader's keys reach of a request, as its own routes ask them. */
+export interface RequestReach {
+  /** Whether the reader's key covers the request's department (`keyCoversUnit`). */
+  covers: (key: string) => boolean;
+  /** Whether the key's own scope, as the top bar narrows it (ADR-028), still reaches its branch. */
+  loads: (key: string) => boolean;
+  /** Whether the reader's key, as the top bar narrows it, writes in the branch of its store (`grantsOver`). */
+  reachesStore: (key: string) => boolean;
+}
+
+/**
+ * On whose behalf this reader ends what is left of a request, or null: the first of the two keys that reaches
+ * it, each by its own rule and never by the other's. One held over a department alone keeps no store.
+ */
+export const remainderDoorOf = ({
+  covers,
+  loads,
+  reachesStore,
+}: RequestReach): AdministrationMaterialRequestRemainderDoor | null => {
+  const { department, keeper } = MATERIAL_REQUEST_REMAINDER_KEYS;
+  if (covers(department) && loads(department)) return 'department';
+  return reachesStore(keeper) ? 'keeper' : null;
+};
+
 // ── What a stock issue may take of it (P6 plan §4.4, §7.4) ──────────────────
 
-/** A request as an issue is judged by it: where it stands, and what each line asks, had and lost. */
+/** A request as an issue is judged by it: where it stands, and its lines. */
 interface IssuingRequest {
   status: AdministrationMaterialRequestStatus;
-  lines: readonly (RequestLineCounters & { _id: unknown; issuedQty: number })[];
+  lines: readonly IssuedLine[];
 }
 
 /** What is left to issue of each line, by its id: nothing at all of a request that is not to be issued. */
 export const leftToIssueOf = ({ status, lines }: IssuingRequest): Map<string, number> =>
   new Map(
-    lines.map((line) => [
-      String(line._id),
-      MR_ISSUABLE[status] ? leftOf(line, ({ issuedQty }) => issuedQty) : 0,
-    ]),
+    lines.map((line) => [String(line._id), MR_ISSUABLE[status] ? leftOf(line, issuedOf) : 0]),
   );
 
 /**
@@ -207,24 +266,18 @@ export const issuingProblems = (
 // ── What the record offers (P6 plan §4.4) ───────────────────────────────────
 
 /** Everything the record's acts are judged on, for one reader. */
-export interface ActionFacts extends PairFacts {
+export interface ActionFacts extends PairFacts, RequestReach {
   requesterUserId: unknown;
   status: AdministrationMaterialRequestStatus;
   lines: readonly { issuedQty: number }[];
   userId: string;
   /** Whether the reader holds the key at all. */
   holds: (key: string) => boolean;
-  /** Whether the reader's key covers the request's department (`keyCoversUnit`). */
-  covers: (key: string) => boolean;
-  /** Whether the key's own scope, as the top bar narrows it (ADR-028), still reaches its branch. */
-  loads: (key: string) => boolean;
   /**
    * Whether `.view`'s own scope finds the request: the cancel's route gate and its first read. The record
    * opens through `.approve` too, so having opened it says nothing of `.view`.
    */
   viewReads: boolean;
-  /** Whether the reader's key, as the top bar narrows it, writes in the branch of its store (`grantsOver`). */
-  reachesStore: (key: string) => boolean;
   /** Whether a stock issue of it is in draft. */
   draftIssue: boolean;
   /** The reader's place on the current round, as the engine gives it; null while it holds no pin. */
@@ -255,7 +308,21 @@ export const materialRequestActions = (facts: ActionFacts): AdministrationAvaila
       loads: facts.loads,
       place: facts.trail,
     });
+  const endsWhatIsLeft = (): ActJudgement => {
+    const door = remainderDoorOf(facts);
+    if (door === null) {
+      const held = ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_DOORS.map(
+        (one) => MATERIAL_REQUEST_REMAINDER_KEYS[one],
+      ).find(facts.holds);
+      return issued && held !== undefined ? disabled(held, 'outOfReach') : null;
+    }
+    const permission = MATERIAL_REQUEST_REMAINDER_KEYS[door];
+    if (issued) return enabled(permission);
+    // Until then whoever may cancel the request has its cancel, and its store is told that it is theirs to end.
+    return door === 'keeper' ? disabled(permission, 'nothingIssued') : null;
+  };
   return availableActions(MATERIAL_REQUEST_ACTS, facts.status, (key) => {
+    if (key === 'cancelRemainder') return endsWhatIsLeft();
     const permission = MATERIAL_REQUEST_ACT_KEYS[key];
     switch (key) {
       case 'edit':

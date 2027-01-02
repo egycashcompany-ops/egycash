@@ -31,26 +31,38 @@ const {
   warehouseCardExportColumns,
 } = await import('./card-export');
 type ItemLine = Parameters<ReturnType<typeof itemCardExportColumns>[number]['cell']>[0];
-type Suppliers = Parameters<typeof itemCardExportColumns>[0]['suppliers'];
+type OtherSide = Parameters<typeof sendItemCardExport>[1]['otherSide'];
 
-const [STORE, PEN, PIECE, OFFICE, RECEIPT, RETURN] = [
+const [STORE, PEN, PIECE, OFFICE, RECEIPT, RETURN, ISSUE, BACK] = [
   '64a0000000000000000000d1',
   '64a0000000000000000000c1',
   '64a0000000000000000000e1',
   '64a0000000000000000000a7',
   '64a0000000000000000000f1',
   '64a0000000000000000000f2',
+  '64a0000000000000000000b1',
+  '64a0000000000000000000b2',
 ];
 const id = (hex: string) => new Types.ObjectId(hex);
 
 const stores = new Map([
   [STORE, { snap: { code: 'CAI-01', name: { ar: 'المخزن الرئيسي', en: 'Main store' } } }],
 ]) as unknown as StockItemCard['stores'];
-/** Whom the receipt came from, and whom the return went back to. */
-const suppliers = new Map([
-  [RECEIPT, { supplier: { name: { ar: 'مكتبة النخيل', en: 'Palm Stationers' } } }],
-  [RETURN, { supplier: { name: { ar: '=مكتبة النيل', en: '=Nile' } } }],
-]) as unknown as Suppliers;
+/**
+ * Whom the receipt came from, and whom the supplier's return went back to; who asked for what was issued, and
+ * for what came back of it.
+ */
+const otherSide = {
+  suppliers: new Map([
+    [RECEIPT, { supplier: { name: { ar: 'مكتبة النخيل', en: 'Palm Stationers' } } }],
+    [RETURN, { supplier: { name: { ar: '=مكتبة النيل', en: '=Nile' } } }],
+  ]),
+  departments: new Map([
+    [ISSUE, { ar: 'الحسابات', en: 'Accounts' }],
+    [BACK, { ar: 'الخزينة', en: 'Treasury' }],
+  ]),
+} as unknown as OtherSide;
+const nobody: OtherSide = { suppliers: new Map(), departments: new Map() };
 
 const moved = (over: object = {}): ItemCardRow =>
   ({
@@ -126,8 +138,8 @@ const lineOf = (movement: ItemCardRow | null): ItemLine => ({
   says: { ar: 'توريد', en: 'Receipt' },
   balance: 17,
 });
-const movement = (row: ItemCardRow, locale: Locale = 'en', from = suppliers) =>
-  cellsOf(itemCardExportColumns({ stores, suppliers: from }), lineOf(row), locale);
+const movement = (row: ItemCardRow, locale: Locale = 'en', from = otherSide) =>
+  cellsOf(itemCardExportColumns({ stores, ...from }), lineOf(row), locale);
 const item = (row: WarehouseCardRow, locale: Locale = 'en') =>
   cellsOf(warehouseCardExportColumns(names), row, locale);
 const headings = (columns: readonly LocalizedString[]) => columns.map(({ en, ar }) => [en, ar]);
@@ -179,7 +191,7 @@ beforeEach(() => {
 });
 
 describe('the item card’s columns (P5 plan §8.3)', () => {
-  const columns = itemCardExportColumns({ stores, suppliers });
+  const columns = itemCardExportColumns({ stores, ...otherSide });
 
   it('stand in this order, headed in the reader’s language, and none of them is a cost', () => {
     // Written out in both: an Arabic heading over another column's figures would mislead its reader.
@@ -216,8 +228,8 @@ describe('the item card’s columns (P5 plan §8.3)', () => {
     expect(movement(writtenOff())).toMatchObject({ In: '', Out: '4' });
   });
 
-  it('name the other side: a supplier, or why it was adjusted; and none of an opening', () => {
-    const other = (row: ItemCardRow, locale: Locale = 'en', from = suppliers) =>
+  it('name the other side: a supplier, the department that asked, or why it was adjusted; and none of an opening', () => {
+    const other = (row: ItemCardRow, locale: Locale = 'en', from = otherSide) =>
       movement(row, locale, from)[locale === 'en' ? 'Other party' : 'الطرف الآخر'];
     const source = { docType: 'supplierReturn', docId: id(RETURN), docNumber: 'SRN-2026-000001' };
     const back = moved({
@@ -225,12 +237,15 @@ describe('the item card’s columns (P5 plan §8.3)', () => {
       ...{ reasonCode: 'damaged', reason: 'مبلل' },
     });
     expect([other(moved()), other(back)]).toEqual(['Palm Stationers', '=Nile']);
-    // Goods that an issue gave out came back: why they did is not whom they came from.
-    const ofAnIssue = { docType: 'stockReturn', docId: id(PEN), docNumber: 'RTN-2027-000001' };
+    const ofARequest = { docType: 'stockIssue', docId: id(ISSUE), docNumber: 'ISS-2027-000001' };
+    const issued = moved({ kind: 'issue', direction: 'out', source: ofARequest });
+    expect([other(issued), other(issued, 'ar')]).toEqual(['Accounts', 'الحسابات']);
+    // What an issue gave out came back: its department is named, and not why it did.
+    const ofAnIssue = { docType: 'stockReturn', docId: id(BACK), docNumber: 'RTN-2027-000001' };
     const returned = moved({
       ...{ kind: 'issueReturn', source: ofAnIssue, reasonCode: 'other', reason: 'انتهى المشروع' },
     });
-    expect([other(returned), other(returned, 'ar')]).toEqual(['', '']);
+    expect([other(returned), other(returned, 'ar')]).toEqual(['Treasury', 'الخزينة']);
     // A write-off's word and a return's are not one: this is the write-off's.
     expect(other(writtenOff(), 'ar')).toBe('تلف: سقط من الرف');
     expect(other(writtenOff())).toBe('Damaged: سقط من الرف');
@@ -238,7 +253,7 @@ describe('the item card’s columns (P5 plan §8.3)', () => {
     const opening = moved({ kind: 'openingBalance', source: { ...source, docId: id(PEN) } });
     expect(other(opening)).toBe('');
     // Its document is gone: nobody is named, and why the goods went back is not whom they went to.
-    expect([other(moved(), 'en', new Map()), other(back, 'en', new Map())]).toEqual(['', '']);
+    for (const row of [moved(), back, issued, returned]) expect(other(row, 'en', nobody)).toBe('');
   });
 
   it('say of a balance what it is and how much, and nothing else', () => {
@@ -249,7 +264,7 @@ describe('the item card’s columns (P5 plan §8.3)', () => {
 
   it('keep a movement whose store has no name any more', () => {
     const cells = cellsOf(
-      itemCardExportColumns({ stores: new Map(), suppliers }),
+      itemCardExportColumns({ stores: new Map(), ...otherSide }),
       lineOf(moved()),
       'en',
     );
@@ -309,7 +324,7 @@ describe('the item card’s file', () => {
     const res = new FakeResponse();
     await sendItemCardExport(
       res as unknown as Response,
-      { card, suppliers },
+      { card, otherSide },
       { itemId: PEN },
       locale,
     );
@@ -355,7 +370,7 @@ const FILES = [
           card: itemCard({
             rows: ['=a', '=b', '=c'].map((reason) => writtenOff({ reasonCode: null, reason })),
           }),
-          suppliers,
+          otherSide,
         },
         ITEM_QUERY,
         'ar',
@@ -455,7 +470,7 @@ describe.each(FILES)('the download of $report', (file) => {
 it('no cell of either file is what something cost, though a row that held it were handed over', () => {
   const cost = { unitCostMinor: 98_76, unitPriceMinor: 98_76, currency: 'EGP' };
   const lines = [
-    csvRow(itemCardExportColumns({ stores, suppliers }), lineOf(moved(cost)), 'en'),
+    csvRow(itemCardExportColumns({ stores, ...otherSide }), lineOf(moved(cost)), 'en'),
     csvRow(warehouseCardExportColumns(names), held(cost), 'en'),
   ];
   expect(lines.join()).not.toMatch(/98|EGP/);

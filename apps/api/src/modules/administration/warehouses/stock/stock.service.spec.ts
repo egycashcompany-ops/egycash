@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   stockMovementsToExport: vi.fn(),
   balanceRefs: vi.fn(),
   movementRefs: vi.fn(),
+  movementDocuments: vi.fn(),
+  departments: vi.fn(),
   itemCardOpening: vi.fn(),
   itemCardRows: vi.fn(),
   listWarehouseCard: vi.fn(),
@@ -41,6 +43,7 @@ vi.mock('./stock-reads', () => ({
   stockBalancesToExport: mocks.stockBalancesToExport,
   stockMovementsToExport: mocks.stockMovementsToExport,
 }));
+vi.mock('./movement-departments', () => ({ departmentsOfMovements: mocks.departments }));
 // Its reads alone: the fold and the page are the real ones.
 vi.mock('./stock-cards', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -296,14 +299,19 @@ describe('what moved, as a file (P5 plan §8.3)', () => {
     stores: new Map([['s', 's']]),
     items: new Map([['i', 'i']]),
     people: new Map([['p', 'p']]),
+    departments: new Map([['d', 'd']]),
   };
 
   beforeEach(() => {
     mocks.movementRefs.mockResolvedValue(refs);
-    mocks.stockMovementsToExport.mockReturnValue({ cursor, refs: mocks.movementRefs });
+    mocks.movementDocuments.mockImplementation(async (kind: string) => [`a ${kind}`]);
+    mocks.stockMovementsToExport.mockReturnValue({
+      ...{ cursor, refs: mocks.movementRefs, documents: mocks.movementDocuments },
+    });
     mocks.warehouseSnapsOf.mockResolvedValue(named.stores);
     mocks.itemSnapsOf.mockResolvedValue(named.items);
     mocks.people.mockResolvedValue(named.people);
+    mocks.departments.mockResolvedValue(named.departments);
   });
 
   it('is read in the scope of `.export`, whatever `.view` reaches, by the list’s own filters', () => {
@@ -322,13 +330,16 @@ describe('what moved, as a file (P5 plan §8.3)', () => {
   it('asks nothing of what it names until it is asked, and then of all of it, each once', async () => {
     const file = service.movementsToExport(days, reader({ [EXPORT]: 'organization' }));
     expect(file.cursor).toBe(cursor);
-    const reads = [mocks.warehouseSnapsOf, mocks.itemSnapsOf, mocks.people];
-    for (const read of [cursor, mocks.movementRefs, ...reads]) expect(read).not.toHaveBeenCalled();
+    const reads = [mocks.warehouseSnapsOf, mocks.itemSnapsOf, mocks.people, mocks.departments];
+    for (const read of [cursor, mocks.movementRefs, mocks.movementDocuments, ...reads]) {
+      expect(read).not.toHaveBeenCalled();
+    }
     expect(await file.labels()).toEqual({ ...named, showsCosts: false });
     expect(reads.map((read) => read.mock.calls)).toEqual([
       [[refs.warehouseIds]],
       [[refs.itemIds]],
       [[refs.userIds]],
+      [[{ stockIssue: ['a stockIssue'], stockReturn: ['a stockReturn'] }]],
     ]);
     expect(mocks.movementRefs).toHaveBeenCalledTimes(1);
   });

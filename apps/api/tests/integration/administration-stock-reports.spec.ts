@@ -93,7 +93,7 @@ describe('an item’s card in one store (P5 plan §7.13)', () => {
         direction: qty < 0 ? 'out' : 'in',
         // They read the stock, whose key an opening rides, and neither of the other two documents.
         document: { kind, id, number, opens: at === 0 },
-        supplier: at === 0 ? null : { supplierId, code, name },
+        ...{ supplier: at === 0 ? null : { supplierId, code, name }, department: null },
         ...{ reasonCode: qty < 0 ? 'damaged' : null, reason: null, balanceAfter },
       };
     };

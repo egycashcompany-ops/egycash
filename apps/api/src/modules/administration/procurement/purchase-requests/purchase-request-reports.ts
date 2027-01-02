@@ -24,10 +24,10 @@ const approved = (read: ReportRead): Promise<ReportedPurchaseRequest[]> =>
  */
 export const approvedRequests = async (
   read: ReportRead,
-): Promise<{ id: string; bought: boolean }[]> =>
+): Promise<{ id: string; served: boolean }[]> =>
   (await approved(read)).map(({ _id, lines }) => ({
     id: String(_id),
-    bought: closeCondition({ lines, hasOpenClaim: false }),
+    served: closeCondition({ lines, hasOpenClaim: false }),
   }));
 
 /** Those of these requests that should have closed and are still approved, as `session` sees them. */

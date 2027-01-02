@@ -11,6 +11,25 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: what is left of a material request, ended.** P6.5b of Phase 6
+  ([plan](docs/12-planning/administration-module-phase-6.md) §7.5, §7.11): once something of a request was issued, what
+  was not can be cancelled, all of it or so much of a line, with a reason. It has no screen of its own yet, and none of
+  the module's ready-made roles holds it before Phase 6 is complete.
+  - Two may do it: whoever may cancel the requests of the department that asked, because they no longer want the rest;
+    and whoever records stock issues for the warehouse, because it cannot give the rest. The request and its history
+    keep which of the two it was. One that nothing was issued of is cancelled by its department, as before, and the
+    warehouse cannot end it.
+  - Nothing left closes the request. While a draft stock issue stands on it that is refused, and the refusal says whose
+    draft it is and of which day; a cut that leaves something to issue goes through. What was issued meanwhile is never
+    cut. Whoever asked is told when somebody else ended it.
+  - A request that nothing is left to issue of reads «لم يبقَ منه ما يُصرف» in the register and on its page, where it
+    read «صُرف بالكامل»: part of it may have been cancelled.
+  - «كارت صنف» names the department that asked as the other side of a stock issue and of its return, in its file as
+    well; its page shows the name with the screens of the returns. The file of «حركة المخزون» gains the column «الإدارة
+    الطالبة», which the movements of the other documents leave empty.
+  - «مطابقة الأرصدة» compares three things more: what a request says was issued of each line with its posted issues,
+    what an issue says came back with its posted returns, and whether a material request that nothing is left to issue
+    of is closed.
 - **Administrative Affairs: stock issues, posted.** P6.5a of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §7.4, §7.6, §10): a draft issue, «إذن صرف», can be posted.
   It has no screen of its own yet, and none of the module's ready-made roles holds it before Phase 6 is complete.

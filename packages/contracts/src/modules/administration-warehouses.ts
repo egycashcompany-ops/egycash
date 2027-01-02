@@ -40,6 +40,7 @@ import {
 } from './administration-procurement.js';
 import {
   ADMINISTRATION_REQUEST_CUT_PROBLEMS,
+  ADMINISTRATION_REQUEST_REMAINDER_PROBLEMS,
   AdministrationRequestLineSchema,
   DecideAdministrationRequestSchema,
   administrationRequestReason,
@@ -550,8 +551,10 @@ export interface AdministrationItemCardRowDto {
   direction: AdministrationStockDirection;
   qty: number;
   document: AdministrationStockMovementDto['document'];
-  /** Of a receipt, whom the goods came from; of a return, whom they went back to. Null of any other. */
+  /** Of a receipt, whom the goods came from; of a supplier's return, whom they went back to. Else null. */
   supplier: AdministrationRfqSupplierDto | null;
+  /** Of a stock issue and of a return of one, the department that asked for the goods. Else null. */
+  department: LocalizedString | null;
   /** Of a return, an adjustment or a write-off: the reason's code, and what was written beside it. */
   reasonCode: string | null;
   reason: string | null;
@@ -627,6 +630,7 @@ export const ADMINISTRATION_STOCK_INTEGRITY_FIGURES = [
   'movedQty',
   'receivedQty',
   'orderedQty',
+  'issuedQty',
   'returnedQty',
   'status',
 ] as const;
@@ -651,7 +655,7 @@ export interface AdministrationStockDifferenceDto {
    * or is not there. Null of a balance, and of a movement that cites no document.
    */
   document: {
-    kind: AdministrationStockDocumentKind | 'purchaseOrder' | 'purchaseRequest';
+    kind: AdministrationStockDocumentKind | 'purchaseOrder' | 'purchaseRequest' | 'materialRequest';
     id: string;
     number: string | null;
   } | null;
@@ -2256,6 +2260,7 @@ export const ADMINISTRATION_MATERIAL_REQUEST_ACTIONS = [
   'decide',
   'return',
   'cancel',
+  'cancelRemainder',
   'withdraw',
   'issue',
 ] as const;
@@ -2265,8 +2270,9 @@ export type AdministrationMaterialRequestAction =
 /**
  * Why a listed act is not enabled: its key does not reach the request; the reader did not ask for it; they
  * asked for it or submitted it, so they decide none of it; the rung it waits on is not theirs; the round
- * was decided on, so it is no longer theirs to withdraw; or, of a cancel alone, a stock issue of it is in
- * draft.
+ * was decided on, so it is no longer theirs to withdraw; of a cancel alone, a stock issue of it is in draft;
+ * or, of the cancel of what is left alone, nothing of it was issued yet, and the reader's key is the store's:
+ * whoever may cancel the department's requests ends it then.
  */
 export const ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS = [
   'outOfReach',
@@ -2275,6 +2281,7 @@ export const ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS = [
   'notYourStep',
   'decided',
   'draftIssue',
+  'nothingIssued',
 ] as const;
 export type AdministrationMaterialRequestActionReason =
   (typeof ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS)[number];
@@ -2329,6 +2336,28 @@ export const ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS = [
 ] as const;
 export type AdministrationMaterialRequestCancelProblem =
   (typeof ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS)[number];
+
+/**
+ * Who ended what was left of a request (phase-6 §7.5): whoever may cancel its department's requests, or
+ * whoever keeps its store. The first key that reaches the request is the act's.
+ */
+export const ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_DOORS = ['department', 'keeper'] as const;
+export type AdministrationMaterialRequestRemainderDoor =
+  (typeof ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_DOORS)[number];
+
+/**
+ * Why the cancel of what is left of a request is refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code`
+ * on it): 'lines' with 'nothingIssued' (the act is the cancel); what every request refuses of it,
+ * `ADMINISTRATION_REQUEST_REMAINDER_PROBLEMS`; or 'issues' with 'draft', as on a cancel, and only where nothing
+ * would be left.
+ */
+export const ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_PROBLEMS = [
+  'nothingIssued',
+  ...ADMINISTRATION_REQUEST_REMAINDER_PROBLEMS,
+  'draft',
+] as const;
+export type AdministrationMaterialRequestRemainderProblem =
+  (typeof ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_PROBLEMS)[number];
 
 /**
  * A line: every request's, with the unit its quantity was written in. `unitId` chooses no unit, as an
@@ -2553,6 +2582,11 @@ export interface AdministrationMaterialRequestDetailDto extends AdministrationMa
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;
+  /** The latest cancel of what was left of it; the audit trail holds each one. */
+  remainderCancelledAt: string | null;
+  remainderCancelledByUserId: string | null;
+  remainderCancelReason: string | null;
+  remainderCancelledAs: AdministrationMaterialRequestRemainderDoor | null;
   /** When nothing was left to issue of it, which closed it. */
   closedAt: string | null;
   availableActions: AdministrationAvailableActionDto[];

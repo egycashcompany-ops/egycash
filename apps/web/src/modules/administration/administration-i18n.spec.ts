@@ -999,7 +999,7 @@ describe('the stock’s words that would mislead by another', () => {
       'كميات البنود ومستنداتها',
       'Line quantities and their documents',
     ],
-    ['stock.integrity.check.requests', 'طلبات شراء لم تُغلق', 'Purchase requests left open'],
+    ['stock.integrity.check.requests', 'طلبات لم تُغلق', 'Requests left open'],
     [
       'stock.integrity.checkIs.documents',
       'تُقارَن بنود المستندات المُرحَّلة بالحركات التي سجّلتها، ويُبحث عن كل حركة بلا مستند.',

@@ -17,7 +17,7 @@ import {
 } from '../administration.mappers';
 import { administrationStockService as stock } from '../warehouses/stock/index';
 import { sendItemCardExport, sendWarehouseCardExport } from './card-export';
-import { suppliersOnCard } from './item-card';
+import { otherSideOf } from './item-card';
 import { stockIntegrityFor } from './stock-integrity';
 
 const VIEW = 'administrationStock.view';
@@ -37,7 +37,7 @@ export const getAdministrationItemCard = async (req: Request, res: Response): Pr
   const card = await stock.itemCard(filters, { page, pageSize }, authContext(req), VIEW);
   ok(
     res,
-    toAdministrationItemCardDto(card, await suppliersOnCard(card.rows), filters),
+    toAdministrationItemCardDto(card, await otherSideOf(card.rows), filters),
     metaOf(page, pageSize, card.totalItems),
   );
 };
@@ -49,7 +49,7 @@ export const exportAdministrationItemCard = async (req: Request, res: Response):
   const card = await stock.itemCard(query, null, ctx, EXPORT);
   await sendItemCardExport(
     res,
-    { card, suppliers: await suppliersOnCard(card.rows) },
+    { card, otherSide: await otherSideOf(card.rows) },
     query,
     ctx.locale,
   );

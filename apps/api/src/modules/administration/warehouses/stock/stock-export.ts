@@ -40,6 +40,7 @@ import { csvHeader, csvRow, pounds, type CsvColumn } from '../../shared/csv-cell
 import type { ItemCategoryLabel } from '../../catalog/item-categories/index';
 import type { AdministrationItemSnap } from '../../catalog/items/index';
 import type { AdministrationWarehouseSnap } from '../warehouses/index';
+import type { MovementDepartments } from './movement-departments';
 import type { AdministrationStockMovementDoc } from './stock-movement.model';
 import type { StockBalanceFileRow } from './stock-reads';
 
@@ -214,6 +215,8 @@ export interface StockMovementFileLabels {
   items: ReadonlyMap<string, { snap: AdministrationItemSnap }>;
   /** Whoever posted one. */
   people: ReadonlyMap<string, Pick<DirectoryProfileDto, 'displayName'>>;
+  /** Whoever asked for the goods of an issue, and of a return, by the document. */
+  departments: MovementDepartments;
   showsCosts: boolean;
 }
 
@@ -232,6 +235,7 @@ export const stockMovementExportColumns = ({
   stores,
   items,
   people,
+  departments,
   showsCosts,
 }: StockMovementFileLabels): readonly CsvColumn<AdministrationStockMovementDoc>[] => {
   const store = ({ warehouseId }: AdministrationStockMovementDoc) =>
@@ -276,6 +280,13 @@ export const stockMovementExportColumns = ({
     },
     { ar: 'السبب', en: 'Reason', cell: reasonWord },
     { ar: 'توضيح السبب', en: 'Reason in words', typed: true, cell: ({ reason }) => reason ?? '' },
+    {
+      // What was consumed is counted by it (OD-41 A). Empty of every kind but an issue's and a return's.
+      ar: 'الإدارة الطالبة',
+      en: 'Asking department',
+      typed: true,
+      cell: ({ source }, locale) => departments.get(String(source.docId))?.[locale] ?? '',
+    },
     {
       ar: 'بواسطة',
       en: 'By',

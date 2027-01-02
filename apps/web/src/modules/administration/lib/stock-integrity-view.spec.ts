@@ -45,7 +45,9 @@ describe('the words of a difference', () => {
       'الكمية المحرَّكة',
       'المستلم على أمر الشراء',
       'المدرج في أوامر شراء',
-      'المرتجع من إذن الاستلام',
+      'المصروف',
+      // Of a receipt and of an issue, which the row names beside it.
+      'المرتجع',
       'الحالة',
     ]);
     expect(said('en')).toEqual([
@@ -54,7 +56,8 @@ describe('the words of a difference', () => {
       'Quantity moved',
       'Received on the order',
       'On purchase orders',
-      'Returned of the receipt',
+      'Issued',
+      'Returned',
       'Status',
     ]);
   });
@@ -74,6 +77,7 @@ describe('the words of a difference', () => {
       ['مرتجع صرف', 'Stock return'],
       ['أمر شراء', 'Purchase order'],
       ['طلب شراء', 'Purchase request'],
+      ['طلب صرف', 'Material request'],
     ]);
   });
 });
@@ -83,6 +87,7 @@ describe('the record of a difference’s document', () => {
     ...ADMINISTRATION_STOCK_DOCUMENT_KINDS,
     'purchaseOrder',
     'purchaseRequest',
+    'materialRequest',
   ] as const;
 
   // Their records join with their screens: an issue's in P6.W3a, a stock return's in P6.W4a.
@@ -123,7 +128,12 @@ describe('the record of a difference’s document', () => {
     const decided = KINDS.filter((kind) =>
       STOCK_DIFFERENCE_DOCUMENTS[kind].openedBy.some((key) => key.endsWith('.approve')),
     );
-    expect(decided).toEqual(['stockAdjustment', 'purchaseOrder', 'purchaseRequest']);
+    expect(decided).toEqual([
+      'stockAdjustment',
+      'purchaseOrder',
+      'purchaseRequest',
+      'materialRequest',
+    ]);
   });
 });
 

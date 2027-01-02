@@ -21263,6 +21263,8 @@ const en: Record<string, string> = {
     'An approver has already decided in this round, so the request can no longer be withdrawn.',
   'administration.purchaseRequests.reasons.draftIssue':
     'A draft stock issue stands on this request: the warehouse must cancel it first.',
+  'administration.purchaseRequests.reasons.nothingIssued':
+    'Nothing of this request has been issued yet, so only whoever may cancel its department’s requests can cancel it.',
   'administration.purchaseRequests.reasons.outOfReach':
     'Your permission for this act does not reach this request — its department or branch, or the branch chosen in the top bar.',
   'administration.purchaseRequests.editor.newTitle': 'New purchase request',
@@ -22390,7 +22392,7 @@ const en: Record<string, string> = {
   'administration.stock.integrity.check.balances': 'Balances and their movements',
   'administration.stock.integrity.check.documents': 'Posted documents and their movements',
   'administration.stock.integrity.check.counters': 'Line quantities and their documents',
-  'administration.stock.integrity.check.requests': 'Purchase requests left open',
+  'administration.stock.integrity.check.requests': 'Requests left open',
   'administration.stock.integrity.checkIs.balances':
     'The balance of each item in each warehouse is compared with the sum and the number of its movements.',
   'administration.stock.integrity.checkIs.documents':
@@ -22398,7 +22400,7 @@ const en: Record<string, string> = {
   'administration.stock.integrity.checkIs.counters':
     'The quantities kept on the lines are compared with what the documents that change them add up to.',
   'administration.stock.integrity.checkIs.requests':
-    'Every approved purchase request that is bought in full and should have closed is looked for.',
+    'Every approved purchase request or material request that has nothing left to buy or issue and should have closed is looked for.',
   'administration.stock.integrity.compared.balances': 'Balances compared',
   'administration.stock.integrity.compared.documents': 'Lines and movements compared',
   'administration.stock.integrity.compared.counters': 'Lines compared',
@@ -22406,8 +22408,9 @@ const en: Record<string, string> = {
   'administration.stock.integrity.figure.moveSeq': 'Number of movements',
   'administration.stock.integrity.figure.movedQty': 'Quantity moved',
   'administration.stock.integrity.figure.receivedQty': 'Received on the order',
-  'administration.stock.integrity.figure.returnedQty': 'Returned of the receipt',
+  'administration.stock.integrity.figure.returnedQty': 'Returned',
   'administration.stock.integrity.purchaseRequest': 'Purchase request',
+  'administration.stock.integrity.materialRequest': 'Material request',
   'administration.stockAdjustments.lineReasons.samples': 'Samples or gifts',
   'administration.stockAdjustments.lineReasons.lateOpening': 'Late opening balance',
   'administration.stockAdjustments.lineReasons.replacement': 'Replacement of returned goods',
@@ -22635,7 +22638,7 @@ const en: Record<string, string> = {
   'administration.materialRequests.filters.issueStatus': 'All issue states',
   'administration.materialRequests.issueStatus.notIssued': 'Not issued',
   'administration.materialRequests.issueStatus.partiallyIssued': 'Partly issued',
-  'administration.materialRequests.issueStatus.fullyIssued': 'Fully issued',
+  'administration.materialRequests.issueStatus.fullyIssued': 'Nothing left to issue',
   'administration.materialRequests.empty.filtered': 'No material requests match these filters.',
   'administration.materialRequests.empty.none': 'No material requests yet.',
   'administration.materialRequests.empty.noneCreate':
@@ -44710,6 +44713,8 @@ const ar: Record<string, string> = {
     'بتَّ أحد المعتمِدين في هذه الجولة، فلم يعد سحب الطلب ممكنًا.',
   'administration.purchaseRequests.reasons.draftIssue':
     'على هذا الطلب مسودة إذن صرف — يلزم أن يلغيها المخزن أولًا.',
+  'administration.purchaseRequests.reasons.nothingIssued':
+    'لم يُصرف شيء من هذا الطلب بعد، فلا يلغيه إلا من له صلاحية إلغاء طلبات الإدارة الطالبة.',
   'administration.purchaseRequests.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى هذا الطلب — إلى إدارته أو فرعه، أو إلى الفرع المختار في الشريط العلوي.',
   'administration.purchaseRequests.editor.newTitle': 'طلب شراء جديد',
@@ -45794,7 +45799,7 @@ const ar: Record<string, string> = {
   'administration.stock.integrity.check.balances': 'الأرصدة وحركاتها',
   'administration.stock.integrity.check.documents': 'المستندات المُرحَّلة وحركاتها',
   'administration.stock.integrity.check.counters': 'كميات البنود ومستنداتها',
-  'administration.stock.integrity.check.requests': 'طلبات شراء لم تُغلق',
+  'administration.stock.integrity.check.requests': 'طلبات لم تُغلق',
   'administration.stock.integrity.checkIs.balances':
     'يُقارَن رصيد كل صنف في كل مخزن بمجموع حركاته وبعددها.',
   'administration.stock.integrity.checkIs.documents':
@@ -45802,7 +45807,7 @@ const ar: Record<string, string> = {
   'administration.stock.integrity.checkIs.counters':
     'تُقارَن الكميات المسجّلة على البنود بما تجمعه المستندات التي غيّرتها.',
   'administration.stock.integrity.checkIs.requests':
-    'يُبحث عن كل طلب شراء معتمد اكتمل ما يُشترى منه وكان يجب أن يُغلق.',
+    'يُبحث عن كل طلب شراء أو طلب صرف معتمد لم يبقَ منه ما يُشترى أو يُصرف وكان يجب أن يُغلق.',
   'administration.stock.integrity.compared.balances': 'أرصدة قورنت',
   'administration.stock.integrity.compared.documents': 'بنود وحركات قورنت',
   'administration.stock.integrity.compared.counters': 'بنود قورنت',
@@ -45810,8 +45815,9 @@ const ar: Record<string, string> = {
   'administration.stock.integrity.figure.moveSeq': 'عدد الحركات',
   'administration.stock.integrity.figure.movedQty': 'الكمية المحرَّكة',
   'administration.stock.integrity.figure.receivedQty': 'المستلم على أمر الشراء',
-  'administration.stock.integrity.figure.returnedQty': 'المرتجع من إذن الاستلام',
+  'administration.stock.integrity.figure.returnedQty': 'المرتجع',
   'administration.stock.integrity.purchaseRequest': 'طلب شراء',
+  'administration.stock.integrity.materialRequest': 'طلب صرف',
   'administration.stockAdjustments.lineReasons.samples': 'عينات أو تبرعات',
   'administration.stockAdjustments.lineReasons.lateOpening': 'رصيد افتتاحي متأخر',
   'administration.stockAdjustments.lineReasons.replacement': 'بدل مرتجع',
@@ -46032,7 +46038,7 @@ const ar: Record<string, string> = {
   'administration.materialRequests.filters.issueStatus': 'كل حالات الصرف',
   'administration.materialRequests.issueStatus.notIssued': 'لم يُصرف',
   'administration.materialRequests.issueStatus.partiallyIssued': 'صُرف جزئيًا',
-  'administration.materialRequests.issueStatus.fullyIssued': 'صُرف بالكامل',
+  'administration.materialRequests.issueStatus.fullyIssued': 'لم يبقَ منه ما يُصرف',
   'administration.materialRequests.empty.filtered': 'لا توجد طلبات صرف مطابقة لعوامل التصفية.',
   'administration.materialRequests.empty.none': 'لا توجد طلبات صرف بعد.',
   'administration.materialRequests.empty.noneCreate':

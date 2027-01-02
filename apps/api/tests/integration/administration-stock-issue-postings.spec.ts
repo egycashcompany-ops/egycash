@@ -36,6 +36,7 @@ import { roomsOf, toldBy } from './helpers/order-closing-world';
 import {
   BLOCKED,
   NOT_IN_STATUS,
+  cancelLeft,
   plant as plantRequest,
   record as requestRecord,
   stored as requestStored,
@@ -295,9 +296,9 @@ describe('what a posted issue does (P6 plan §7.4, §7.6)', () => {
 
   it('what was cancelled of a request is not waited for: it closes on the last that is left', async () => {
     const of = await inStock([5, 2]);
-    // Written so: no route cuts a request yet (P6.5b).
-    await plantRequest(of, { 'lines.0.cancelledQty': 2, 'lines.1.cancelledQty': 2 });
     await posted(await begun(of, [some(of, 0, 1)]));
+    const cuts = [0, 1].map((place) => ({ lineId: of.lines[place]?.lineId, qty: 2 }));
+    answered(await cancelLeft(here.keeper, await requestRecord(of), cuts));
     expect(await requestStored(of)).toMatchObject({ status: 'approved' });
     await posted(await begun(of, [some(of, 0, 2)]));
     expect(await requestStored(of)).toMatchObject({

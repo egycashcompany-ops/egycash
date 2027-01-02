@@ -7,6 +7,7 @@ import {
   type AdministrationMaterialRequestDetailDto,
   type AdministrationStockDocumentFileVersion,
   type CancelAdministrationMaterialRequest,
+  type CancelAdministrationRequestRemainder,
   type CreateAdministrationMaterialRequest,
   type DecideAdministrationMaterialRequest,
   type ListAdministrationMaterialRequestsAwaitingDecisionQuery,
@@ -150,6 +151,16 @@ export const cancelAdministrationMaterialRequest = async (
   const { body, params } = validated<CancelAdministrationMaterialRequest, never, IdParam>(req);
   const ctx = authContext(req);
   await answerWrite(res, ctx, await service.cancel(params.id, body, ctx));
+};
+
+/** What is left of a request that is partly issued. */
+export const cancelAdministrationMaterialRequestRemainder = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<CancelAdministrationRequestRemainder, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.cancelRemainder(params.id, body, ctx));
 };
 
 // ── Its files ──

@@ -796,7 +796,8 @@ describe('a cancel once submitted, and its requester’s own withdrawal (P6 plan
     refused(await cancel(keeper, done), 422, REASON, ['reason:required']);
     // Planted, as a posted issue of its store leaves it: what gives goods out is another suite's.
     await plant(done, { 'lines.0.issuedQty': 1, issueStatus: 'partiallyIssued' });
-    expect(actsOf(await record(done, keeper))).toEqual([]);
+    // What is left of it is ended by another act.
+    expect(actsOf(await record(done, keeper))).toEqual(['cancelRemainder:on']);
     await leaves(done, async () => {
       refused(await cancel(keeper, done, 'x'), 422, BLOCKED, ['lines.0.issuedQty:issued']);
     });
@@ -948,6 +949,8 @@ describe('two acts at once (P6 plan §12.2)', () => {
     before('cancel', () => plant(done, { 'lines.0.issuedQty': 2 }));
     refused(await cancel(keeper, done, 'x'), 422, BLOCKED, ['lines.0.issuedQty:issued']);
     expect((await stored(done)).status).toBe('approved');
+    // No issue gave it out, which the integrity report would find.
+    await plant(done, { 'lines.0.issuedQty': 0 });
   });
 });
 

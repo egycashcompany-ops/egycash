@@ -36,6 +36,7 @@ import {
   type AdministrationWarehouseSnap,
   type NamedWarehouse,
 } from '../warehouses/index';
+import { departmentsOfMovements } from './movement-departments';
 import { pairKey } from './stock-balance.data';
 import {
   cardRowsOn,
@@ -225,17 +226,22 @@ class AdministrationStockService {
     filters: ExportAdministrationStockMovementsQuery,
     ctx: AuthContext,
   ): StockMovementsFound {
-    const { cursor, refs } = stockMovementsToExport(filters, scopeSelector(ctx, EXPORT));
+    const { cursor, refs, documents } = stockMovementsToExport(filters, scopeSelector(ctx, EXPORT));
     return {
       cursor,
       labels: async () => {
-        const { warehouseIds, itemIds, userIds } = await refs();
-        const [stores, items, people] = await Promise.all([
+        const [{ warehouseIds, itemIds, userIds }, stockIssue, stockReturn] = await Promise.all([
+          refs(),
+          documents('stockIssue'),
+          documents('stockReturn'),
+        ]);
+        const [stores, items, people, departments] = await Promise.all([
           warehouseSnapsOf(warehouseIds),
           itemSnapsOf(itemIds),
           directoryProfileService.resolve(userIds),
+          departmentsOfMovements({ stockIssue, stockReturn }),
         ]);
-        return { stores, items, people, showsCosts: this.showsCosts(ctx) };
+        return { stores, items, people, departments, showsCosts: this.showsCosts(ctx) };
       },
     };
   }

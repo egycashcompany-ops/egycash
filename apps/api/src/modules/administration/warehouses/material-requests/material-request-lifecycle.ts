@@ -9,7 +9,11 @@
 //
 // Nothing leaves `rejected`, `cancelled` or `closed`: goods that come back never open a request again. What
 // is left of an approved request is cancelled in place, which closes it when nothing remains.
-import { MR_ISSUABLE, type AdministrationMaterialRequestStatus } from '@ecms/contracts';
+import {
+  MR_ISSUABLE,
+  type AdministrationMaterialRequestRemainderDoor,
+  type AdministrationMaterialRequestStatus,
+} from '@ecms/contracts';
 import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
 import { statusesWhere, type ActDef, type TransitionTable } from '../../shared/lifecycle';
 
@@ -104,23 +108,36 @@ export const MATERIAL_REQUEST_TRANSITIONS: TransitionTable<
 
 /**
  * The acts a record offers, each with the statuses it starts from: a draft's edit, which has no row, the
- * rows above, a rung that does not settle the chain among the decisions, and the issue of it, which begins a
- * document of its own. Each joins with its route.
+ * rows above, a rung that does not settle the chain among the decisions, the cancel of what is left, which
+ * keeps the status while something is, and the issue of it, which begins a document of its own.
  */
 export const MATERIAL_REQUEST_ACTS: readonly ActDef<
   AdministrationMaterialRequestStatus,
-  'edit' | 'submit' | 'decide' | 'return' | 'cancel' | 'withdraw' | 'issue'
+  'edit' | 'submit' | 'decide' | 'return' | 'cancel' | 'cancelRemainder' | 'withdraw' | 'issue'
 >[] = [
   { key: 'edit', from: ['draft'] },
   { key: 'submit', from: ['draft'] },
   { key: 'decide', from: ['pendingApproval'] },
   { key: 'return', from: ['pendingApproval'] },
   { key: 'cancel', from: ['draft', 'pendingApproval', 'approved'] },
+  { key: 'cancelRemainder', from: statusesWhere(MR_ISSUABLE) },
   { key: 'withdraw', from: ['draft', 'pendingApproval'] },
   { key: 'issue', from: statusesWhere(MR_ISSUABLE) },
 ];
 
-/** The key each act of the record runs under — the key `availableActions` names. */
+/**
+ * The two keys that end what is left of a request, by whose act it then is (P6 plan §7.5): whoever may cancel
+ * the department's requests is asked first, and then whoever keeps the store.
+ */
+export const MATERIAL_REQUEST_REMAINDER_KEYS = {
+  department: CANCEL,
+  keeper: ISSUE,
+} as const satisfies Record<AdministrationMaterialRequestRemainderDoor, string>;
+
+/**
+ * The key each act of the record runs under, which `availableActions` names. What is left of it has two, and
+ * runs under the one that reached it.
+ */
 export const MATERIAL_REQUEST_ACT_KEYS = {
   edit: EDIT,
   submit: CREATE,

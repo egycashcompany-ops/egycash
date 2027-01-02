@@ -38,9 +38,11 @@ describe('what is left of a line', () => {
 });
 
 describe('its acts', () => {
-  it('are the contracts’, in their order, the edit first (P6.W2), all but the issue until P6.W3a', () => {
+  it('are the contracts’, in their order, the edit first (P6.W2), all but the issue until P6.W3a and the cancel of what is left until P6.W5a', () => {
     expect(MATERIAL_RECORD_ACTS).toEqual(
-      ADMINISTRATION_MATERIAL_REQUEST_ACTIONS.filter((act) => act !== 'issue'),
+      ADMINISTRATION_MATERIAL_REQUEST_ACTIONS.filter(
+        (act) => act !== 'issue' && act !== 'cancelRemainder',
+      ),
     );
     expect(MATERIAL_RECORD_ACTS[0]).toBe('edit');
   });

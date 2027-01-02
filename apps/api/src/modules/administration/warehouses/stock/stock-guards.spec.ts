@@ -98,10 +98,11 @@ describe('a movement is never changed or deleted (ADR-050 decision 1)', () => {
 
   it('it writes through one method, called in one place', () => {
     const repository = codeOf(`${STOCK}/stock-movement.repository.ts`);
-    // The first two read for its file, and the third for an item's card.
+    // The first three read for its file, and the fourth for an item's card.
     expect([...repository.matchAll(/this\.model\s*\.(\w+)\(/g)].map(([, call]) => call)).toEqual([
       'distinct',
       'find',
+      'distinct',
       'find',
       'insertMany',
     ]);

@@ -52,10 +52,10 @@ describe('an approved request', () => {
       request(4, [8, 0, 0]),
     ]);
     expect(await approvedRequests({ after: null })).toEqual([
-      { id: String(id(1)), bought: true },
-      { id: String(id(2)), bought: false },
-      { id: String(id(3)), bought: true },
-      { id: String(id(4)), bought: false },
+      { id: String(id(1)), served: true },
+      { id: String(id(2)), served: false },
+      { id: String(id(3)), served: true },
+      { id: String(id(4)), served: false },
     ]);
     expect(mocks.forReport.mock.calls).toEqual([[{ after: null }, APPROVED]]);
     expect(mocks.openClaimsOf).not.toHaveBeenCalled();

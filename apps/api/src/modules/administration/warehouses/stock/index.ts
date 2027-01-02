@@ -12,6 +12,14 @@
 import './stock-holds';
 import './stock-item-lock';
 
+// Which department asked for the goods of an issue or a return: each of the two features registers its own, and
+// the item's card asks.
+export {
+  departmentsOfMovements,
+  registerMovementDepartmentReader,
+  type DocumentDepartment,
+  type MovementDepartments,
+} from './movement-departments';
 export { ensureStockRows, onHandOf, pairKey, type StockPair } from './stock-balance.data';
 export { type ItemCardRow, type WarehouseCardRow } from './stock-cards';
 export { announceItemsBelowMin } from './stock-events';

@@ -187,13 +187,16 @@ describe('a line’s counter', () => {
   });
 });
 
-it('a request that should have closed is approved, where closed was expected', () => {
-  expect(leftOpen({ id: 'R1', number: 'PR-2026-000001' })).toEqual({
-    ...{ figure: 'status', warehouseId: null, itemId: null },
-    document: { kind: 'purchaseRequest', id: 'R1', number: 'PR-2026-000001' },
-    ...{ expected: 'closed', actual: 'approved' },
-  });
-});
+it.each(['purchaseRequest', 'materialRequest'] as const)(
+  'a request that should have closed is approved, where closed was expected: %s',
+  (kind) => {
+    expect(leftOpen(kind)({ id: 'R1', number: 'N-1' })).toEqual({
+      ...{ figure: 'status', warehouseId: null, itemId: null },
+      document: { kind, id: 'R1', number: 'N-1' },
+      ...{ expected: 'closed', actual: 'approved' },
+    });
+  },
+);
 
 it('they are told by the document’s number, or by the store’s code and then the item’s', () => {
   const of = (

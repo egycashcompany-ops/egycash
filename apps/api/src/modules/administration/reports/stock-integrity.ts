@@ -36,10 +36,19 @@ import {
   postedReceiptLines,
   returnedCounters,
 } from '../warehouses/goods-receipts/index';
+import {
+  approvedMaterialRequests,
+  issuedCounters,
+  materialRequestsLeftOpen,
+} from '../warehouses/material-requests/index';
 import { postedOpeningLines } from '../warehouses/opening-balances/index';
 import { postedAdjustmentLines } from '../warehouses/stock-adjustments/index';
-import { postedStockIssueLines } from '../warehouses/stock-issues/index';
-import { postedStockReturnLines } from '../warehouses/stock-returns/index';
+import {
+  issuedOfRequests,
+  postedStockIssueLines,
+  returnedOfIssueCounters,
+} from '../warehouses/stock-issues/index';
+import { postedStockReturnLines, returnedOfIssues } from '../warehouses/stock-returns/index';
 import {
   booksOfBalances,
   booksOfMovements,
@@ -213,6 +222,16 @@ const COUNTERS: readonly Counter[] = [
     said: returnedCounters,
     added: returnedOfReceipts,
   },
+  {
+    of: { kind: 'materialRequest', figure: 'issuedQty' },
+    said: issuedCounters,
+    added: issuedOfRequests,
+  },
+  {
+    of: { kind: 'stockIssue', figure: 'returnedQty' },
+    said: returnedOfIssueCounters,
+    added: returnedOfIssues,
+  },
 ];
 
 const checkCounter = async ({ of, said, added }: Counter): Promise<Compared> => {
@@ -233,18 +252,33 @@ const checkCounter = async ({ of, said, added }: Counter): Promise<Compared> => 
   };
 };
 
-const checkRequests = async (): Promise<Compared> => {
+/** A kind of request that closes by itself: whether nothing is left of each, and those left open for all that. */
+interface Requests {
+  kind: Parameters<typeof leftOpen>[0];
+  approved: (read: ReportRead) => Promise<{ id: string; served: boolean }[]>;
+  open: (
+    ids: readonly string[],
+    session: ClientSession,
+  ) => Promise<{ id: string; number: string | null }[]>;
+}
+
+const REQUESTS: readonly Requests[] = [
+  // Most of these wait for an order that holds some of them, which the second read alone asks.
+  { kind: 'purchaseRequest', approved: approvedRequests, open: requestsLeftOpen },
+  { kind: 'materialRequest', approved: approvedMaterialRequests, open: materialRequestsLeftOpen },
+];
+
+const checkRequests = async ({ kind, approved, open }: Requests): Promise<Compared> => {
   let compared = 0;
-  const bought: string[] = [];
-  for await (const requests of walk(approvedRequests)) {
+  const served: string[] = [];
+  for await (const requests of walk(approved)) {
     compared += requests.length;
-    bought.push(...requests.filter((request) => request.bought).map(({ id }) => id));
+    served.push(...requests.filter((request) => request.served).map(({ id }) => id));
   }
-  // Most of them wait for an order that holds some of them, which this read alone asks.
   return {
     compared,
-    differences: await settled(bought, async (ids, session) =>
-      (await requestsLeftOpen(ids, session)).map(leftOpen),
+    differences: await settled(served, async (ids, session) =>
+      (await open(ids, session)).map(leftOpen(kind)),
     ),
   };
 };
@@ -277,7 +311,7 @@ const CHECKS: Record<
       ),
   },
   counters: { ofOneStore: false, run: () => oneByOne(COUNTERS, checkCounter) },
-  requests: { ofOneStore: false, run: checkRequests },
+  requests: { ofOneStore: false, run: () => oneByOne(REQUESTS, checkRequests) },
 };
 
 /** In their order, and the first of them, each with its store and its item named as they are now. */

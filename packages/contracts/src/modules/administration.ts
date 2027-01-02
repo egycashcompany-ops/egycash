@@ -856,8 +856,9 @@ export type AdministrationMaterialRequestCancelledPayload = z.infer<
 >;
 
 /**
- * Nothing is left to issue of a material request, by the stock issue that gave out the last of it. What was
- * cancelled of it counts as settled, and goods that come back later open nothing again.
+ * Nothing is left to issue of a material request, by the stock issue that gave out the last of it or by the
+ * cancel of what was left. What was cancelled of it counts as settled, and goods that come back later open
+ * nothing again.
  */
 export const AdministrationMaterialRequestClosedPayloadV1 = z.object({
   ...materialRequestFacts,

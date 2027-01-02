@@ -17,7 +17,8 @@ import {
 } from '../../shared/document-number';
 import { statusesWhere } from '../../shared/lifecycle';
 import { counterMoves, everyLineHasRoom, type LineMove } from '../../shared/line-moves';
-import { readForReport, type ReportRead } from '../../shared/report-read';
+import { readForReport, sumOfLines, type ReportRead } from '../../shared/report-read';
+import type { DocumentDepartment } from '../stock/index';
 import { invalidTransition } from './stock-issue-rules';
 import {
   AdministrationStockIssueModel,
@@ -41,11 +42,11 @@ export type StockIssueRef = Pick<
   | 'createdAt'
 > & { lines: Pick<AdministrationStockIssueLineSub, 'mrLineId' | 'qty' | 'returnedQty'>[] };
 
-/** An issue as the integrity report reads it: its store, and what of each line. */
+/** An issue as the integrity report reads it: its store, what of each line, and what came back of that. */
 export type ReportedStockIssue = Pick<
   AdministrationStockIssueDoc,
   '_id' | 'number' | 'warehouseId'
-> & { lines: Pick<AdministrationStockIssueLineSub, '_id' | 'itemId' | 'qty'>[] };
+> & { lines: Pick<AdministrationStockIssueLineSub, '_id' | 'itemId' | 'qty' | 'returnedQty'>[] };
 
 class AdministrationStockIssueRepository extends BaseRepository<AdministrationStockIssueDoc> {
   /** Awaited before every write: `ux_number` is what two postings taking one number would meet. */
@@ -162,10 +163,19 @@ class AdministrationStockIssueRepository extends BaseRepository<AdministrationSt
       .exec();
   }
 
-  /** The issues that the report asks for, each with what it should have moved (P6 plan §7.11). */
+  /** The departments that asked for the goods of these issues. */
+  async departmentsOf(ids: readonly string[]): Promise<DocumentDepartment[]> {
+    return this.model
+      .find(this.baseFilter(undefined, { _id: { $in: ids.map((id) => new Types.ObjectId(id)) } }))
+      .select({ department: 1 })
+      .lean<DocumentDepartment[]>()
+      .exec();
+  }
+
+  /** The issues that the report asks for, with what each moved and what came back of it (P6 plan §7.11). */
   async forReport(
     read: ReportRead,
-    filter: QueryFilter<AdministrationStockIssueDoc>,
+    filter: QueryFilter<AdministrationStockIssueDoc> = {},
   ): Promise<ReportedStockIssue[]> {
     return readForReport(this.model, this.baseFilter(undefined, filter), read, [
       'number',
@@ -173,10 +183,27 @@ class AdministrationStockIssueRepository extends BaseRepository<AdministrationSt
       'lines._id',
       'lines.itemId',
       'lines.qty',
+      'lines.returnedQty',
     ]);
   }
 
   // ── What its request asks, whoever asks. Served by `ix_mr` ──
+
+  /** What was issued of each line of these requests, by its id, on every issue posted of them. */
+  async issuedOn(
+    materialRequestIds: readonly string[],
+    session: ClientSession | null,
+  ): Promise<ReadonlyMap<string, number>> {
+    return sumOfLines(
+      this.model,
+      this.baseFilter(undefined, {
+        materialRequestId: { $in: materialRequestIds.map((id) => new Types.ObjectId(id)) },
+        status: { $in: statusesWhere(POSTING_IS_POSTED) },
+      }),
+      { by: 'mrLineId', qty: 'qty' },
+      session,
+    );
+  }
 
   /** What stands on a request, a draft or posted, the oldest first: its page lists them (P6 plan §4.1). */
   async standingOn(materialRequestId: string): Promise<StockIssueRef[]> {

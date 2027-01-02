@@ -298,8 +298,9 @@ class AdministrationMaterialRequestService {
   }
 
   /**
-   * Whether a stock issue of the request is in draft, which holds its cancel back (P6 plan §7.5): asked of a
-   * request that is to be issued alone, for no other has one.
+   * Whether a stock issue of the request is in draft, which holds its cancel back (P6 plan §7.5). Asked of a
+   * request that is to be issued alone: one that waits on its chain has none, and one that ended, whose cancel a
+   * draft may have met, is not cancelled again.
    */
   async draftIssue(doc: AdministrationMaterialRequestDoc): Promise<boolean> {
     return MR_ISSUABLE[doc.status] && (await draftIssuesOf(String(doc._id))).length > 0;

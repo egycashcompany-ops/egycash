@@ -38,8 +38,10 @@ describe('what is left of a line', () => {
 });
 
 describe('its acts', () => {
-  it('are the contracts’, in their order, the edit first (P6.W2)', () => {
-    expect(MATERIAL_RECORD_ACTS).toEqual(ADMINISTRATION_MATERIAL_REQUEST_ACTIONS);
+  it('are the contracts’, in their order, the edit first (P6.W2), all but the issue until P6.W3a', () => {
+    expect(MATERIAL_RECORD_ACTS).toEqual(
+      ADMINISTRATION_MATERIAL_REQUEST_ACTIONS.filter((act) => act !== 'issue'),
+    );
     expect(MATERIAL_RECORD_ACTS[0]).toBe('edit');
   });
 

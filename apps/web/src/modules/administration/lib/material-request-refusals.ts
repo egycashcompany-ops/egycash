@@ -1,8 +1,9 @@
 // What the server refuses of a material request, worded (P6 plan §4.4, §9.4; P6.W1b, P6.W2). What it refuses of any
 // request is said in the purchase request's words (`requestWording`): a line whose item is gone or retired, a
 // decision's cuts. Worded here is what is its own: the store it asks, an item no store keeps, a unit that is no
-// longer the item's, something of it already given out, and the chain of its own kind, which an administrator
-// finds by the kind's name; and that its department left its branch, which a submission may be refused for too.
+// longer the item's, something of it already given out, a stock issue of it in draft, which the detail's message
+// names by its writer and its day (P6.3), and the chain of its own kind, which an administrator finds by the
+// kind's name; and that its department left its branch, which a submission may be refused for too.
 //
 // Its alert says each thing refused on a line of its own, and names a line by its item, as the other
 // documents of the warehouses do: its record numbers none.
@@ -52,12 +53,15 @@ export interface MaterialRefusalWord {
   key: string;
   /** Its place, or null for the whole request. */
   place: MaterialRefusalPlace | null;
+  /** What the detail itself says: whose draft issue holds the request, and since when. */
+  said?: string;
 }
 
 const OTHER_BRANCH = 'otherBranch' satisfies AdministrationMaterialRequestDraftProblem;
 const TWICE = 'duplicateLine' satisfies AdministrationMaterialRequestDraftProblem;
 const NOT_STOCKED = 'notStocked' satisfies AdministrationMaterialRequestSubmitProblem;
 const ISSUED = 'issued' satisfies AdministrationMaterialRequestCancelProblem;
+const DRAFT_ISSUE = 'draft' satisfies AdministrationMaterialRequestCancelProblem;
 const UNIT_CHANGED = 'unitChanged' satisfies AdministrationStockLegProblem;
 const RETIRED = 'inactive' satisfies AdministrationStockLegProblem;
 const COPY_MOVED = 'copyMoved' satisfies AdministrationApprovalUnitProblem;
@@ -92,6 +96,9 @@ const ownWording = (code: string, detail: ApiErrorDetail): MaterialRefusalWord |
       if (ISSUED_DETAIL.test(field) && detail.code === ISSUED) {
         return { key: `${P}.refusals.issued`, place: null };
       }
+      if (is('issues', DRAFT_ISSUE)) {
+        return { key: `${P}.refusals.draftIssue`, place: null, said: detail.message };
+      }
       return ofItem(NOT_STOCKED, NOT_STOCKED_WORDS);
     case ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE:
       return is('warehouseId', RETIRED)
@@ -112,10 +119,17 @@ const ownWording = (code: string, detail: ApiErrorDetail): MaterialRefusalWord |
 export const materialRefusalWords = (error: unknown, onForm = false): MaterialRefusalWord[] => {
   if (!(error instanceof ApiError)) return [];
   return (error.details ?? []).flatMap((detail): MaterialRefusalWord[] => {
-    const worded = ownWording(error.code, detail) ?? requestWording(error.code, detail);
+    const worded: MaterialRefusalWord | null =
+      ownWording(error.code, detail) ?? requestWording(error.code, detail);
     if (worded === null) return [];
-    const { key, place } = worded;
-    return [{ key: (onForm ? ON_THE_FORM[key] : undefined) ?? key, place }];
+    const { key, place, said } = worded;
+    return [
+      {
+        key: (onForm ? ON_THE_FORM[key] : undefined) ?? key,
+        place,
+        ...(said === undefined ? {} : { said }),
+      },
+    ];
   });
 };
 
@@ -146,7 +160,8 @@ export const materialRefusalAlert = (
   stockRefusalAlert(
     error,
     materialRefusalWords(error, onForm),
-    ({ key }) => t(key),
+    // What the server said of the draft is laid out in its own direction inside the sentence.
+    ({ key, said }) => (said === undefined ? t(key) : t(key, { issue: `\u2068${said}\u2069` })),
     locale,
     t,
     options,
@@ -167,6 +182,7 @@ export const MATERIAL_REFUSAL_KEYS: readonly string[] = [
   `${P}.refusals.otherBranch`,
   `${P}.refusals.duplicateLine`,
   `${P}.refusals.issued`,
+  `${P}.refusals.draftIssue`,
   `${P}.refusals.warehouseInactive`,
   `${P}.refusals.copyMoved`,
   ...ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS.map((problem) => `${P}.refusals.chain.${problem}`),

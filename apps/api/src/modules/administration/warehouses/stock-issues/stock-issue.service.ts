@@ -3,7 +3,8 @@
 // the request asks of it is registered (`stock-issue-request-answer.ts`).
 //
 // A DRAFT MOVES NOTHING AND HOLDS NOTHING. Several may stand on one request, and a line on two of them, for
-// each store window is its own: what is left is asked of the request at every save, and again by the posting.
+// each store window is its own: what is left is asked of the request whenever lines are saved, and again by the
+// posting.
 // Who may write one is a question of its STORE: the key reaches a whole branch, and the request it answers is
 // read whatever department asked.
 import { Types } from 'mongoose';

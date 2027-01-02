@@ -14,6 +14,7 @@ import { cairoYmd } from '../../src/modules/administration/shared/cairo-day';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
 import { stopAdministration } from './helpers/administration-fixtures';
 import {
+  actsOf,
   answered,
   as,
   heldAfterEach,
@@ -22,7 +23,11 @@ import {
   type Answer,
   type Person,
 } from './helpers/stock-adjustment-world';
-import { plant as plantRequest, withRole } from './helpers/material-request-world';
+import {
+  plant as plantRequest,
+  record as requestRecord,
+  withRole,
+} from './helpers/material-request-world';
 import {
   BASE,
   askIssuable,
@@ -48,7 +53,8 @@ let here: IssueWorld;
 const nowhere = () => ({ id: String(new Types.ObjectId()) });
 /** Whoever a suite signs in, as the directory names their account. */
 const BY = { ar: 'م م', en: 'T T' };
-const today = (): string => cairoYmd(new Date());
+/** The day that a draft is known by. */
+const begunOn = ({ createdAt }: Issue): string => cairoYmd(new Date(createdAt));
 
 const register = async (
   who: Person,
@@ -190,8 +196,8 @@ describe('what is left to issue of a request (P6 plan §4.1, §6.6)', () => {
         { ...asked(2), issuedQty: 1, cancelledQty: 1, leftQty: 1, onHandQty: 9 },
       ],
       drafts: [
-        { id: first.id, writtenBy: BY, day: today() },
-        { id: then.id, writtenBy: BY, day: today() },
+        { id: first.id, writtenBy: BY, day: begunOn(first) },
+        { id: then.id, writtenBy: BY, day: begunOn(then) },
       ],
     });
   });
@@ -243,7 +249,7 @@ describe('the issues of one request, on its own page (P6 plan §4.1, §6.6)', ()
     const shown = [
       {
         ...{ opens: false, id: null, number: null, status: 'draft' },
-        ...{ writtenBy: BY, day: today(), recipientName: 'موظف asker' },
+        ...{ writtenBy: BY, day: begunOn(first), recipientName: 'موظف asker' },
         lines: [line(0, 2), line(1, 4)],
       },
       {
@@ -286,6 +292,27 @@ describe('the issues of one request, on its own page (P6 plan §4.1, §6.6)', ()
     }
     expect(await ofRequest(of, asker)).toHaveLength(1);
     expect((await as(asker).get(`${BASE}/of-request/x`)).status).toBe(400);
+  });
+});
+
+describe('the act that the record of a request offers whoever gives out of its store (P6 plan §4.4)', () => {
+  it('where the key of issues writes, and not wherever the request is read', async () => {
+    const { asker, world } = here;
+    const [ofA, ofB] = [await askedFor([5]), await askedInB()];
+    // Issues in A alone, and every request of the company.
+    const ofBranchA = await world.person(
+      'issue-from-request',
+      ['administrationStockIssue.create'],
+      'branch',
+      { branchId: world.branchAId },
+    );
+    const both = await withRole(ofBranchA, ['administrationMaterialRequest.view'], 'organization');
+    expect(actsOf(await requestRecord(ofA, both))).toEqual(['issue:on']);
+    expect(actsOf(await requestRecord(ofB, both))).toEqual(['issue:outOfReach']);
+    // As the act itself answers, with no body to whoever may not open issues; and it is offered to nobody else.
+    answered(await write(both, ofA), 204);
+    refused(await write(both, ofB), 404, 'NOT_FOUND');
+    expect(actsOf(await requestRecord(ofA, asker))).toEqual([]);
   });
 });
 

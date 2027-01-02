@@ -408,13 +408,15 @@ describe('what refuses a draft, and in what order (P6 plan §4.2)', () => {
 
   it('holds nothing of its request: two may name all of a line, and each is judged by what is left when it is saved', async () => {
     const { giver, second } = here;
-    const of = await askedFor([5]);
+    const of = await askedFor([5, 2]);
     const first = await begun(of, [some(of, 0, 5)]);
     const other = await begun(of, [some(of, 0, 5)], second);
-    const day = cairoYmd(new Date());
-    const by = { ar: 'م م', en: 'T T' };
-    expect(other.otherDrafts).toEqual([{ id: first.id, writtenBy: by, day }]);
-    expect((await record(first)).otherDrafts).toEqual([{ id: other.id, writtenBy: by, day }]);
+    const draftOf = ({ id, createdAt }: Issue) => ({
+      ...{ id, writtenBy: { ar: 'م م', en: 'T T' } },
+      day: cairoYmd(new Date(createdAt)),
+    });
+    expect(other.otherDrafts).toEqual([draftOf(first)]);
+    expect((await record(first)).otherDrafts).toEqual([draftOf(other)]);
 
     // As the posting of one of them will leave their request (P6.5).
     await plantPosted(other);
@@ -429,13 +431,12 @@ describe('what refuses a draft, and in what order (P6 plan §4.2)', () => {
     ]);
     answered(await edit(giver, noted, { lines: [some(of, 0, 2)] }));
 
-    // Nothing is left: a draft of it may be written, and names none of that line.
-    await plantRequest(of, {
-      'lines.0.issuedQty': 4,
-      'lines.0.cancelledQty': 1,
-      issueStatus: 'issued',
-    });
-    refused(await write(giver, of, [some(of, 0, 1)]), 422, BLOCKED, ['lines.0.qty:qtyTooLarge:0']);
+    // Nothing is left of its first line: a draft is written of the other, and names none of that one.
+    await plantRequest(of, { 'lines.0.issuedQty': 4, 'lines.0.cancelledQty': 1 });
+    refused(await write(giver, of, [some(of, 1, 1), some(of, 0, 1)]), 422, BLOCKED, [
+      'lines.1.qty:qtyTooLarge:0',
+    ]);
+    expect((await begun(of, [some(of, 1, 1)])).lines).toMatchObject([{ qty: 1, leftQty: 2 }]);
   });
 });
 
@@ -558,9 +559,10 @@ it('a cancel ends a draft for good, by anybody who writes in its store’s branc
 
 describe('what a draft does to its request and its store (P6 plan §1.3 item 3, §7.5; OD-70 B)', () => {
   /** Refused for one draft, by whoever began it and the day: it has no number to be known by. */
-  const heldBack = (res: Answer): void => {
+  const heldBack = (res: Answer, by: Issue | undefined): void => {
     refused(res, 422, BLOCKED, ['issues:draft']);
-    expect(refusal(res).details).toMatchObject([{ message: `م م · ${cairoYmd(new Date())}` }]);
+    const day = cairoYmd(new Date(by?.createdAt ?? ''));
+    expect(refusal(res).details).toMatchObject([{ message: `م م · ${day}` }]);
   };
 
   it('its request is not cancelled under it: the record says so, the answer says whose it is, and nothing of the cancel stays', async () => {
@@ -570,7 +572,7 @@ describe('what a draft does to its request and its store (P6 plan §1.3 item 3, 
     const doc = await begun(of, [some(of, 0, 2)]);
     expect(actsOf(await requestRecord(of, keeper))).toEqual(['cancel:draftIssue']);
     const before = [await requestStored(of), await requestTrail(of)];
-    heldBack(await cancelRequest(keeper, of, 'لا حاجة إليه'));
+    heldBack(await cancelRequest(keeper, of, 'لا حاجة إليه'), doc);
     expect([await requestStored(of), await requestTrail(of)]).toEqual(before);
 
     answered(await letGo(giver, doc));
@@ -582,10 +584,11 @@ describe('what a draft does to its request and its store (P6 plan §1.3 item 3, 
   it('a draft written while its request is being cancelled takes that cancel back', async () => {
     const { keeper } = here;
     const of = await askedFor([5]);
+    let doc: Issue | undefined;
     setAdministrationHookForTests('materialRequest.cancel.beforeWrite', async () => {
-      await begun(of, [some(of, 0, 2)]);
+      doc = await begun(of, [some(of, 0, 2)]);
     });
-    heldBack(await cancelRequest(keeper, of, 'x'));
+    heldBack(await cancelRequest(keeper, of, 'x'), doc);
     expect((await requestStored(of)).status).toBe('approved');
   });
 
@@ -614,7 +617,7 @@ describe('what a draft does to its request and its store (P6 plan §1.3 item 3, 
     const [of, other] = [await askedFor([5]), await askedFor([5])];
     await begun(other, [some(other, 0, 1)]);
     answered(await cancelRequest(keeper, of, 'x'));
-    // One that still waits on its chain can have none, and is cancelled with no question asked.
+    // And one that still waits on its chain, which can have none.
     const waiting = await askedFor([5]);
     await plantNumberedRequest(waiting, { status: 'pendingApproval' });
     answered(await cancelRequest(keeper, waiting, 'x'));

@@ -2711,7 +2711,7 @@ export interface AdministrationStockIssueDetailDto extends AdministrationStockIs
   /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is posted. */
   businessDate: string | null;
   notes: string | null;
-  /** What is printed beside the recipient's name, as HR had it when the draft was last saved. */
+  /** What is printed beside the recipient's name, as HR had it at the last save that named them. */
   recipient: AdministrationPersonCopyDto;
   lines: AdministrationStockIssueLineDto[];
   /** Whether its request may be issued now. Null once the issue has ended. */

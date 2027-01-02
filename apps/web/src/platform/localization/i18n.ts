@@ -21261,6 +21261,8 @@ const en: Record<string, string> = {
     'You raised this request, or already decided another of its steps in this round.',
   'administration.purchaseRequests.reasons.decided':
     'An approver has already decided in this round, so the request can no longer be withdrawn.',
+  'administration.purchaseRequests.reasons.draftIssue':
+    'A draft stock issue stands on this request: the warehouse must cancel it first.',
   'administration.purchaseRequests.reasons.outOfReach':
     'Your permission for this act does not reach this request — its department or branch, or the branch chosen in the top bar.',
   'administration.purchaseRequests.editor.newTitle': 'New purchase request',
@@ -22652,6 +22654,8 @@ const en: Record<string, string> = {
     'This line is on the request twice — keep it once.',
   'administration.materialRequests.refusals.issued':
     'Something of this request has been issued, so it can no longer be cancelled.',
+  'administration.materialRequests.refusals.draftIssue':
+    'A draft stock issue stands on this request ({{issue}}): the warehouse must cancel it first.',
   'administration.materialRequests.refusals.copyMoved':
     'This request’s department no longer lies in its branch, so it cannot be submitted, decided or returned for amendment — ask an administrator.',
   'administration.materialRequests.refusals.chain.noChain':
@@ -44702,6 +44706,8 @@ const ar: Record<string, string> = {
     'أنت مقدم هذا الطلب، أو سبق لك البت في خطوة أخرى من مسار الموافقة عليه في هذه الجولة.',
   'administration.purchaseRequests.reasons.decided':
     'بتَّ أحد المعتمِدين في هذه الجولة، فلم يعد سحب الطلب ممكنًا.',
+  'administration.purchaseRequests.reasons.draftIssue':
+    'على هذا الطلب مسودة إذن صرف — يلزم أن يلغيها المخزن أولًا.',
   'administration.purchaseRequests.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى هذا الطلب — إلى إدارته أو فرعه، أو إلى الفرع المختار في الشريط العلوي.',
   'administration.purchaseRequests.editor.newTitle': 'طلب شراء جديد',
@@ -46042,6 +46048,8 @@ const ar: Record<string, string> = {
     'هذا البند مكرر في الطلب — أبقِه مرة واحدة.',
   'administration.materialRequests.refusals.issued':
     'صُرف شيء من هذا الطلب، فلم يعد إلغاؤه ممكنًا.',
+  'administration.materialRequests.refusals.draftIssue':
+    'على هذا الطلب مسودة إذن صرف ({{issue}}) — يلزم أن يلغيها المخزن أولًا.',
   'administration.materialRequests.refusals.copyMoved':
     'لم تعد إدارة هذا الطلب تتبع فرعه، فلا يمكن إرساله للاعتماد ولا البت فيه ولا إعادته للتعديل — راجع مسؤول النظام.',
   'administration.materialRequests.refusals.chain.noChain':

@@ -16,7 +16,7 @@ import {
   useReturnMaterialRequest,
   useSubmitMaterialRequest,
 } from '../api/material-requests-queries';
-import { materialRefusalAlert } from '../lib/material-request-refusals';
+import { materialRefusalAlert, materialRefusalWords } from '../lib/material-request-refusals';
 import { materialCancelGoneKey } from '../lib/material-request-view';
 import { isolatedLabel } from './DocumentAttachments';
 import {
@@ -65,12 +65,21 @@ export const CancelMaterialRequestDialog = (
   props: CancelAct & MaterialRequestActDialogProps,
 ): JSX.Element => {
   const write = useCancelMaterialRequest();
+  const { request, act } = props;
   return (
     <CancelRequestDialog
       {...props}
       write={write}
       refusal={refusal}
-      gone={(_refused, _locale, t) => t(materialCancelGoneKey(props.request, props.act))}
+      // A stock issue in draft takes the cancel away and moves nothing of the request (P6 plan §7.5): on the
+      // version they pressed on, what the server said is why the act is gone.
+      gone={(refused, locale, t) =>
+        refused !== null &&
+        refused.request.version === request.version &&
+        materialRefusalWords(refused.error).length > 0
+          ? refusal(refused, locale, t)
+          : t(materialCancelGoneKey(request, act))
+      }
     />
   );
 };

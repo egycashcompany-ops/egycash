@@ -151,6 +151,8 @@ describe('a write’s statuses come from a guard set (specs 8 and 13)', () => {
       'unitOfWork(async (session) => {',
       'repository.cancelWrite(id, before.__v, set, ctx.userId, scope, session)',
       'if (written === null) throw await this.cancelMiss(id, scope);',
+      // A request that gives nothing out has none, and is not asked about one.
+      'if (MR_ISSUABLE[before.status])',
       'draftIssuesRefusal(await draftIssuesOf(id, session))',
       'return written;',
     ]);

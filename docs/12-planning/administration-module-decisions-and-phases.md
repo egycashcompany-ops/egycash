@@ -8064,8 +8064,14 @@ Repository-wide findings outside this module are listed for the owner in
   - *The people's reads take `for`, and answer by the keys of that document alone.* The gate is the keys of both;
     whoever holds only the other document's is refused. A page left open asks with no `for`, which is the warehouse's.
   - *Files §13 did not give this slice:* `shared/draft-refs.ts`, which names a draft by its writer and its day, out of
-    the goods receipt's rules, which now ask it there; `people/person-copy.ts`, the copy of a person as a store's
-    document keeps it; and `material-request-readers.ts`, the reads of a request that the issues are handed.
+    the goods receipt's rules, which now ask it there, as do its service and its receivable lines;
+    `people/person-copy.ts`, the copy of a person as a store's document keeps it, with its line in `people/index.ts`;
+    `material-request-readers.ts`, the reads of a request that the issues are handed; the request's controller and its
+    desk, for what its acts are judged by; `WarehouseFormDialog.tsx`, which tells the picker whose box it is; and the
+    words below, in `i18n.ts`, `lib/material-request-refusals.ts` and `MaterialRequestActionDialogs.tsx`.
+  - *The request's page says what holds its cancel back,* under the button and in the dialog that was refused, by the
+    draft's writer and its day, as an order's page does of a draft receipt; for the page is in use since P6.W1b. It
+    draws no button for the issue, which the server lists from now on, before the issue's editor is there (P6.W3a).
   - *Rollback* (RK-30): revert the change. The drafts stay in a collection that nothing reads, and hold no number and no
     stock; a request that one stood on may be cancelled and its store may retire, and the two keys leave the managed
     roles at the next boot.

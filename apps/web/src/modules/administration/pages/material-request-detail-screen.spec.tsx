@@ -143,6 +143,7 @@ const CREATE = 'administrationMaterialRequest.create';
 const EDIT = 'administrationMaterialRequest.edit';
 const APPROVE = 'administrationMaterialRequest.approve';
 const CANCEL = 'administrationMaterialRequest.cancel';
+const ISSUE = 'administrationStockIssue.create';
 const P = 'administration.materialRequests';
 /** What any request is called by. */
 const ANY = 'administration.purchaseRequests';
@@ -695,6 +696,16 @@ describe('its acts', () => {
     expect(reasonsIn(headerOf(held))).toEqual([why('decided')]);
     expect(reasonsIn(panelOf(held))).toEqual([why('separationOfDuties')]);
     expect(held).toContain(`title="${why('decided')}"`);
+    // A stock issue in draft holds the cancel of one that is to be issued, and the issue has no button yet.
+    const drafted = render(
+      materialDetail({
+        status: 'approved',
+        availableActions: [act('cancel', CANCEL, 'draftIssue'), act('issue', ISSUE)],
+      }),
+      [VIEW, CANCEL],
+    );
+    expect(actsIn(drafted)).toEqual(['cancel:off']);
+    expect(reasonsIn(headerOf(drafted))).toEqual([why('draftIssue')]);
     // One that may be done says nothing.
     expect(
       reasonsIn(render(materialPending({ availableActions: [act('decide', APPROVE)] }))),

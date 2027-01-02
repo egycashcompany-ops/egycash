@@ -323,10 +323,10 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     keys: STOCK_ADJUSTMENT_RECORD_ACTS.map((act) => `administration.stockAdjustments.acts.${act}`),
   },
   {
-    // An adjustment is written on no order.
+    // An adjustment is written on no order, and on no request.
     name: 'stock adjustment act reason',
     keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.filter(
-      (reason) => reason !== 'notReceivable',
+      (reason) => reason !== 'notReceivable' && reason !== 'notIssuable',
     ).map((reason) => `administration.stockAdjustments.reasons.${reason}`),
   },
   {
@@ -411,10 +411,11 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     ),
   },
   {
-    // Nobody decides an opening, so it waits on no rung; and it is written on no order.
+    // Nobody decides an opening, so it waits on no rung; and it is written on no order and no request.
     name: 'opening balance act reason',
     keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.filter(
-      (reason) => reason !== 'notYourStep' && reason !== 'notReceivable',
+      (reason) =>
+        reason !== 'notYourStep' && reason !== 'notReceivable' && reason !== 'notIssuable',
     ).map((reason) => `administration.openingBalances.reasons.${reason}`),
   },
   {
@@ -468,7 +469,7 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     // Nobody decides a receipt; whoever approved the order is held from its posting.
     name: 'goods receipt act reason',
     keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.filter(
-      (reason) => reason !== 'notYourStep',
+      (reason) => reason !== 'notYourStep' && reason !== 'notIssuable',
     ).map((reason) => `administration.goodsReceipts.reasons.${reason}`),
   },
   {

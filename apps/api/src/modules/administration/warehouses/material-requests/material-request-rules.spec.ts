@@ -1,7 +1,7 @@
 // A material request's pure rules (P6 plan §4.2, §4.4): the store it may ask, what its lines may name, what
-// it still lacks for its approvers, who may end it, over its own table, what a stock issue may take of it,
-// and what its record offers each reader, a held-back act in the words its own route would answer. No
-// database and no clock.
+// it still lacks for its approvers, who may end it, over its own table, who may end what is left of it and how
+// much that is, what a stock issue may take of it, and what its record offers each reader, a held-back act in
+// the words its own route would answer. No database and no clock.
 import {
   ADMINISTRATION_MATERIAL_REQUEST_STATUSES,
   ErrorCodes,
@@ -21,6 +21,9 @@ import {
   leftToIssueOf,
   materialRequestActions,
   otherBranchRefusal,
+  remainderDoorOf,
+  remainderOf,
+  remainderRefusal,
   submitProblem,
   type ActionFacts,
 } from './material-request-rules';
@@ -168,6 +171,107 @@ it('while a stock issue of it is in draft it is not ended: each is told by who w
   ]);
 });
 
+describe('the cancel of what is left of it (P6 plan §7.5)', () => {
+  const [A, B, C] = [
+    '64a0000000000000000000aa',
+    '64a0000000000000000000bb',
+    '64a0000000000000000000cc',
+  ];
+  const line = (_id: string, qty: number, issuedQty: number, cancelledQty = 0) => ({
+    ...{ _id, qty, issuedQty, cancelledQty },
+  });
+  /** Three, and seven of ten, still to issue; of the last, nothing. */
+  const lines = [line(A, 5, 2), line(B, 10, 2, 1), line(C, 4, 3, 1)];
+
+  it('takes all that is still to issue when no line is named, or what is named, and nothing that was issued', () => {
+    expect(remainderRefusal(lines, undefined)).toBeNull();
+    expect(remainderOf(lines, undefined)).toEqual([
+      { lineId: A, qty: 3 },
+      { lineId: B, qty: 7 },
+    ]);
+    const sent = [{ lineId: B.toUpperCase(), qty: 7 }];
+    expect(remainderRefusal(lines, sent)).toBeNull();
+    expect(remainderOf(lines, sent)).toEqual([{ lineId: B, qty: 7 }]);
+  });
+
+  it('is refused while nothing was issued, for that is the cancel, and where nothing is left', () => {
+    const untouched = [line(A, 5, 0), line(B, 5, 0, 5)];
+    const full = [line(A, 5, 5), line(B, 6, 4, 2)];
+    for (const sent of [undefined, [{ lineId: A, qty: 1 }]]) {
+      expect(answer(remainderRefusal(untouched, sent))).toEqual({
+        ...{ code: BLOCKED, status: 422, details: ['lines:nothingIssued'] },
+      });
+      expect(answer(remainderRefusal(full, sent))?.details).toEqual(['lines:nothingOpen']);
+    }
+  });
+
+  it('names every line sent that fails, by its place in what was sent, and how much is left of it', () => {
+    const refusal = remainderRefusal(lines, [
+      { lineId: A, qty: 4 },
+      { lineId: '64a0000000000000000000d9', qty: 1 },
+      { lineId: B, qty: 1 },
+      { lineId: B, qty: 1 },
+      { lineId: C, qty: 1 },
+    ]);
+    expect(answer(refusal)).toEqual({
+      code: BLOCKED,
+      status: 422,
+      details: [
+        'lines.0.qty:qtyTooLarge',
+        'lines.1.lineId:unknownLine',
+        'lines.3.lineId:duplicateLine',
+        'lines.4.qty:qtyTooLarge',
+      ],
+    });
+    expect([0, 3].map((at) => refusal?.details?.[at]?.message)).toEqual(['3', '0']);
+  });
+
+  const CANCEL = 'administrationMaterialRequest.cancel';
+  const ISSUE = 'administrationStockIssue.create';
+  const only = (key: string) => (asked: string) => asked === key;
+  const none = () => false;
+  it.each<[string, Parameters<typeof remainderDoorOf>[0], ReturnType<typeof remainderDoorOf>]>([
+    [
+      'the department’s key, which covers it and loads it',
+      { covers: only(CANCEL), loads: only(CANCEL), reachesStore: none },
+      'department',
+    ],
+    [
+      'the store’s own key, over its branch, whatever covers its department',
+      { covers: none, loads: none, reachesStore: only(ISSUE) },
+      'keeper',
+    ],
+    [
+      'both: the department’s, for that is the one asked first',
+      { covers: () => true, loads: () => true, reachesStore: () => true },
+      'department',
+    ],
+    [
+      'the department’s, narrowed away by the top bar’s choice',
+      { covers: only(CANCEL), loads: none, reachesStore: none },
+      null,
+    ],
+    [
+      'the department’s, of another department',
+      { covers: none, loads: only(CANCEL), reachesStore: none },
+      null,
+    ],
+    [
+      // `grantsOver` answers that it reaches no store.
+      'the store’s key over the request’s own department alone: it covers the department, and keeps no store',
+      { covers: only(ISSUE), loads: only(ISSUE), reachesStore: none },
+      null,
+    ],
+    [
+      'the department’s key over the whole branch of the store: it gives nothing out',
+      { covers: none, loads: none, reachesStore: only(CANCEL) },
+      null,
+    ],
+  ])('is done on behalf of whoever the key is of: %s', (_, reach, door) => {
+    expect(remainderDoorOf(reach)).toBe(door);
+  });
+});
+
 describe('what a stock issue may take of it (P6 plan §4.4, §7.4)', () => {
   const [A, B, C] = ['64a0000000000000000000aa', '64a0000000000000000000bb', 'c'];
   const lines = [
@@ -306,10 +410,11 @@ describe('what the record offers (P6 plan §4.4)', () => {
       lines: [{ issuedQty: 0 }],
       userId: ME,
       holds: (key) => keys.includes(key),
-      covers: () => true,
+      // A key that is not held covers nothing and reaches no store; its scope alone would load (ADR-028).
+      covers: (key) => keys.includes(key),
       loads: () => true,
       viewReads: true,
-      reachesStore: () => true,
+      reachesStore: (key) => keys.includes(key),
       draftIssue: false,
       trail: null,
       ...over,
@@ -396,12 +501,49 @@ describe('what the record offers (P6 plan §4.4)', () => {
     expect(offered([VIEW, CANCEL], decided)).toEqual([`cancel: ${CANCEL}`, 'withdraw: decided']);
   });
 
-  it('once approved, it is cancelled by the key alone, and no more once something was issued', () => {
+  it('once approved, it is cancelled by the key alone, and once something was issued what is left of it is', () => {
     expect(offered([VIEW, EDIT, CREATE, CANCEL], { status: 'approved' })).toEqual([
       `cancel: ${CANCEL}`,
     ]);
     const issued = { status: 'approved', lines: [{ issuedQty: 0 }, { issuedQty: 1 }] } as const;
-    expect(offered([VIEW, CANCEL], issued)).toEqual([]);
+    expect(offered([VIEW, CANCEL], issued)).toEqual([`cancelRemainder: ${CANCEL}`]);
+    // A cut that leaves something to issue leaves the draft its request.
+    expect(offered([VIEW, CANCEL], { ...issued, draftIssue: true })).toEqual([
+      `cancelRemainder: ${CANCEL}`,
+    ]);
+    // Its requester has no right of their own to it: what is left is no withdrawal.
+    expect(offered([VIEW, EDIT, CREATE], issued)).toEqual([]);
+  });
+
+  it('what is left of it its store may end too, once something was issued, under the key that gives out', () => {
+    const byKeeper = { status: 'approved', userId: 'u2', covers: () => false } as const;
+    const issued = { ...byKeeper, lines: [{ issuedQty: 1 }] };
+    expect(offered([ISSUE], issued)).toEqual([`cancelRemainder: ${ISSUE}`, `issue: ${ISSUE}`]);
+    // Until then it is told that the act is there, and why not yet.
+    expect(offered([ISSUE], byKeeper)).toEqual([
+      'cancelRemainder: nothingIssued',
+      `issue: ${ISSUE}`,
+    ]);
+    // A reader of both is the department's, whose cancel stands until something is issued.
+    expect(offered([CANCEL, ISSUE], { status: 'approved' })).toEqual([
+      `cancel: ${CANCEL}`,
+      `issue: ${ISSUE}`,
+    ]);
+    expect(offered([CANCEL, ISSUE], { status: 'approved', lines: [{ issuedQty: 1 }] })).toEqual([
+      `cancelRemainder: ${CANCEL}`,
+      `issue: ${ISSUE}`,
+    ]);
+    // The one key out of reach leaves the act to the other.
+    expect(offered([CANCEL, ISSUE], issued)).toEqual([
+      `cancelRemainder: ${ISSUE}`,
+      `issue: ${ISSUE}`,
+    ]);
+    const astray = { ...issued, reachesStore: () => false };
+    expect(offered([CANCEL, ISSUE], astray)).toEqual([
+      'cancelRemainder: outOfReach',
+      'issue: outOfReach',
+    ]);
+    expect(offered([VIEW], astray)).toEqual([]);
   });
 
   it('while a stock issue of it is in draft, its cancel waits for the store to let that go', () => {
@@ -415,23 +557,16 @@ describe('what the record offers (P6 plan §4.4)', () => {
 
   it('once approved, whoever gives out of its store issues it, whatever is in draft or was issued', () => {
     const approved = { status: 'approved', userId: 'u2' } as const;
-    expect(offered([ISSUE], approved)).toEqual([`issue: ${ISSUE}`]);
-    expect(offered([ISSUE], { ...approved, draftIssue: true })).toEqual([`issue: ${ISSUE}`]);
-    expect(offered([ISSUE], { ...approved, lines: [{ issuedQty: 1 }] })).toEqual([
+    const issue = (over: Partial<ActionFacts> = {}) =>
+      offered([ISSUE], { ...approved, ...over }).filter((act) => act.startsWith('issue: '));
+    expect(issue()).toEqual([`issue: ${ISSUE}`]);
+    expect(issue({ draftIssue: true })).toEqual([`issue: ${ISSUE}`]);
+    expect(issue({ lines: [{ issuedQty: 1 }] })).toEqual([`issue: ${ISSUE}`]);
+    // The store's branch alone is asked: no key of requests, and not the request's department.
+    expect(issue({ covers: () => false, loads: () => false, viewReads: false })).toEqual([
       `issue: ${ISSUE}`,
     ]);
-    // The store's branch alone is asked: no key of requests, and not the request's department.
-    expect(
-      offered([ISSUE], {
-        ...approved,
-        covers: () => false,
-        loads: () => false,
-        viewReads: false,
-      }),
-    ).toEqual([`issue: ${ISSUE}`]);
-    expect(offered([ISSUE], { ...approved, reachesStore: () => false })).toEqual([
-      'issue: outOfReach',
-    ]);
+    expect(issue({ reachesStore: () => false })).toEqual(['issue: outOfReach']);
     for (const status of ['draft', 'pendingApproval', 'closed'] as const) {
       expect(offered([ISSUE], { ...approved, status }), status).toEqual([]);
     }

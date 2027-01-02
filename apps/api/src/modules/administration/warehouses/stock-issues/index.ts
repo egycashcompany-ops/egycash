@@ -19,8 +19,12 @@ export {
   type StockIssueReturnRef,
 } from './stock-issue-returns';
 export { returnableOf, returningProblems } from './stock-issue-rules';
-// What the integrity report reads of the posted ones (P6 plan §7.11).
-export { postedStockIssueLines } from './stock-issue-reports';
+// What the integrity report reads of them (P6 plan §7.11). Its file tells the ledger whose goods they were.
+export {
+  issuedOfRequests,
+  postedStockIssueLines,
+  returnedOfIssueCounters,
+} from './stock-issue-reports';
 export {
   type AdministrationStockIssueDoc,
   type AdministrationStockIssueLineSub,

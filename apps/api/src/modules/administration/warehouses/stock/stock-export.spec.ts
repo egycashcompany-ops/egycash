@@ -34,12 +34,14 @@ const {
 type BalanceLabels = Parameters<typeof stockBalanceExportColumns>[0];
 type MovementLabels = Parameters<typeof stockMovementExportColumns>[0];
 
-const [STORE, PEN, PIECE, OFFICE, SALEM] = [
+const [STORE, PEN, PIECE, OFFICE, SALEM, RECEIPT, ISSUE] = [
   '64a0000000000000000000d1',
   '64a0000000000000000000c1',
   '64a0000000000000000000e1',
   '64a0000000000000000000a7',
   '64a000000000000000000011',
+  '64a0000000000000000000f1',
+  '64a0000000000000000000b2',
 ];
 const id = (hex: string) => new Types.ObjectId(hex);
 
@@ -92,7 +94,7 @@ const moved = (over: object = {}): AdministrationStockMovementDoc =>
     kind: 'goodsReceipt',
     direction: 'in',
     qty: 12,
-    source: { docType: 'goodsReceipt', docNumber: 'GRN-2026-000007' },
+    source: { docType: 'goodsReceipt', docId: id(RECEIPT), docNumber: 'GRN-2026-000007' },
     at: new Date('2026-12-20T22:05:00.000Z'),
     byUserId: id(SALEM),
     reasonCode: null,
@@ -117,6 +119,7 @@ const movementLabels = (over: object = {}): MovementLabels =>
       ],
     ]),
     people: new Map([[SALEM, { displayName: { ar: 'سالم تجريبي', en: 'Salem Test' } }]]),
+    departments: new Map([[ISSUE, { ar: '=الحسابات', en: '=Accounts' }]]),
     showsCosts: false,
     ...over,
   }) as unknown as MovementLabels;
@@ -169,6 +172,7 @@ const MOVEMENT_COLUMNS = [
   ['Quantity', 'الكمية'],
   ['Reason', 'السبب'],
   ['Reason in words', 'توضيح السبب'],
+  ['Asking department', 'الإدارة الطالبة'],
   ['By', 'بواسطة'],
 ];
 
@@ -276,22 +280,30 @@ describe('the movements’ columns (P5 plan §8.3)', () => {
       direction: 'out',
       reasonCode: 'other',
       reason: 'سقط من الرف',
-      source: { docNumber: 'ADJ-2026-000003' },
+      source: { docType: 'stockAdjustment', docId: id(PEN), docNumber: 'ADJ-2026-000003' },
     });
     expect(Object.values(movement(row, labels, 'ar'))).toEqual(
       [
         ['2026-12-21', '00:05', 'ADJ-2026-000003', 'هالك', '01', 'المخزن الرئيسي', 'فرع أ'],
-        ['ITM-00001', 'قلم أزرق', 'قطعة', '-12', 'أخرى', 'سقط من الرف', 'سالم تجريبي'],
+        ['ITM-00001', 'قلم أزرق', 'قطعة', '-12', 'أخرى', 'سقط من الرف', '', 'سالم تجريبي'],
         ['12.50', 'EGP'],
       ].flat(),
     );
     expect(Object.values(movement(row, labels))).toEqual(
       [
         ['2026-12-21', '00:05', 'ADJ-2026-000003', 'Write-off', '01', 'Main store', 'Branch A'],
-        ['ITM-00001', 'Blue pen', 'Piece', '-12', 'Other', 'سقط من الرف', 'Salem Test'],
+        ['ITM-00001', 'Blue pen', 'Piece', '-12', 'Other', 'سقط من الرف', '', 'Salem Test'],
         ['12.50', 'EGP'],
       ].flat(),
     );
+  });
+
+  it('name the department that asked, by the document that moved the goods, and none where there is none', () => {
+    const source = { docType: 'stockIssue', docId: id(ISSUE), docNumber: 'ISS-2027-000001' };
+    const issued = moved({ kind: 'issue', direction: 'out', source });
+    expect(movement(issued)['Asking department']).toBe('=Accounts');
+    expect(movement(issued, movementLabels(), 'ar')['الإدارة الطالبة']).toBe('=الحسابات');
+    expect(movement(moved())['Asking department']).toBe('');
   });
 
   it('name every kind as the stock’s own list does, no two alike (P5 plan §5)', () => {
@@ -462,6 +474,7 @@ describe('the movements’ columns (P5 plan §8.3)', () => {
       'Unit',
       'Reason',
       'Reason in words',
+      'Asking department',
       'By',
     ]);
     expect(cells).toMatchObject({ 'Document number': 'GRN-2026-000007', Quantity: '12' });
@@ -475,6 +488,7 @@ describe('the movements’ columns (P5 plan §8.3)', () => {
       'Item',
       'Unit',
       'Reason in words',
+      'Asking department',
       'By',
     ]);
   });

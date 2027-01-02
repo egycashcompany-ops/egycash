@@ -29,7 +29,13 @@ interface Books {
   held: Record<string, number>;
   returned: CountedDocument[];
   tookBack: Record<string, number>;
-  approved: { id: string; number: string; bought: boolean; claimed: boolean }[];
+  approved: { id: string; number: string; served: boolean; claimed: boolean }[];
+  /** What the requests for material say was issued of them, and what the issues say came back. */
+  issued: CountedDocument[];
+  gaveOut: Record<string, number>;
+  cameBack: CountedDocument[];
+  broughtBack: Record<string, number>;
+  asked: { id: string; number: string; served: boolean }[];
 }
 
 const mocks = vi.hoisted(() => ({
@@ -142,9 +148,21 @@ vi.mock('../warehouses/stock-adjustments/index', () => ({
 }));
 vi.mock('../warehouses/stock-issues/index', () => ({
   postedStockIssueLines: posted('stockIssue'),
+  issuedOfRequests: sums('gaveOut', ({ gaveOut }) => gaveOut),
+  returnedOfIssueCounters: (read: ReportRead) =>
+    asked('cameBack', read, ({ cameBack }) => cameBack),
 }));
 vi.mock('../warehouses/stock-returns/index', () => ({
   postedStockReturnLines: posted('stockReturn'),
+  returnedOfIssues: sums('broughtBack', ({ broughtBack }) => broughtBack),
+}));
+vi.mock('../warehouses/material-requests/index', () => ({
+  issuedCounters: (read: ReportRead) => asked('issued', read, ({ issued }) => issued),
+  approvedMaterialRequests: (read: ReportRead) => asked('asked', read, (books) => books.asked),
+  materialRequestsLeftOpen: (ids: readonly string[], session: unknown) =>
+    Promise.resolve(
+      seen('left unissued', session).asked.filter(({ id, served }) => ids.includes(id) && served),
+    ),
 }));
 vi.mock('../procurement/purchase-orders/index', () => ({
   receivedCounters: (read: ReportRead) => asked('received', read, ({ received }) => received),
@@ -156,7 +174,7 @@ vi.mock('../procurement/purchase-requests/index', () => ({
   requestsLeftOpen: (ids: readonly string[], session: unknown) =>
     Promise.resolve(
       seen('left open', session).approved.filter(
-        ({ id, bought, claimed }) => ids.includes(id) && bought && !claimed,
+        ({ id, served, claimed }) => ids.includes(id) && served && !claimed,
       ),
     ),
 }));
@@ -205,7 +223,7 @@ const counts = (id: string, counted: number): CountedDocument => ({
   lines: [{ lineId: `${id}L`, itemId: 'pen', counted }],
 });
 
-/** Books in which everything agrees: one document of each kind, an order of three, two requests. */
+/** Books in which everything agrees: one document of each kind, three orders, two requests of each kind. */
 const clean = (): Books => {
   const [receipt, back, opening, adjustment, handedOut, handedBack] = [
     doc('goodsReceipt', 'goodsReceipt', 12),
@@ -244,10 +262,15 @@ const clean = (): Books => {
     returned: [counts('gr1', 5)],
     tookBack: { gr1L: 5 },
     approved: [
-      { id: 'pr1', number: 'PR 1', bought: true, claimed: true },
-      { id: 'pr2', number: 'PR 2', bought: false, claimed: false },
-      { id: 'pr3', number: 'PR 3', bought: false, claimed: false },
+      { id: 'pr1', number: 'PR 1', served: true, claimed: true },
+      { id: 'pr2', number: 'PR 2', served: false, claimed: false },
+      { id: 'pr3', number: 'PR 3', served: false, claimed: false },
     ],
+    issued: [counts('mr1', 3), counts('mr2', 0)],
+    gaveOut: { mr1L: 3 },
+    cameBack: [counts('si1', 2)],
+    broughtBack: { si1L: 2 },
+    asked: [{ id: 'mr1', number: 'MR 1', served: false }],
   };
 };
 /** The first pass's books changed, and the transaction's: the same, unless the case says otherwise. */
@@ -281,8 +304,8 @@ describe('books that agree', () => {
     expect(checks).toEqual([
       { check: 'balances', ran: true, compared: 3, found: 0, differences: [] },
       { check: 'documents', ran: true, compared: 6, found: 0, differences: [] },
-      { check: 'counters', ran: true, compared: 6, found: 0, differences: [] },
-      { check: 'requests', ran: true, compared: 3, found: 0, differences: [] },
+      { check: 'counters', ran: true, compared: 9, found: 0, differences: [] },
+      { check: 'requests', ran: true, compared: 4, found: 0, differences: [] },
     ]);
   });
 
@@ -430,12 +453,23 @@ describe('what differs is found by its own check, and by no other', () => {
       (books) => (books.returned[0] = counts('gr1', 0)),
       ['returnedQty', 'goodsReceipt', 'gr1', 5, 0],
     ],
+    [
+      'what was issued of a request for material',
+      (books) => (books.issued[0] = counts('mr1', 4)),
+      ['issuedQty', 'materialRequest', 'mr1', 3, 4],
+    ],
+    [
+      'what came back of an issue',
+      (books) => (books.broughtBack = {}),
+      ['returnedQty', 'stockIssue', 'si1', 0, 2],
+    ],
   ])('a counter: %s', async (_, change, [figure, kind, id, expected, actual]) => {
     plant(change);
     const report = await administrationStockIntegrity({});
     expect(founds(report)).toEqual({ counters: 1 });
-    // Three orders' lines, two requests' and a receipt's, each compared once though one is read again.
-    expect(of(report, 'counters').compared).toBe(6);
+    // The lines of three orders, two requests of each kind, a receipt and an issue, each compared once though
+    // one is read again.
+    expect(of(report, 'counters').compared).toBe(9);
     expect(of(report, 'counters').differences).toEqual([
       {
         ...{ figure, warehouse: null, item: { id: 'pen', code: 'PEN', name: named('pen') } },
@@ -447,8 +481,8 @@ describe('what differs is found by its own check, and by no other', () => {
   it('an approved request that should have closed, and not one that waits for an order', async () => {
     plant((books) => {
       books.approved = [
-        { id: 'pr1', number: 'PR 1', bought: true, claimed: true },
-        { id: 'pr2', number: 'PR 2', bought: true, claimed: false },
+        { id: 'pr1', number: 'PR 1', served: true, claimed: true },
+        { id: 'pr2', number: 'PR 2', served: true, claimed: false },
       ];
     });
     const report = await administrationStockIntegrity({});
@@ -461,6 +495,26 @@ describe('what differs is found by its own check, and by no other', () => {
       },
     ]);
   });
+
+  it('a request for material with nothing left to issue, which nothing holds open', async () => {
+    plant((books) => {
+      books.asked = [
+        { id: 'mr1', number: 'MR 1', served: true },
+        { id: 'mr2', number: 'MR 2', served: false },
+      ];
+    });
+    const report = await administrationStockIntegrity({});
+    expect(founds(report)).toEqual({ requests: 1 });
+    expect(of(report, 'requests')).toMatchObject({
+      compared: 5,
+      differences: [
+        {
+          document: { kind: 'materialRequest', id: 'mr1', number: 'MR 1' },
+          ...{ expected: 'closed', actual: 'approved' },
+        },
+      ],
+    });
+  });
 });
 
 describe('the second read', () => {
@@ -471,7 +525,10 @@ describe('the second read', () => {
     books.received[0] = counts('po1', 12);
     books.ordered[0] = counts('pr1', 9);
     books.returned[0] = counts('gr1', 0);
-    books.approved = [{ id: 'pr2', number: 'PR 2', bought: true, claimed: false }];
+    books.issued[0] = counts('mr1', 4);
+    books.cameBack[0] = counts('si1', 0);
+    books.approved = [{ id: 'pr2', number: 'PR 2', served: true, claimed: false }];
+    books.asked = [{ id: 'mr1', number: 'MR 1', served: true }];
   };
 
   it('is what is told: a difference that is gone by then was a posting that landed', async () => {
@@ -482,12 +539,13 @@ describe('the second read', () => {
   it('is both sides of what differed and of nothing else, in the transaction', async () => {
     plant(faults);
     expect(founds(await administrationStockIntegrity({}))).toEqual({
-      ...{ balances: 1, documents: 1, counters: 3, requests: 1 },
+      ...{ balances: 1, documents: 1, counters: 5, requests: 2 },
     });
     expect(mocks.reads.filter((read) => read.endsWith(' again'))).toEqual([
       ...['movements again', 'balances again', 'openingBalance again', 'legs again'],
       ...['received again', 'accepted again', 'givenBack again', 'ordered again', 'held again'],
-      ...['returned again', 'tookBack again', 'left open again'],
+      ...['returned again', 'tookBack again', 'issued again', 'gaveOut again'],
+      ...['cameBack again', 'broughtBack again', 'left open again', 'left unissued again'],
     ]);
   });
 
@@ -507,7 +565,7 @@ describe('the second read', () => {
     plant(faults);
     mocks.runs = 3;
     expect(founds(await administrationStockIntegrity({}))).toEqual({
-      ...{ balances: 1, documents: 1, counters: 3, requests: 1 },
+      ...{ balances: 1, documents: 1, counters: 5, requests: 2 },
     });
   });
 
@@ -601,7 +659,9 @@ describe('the report of one store', () => {
       ['counters', false, 0, 0, []],
       ['requests', false, 0, 0, []],
     ]);
-    for (const read of ['received', 'ordered', 'returned', 'approved']) {
+    for (const read of [
+      ...['received', 'ordered', 'returned', 'issued', 'cameBack', 'approved', 'asked'],
+    ]) {
       expect(mocks.reads).not.toContain(read);
     }
   });

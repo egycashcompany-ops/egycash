@@ -91,6 +91,15 @@ export const auditMaterialRequestSubmitted = async (
   await recordAct(after, 'statusChange', diffChanges(facts(before), facts(after)));
 };
 
+/** What an act took of the request's lines, each as its item's code and the amount. */
+const cutLines = (
+  { lines }: AdministrationMaterialRequestDoc,
+  cuts: readonly Cut[],
+): { itemCode: string | undefined; qty: number }[] => {
+  const codeOf = new Map(lines.map(({ _id, itemCode }) => [String(_id), itemCode]));
+  return cuts.map(({ lineId, qty }) => ({ itemCode: codeOf.get(lineId.toLowerCase()), qty }));
+};
+
 /**
  * A decision on a rung, any rung (OD-82 A): the status's move when it settled the chain, the engine's own
  * changes as it returned them, for it wrote none itself (ADR-041 decision 7), then the type, the comment and
@@ -106,11 +115,7 @@ export const auditMaterialRequestDecided = async (
     cuts: readonly Cut[];
   },
 ): Promise<void> => {
-  const codeOf = new Map(before.lines.map(({ _id, itemCode }) => [String(_id), itemCode]));
-  const cuts = decision.cuts.map(({ lineId, qty }) => ({
-    itemCode: codeOf.get(lineId.toLowerCase()),
-    qty,
-  }));
+  const cuts = cutLines(before, decision.cuts);
   await recordAct(after, 'approvalDecision', [
     ...diffChanges({ status: before.status }, { status: after.status }),
     ...decision.auditChanges,
@@ -150,6 +155,30 @@ export const auditMaterialRequestCancelled = async (
     ...(after.cancelReason === null
       ? []
       : [{ field: 'reason', old: null, new: after.cancelReason }]),
+  ]);
+};
+
+/**
+ * A cancel of what is left of it (P6 plan §10.2): one `cancel` row that says its scope, since the request
+ * itself is not cancelled; the key it was done under, which tells a department's cut from what its store
+ * could not give; each line as its item's code and the quantity; what was issued of it and its status, where
+ * nothing was left and that closed it; and the reason.
+ */
+export const auditMaterialRequestRemainderCancelled = async (
+  before: AdministrationMaterialRequestDoc,
+  after: AdministrationMaterialRequestDoc,
+  { permission, cuts }: { permission: string; cuts: readonly Cut[] },
+): Promise<void> => {
+  const facts = ({ status, issueStatus }: AdministrationMaterialRequestDoc) => ({
+    status,
+    issueStatus,
+  });
+  await recordAct(after, 'cancel', [
+    { field: 'scope', old: null, new: 'remainder' },
+    { field: 'permission', old: null, new: permission },
+    { field: 'lines', old: null, new: cutLines(before, cuts) },
+    ...diffChanges(facts(before), facts(after)),
+    { field: 'reason', old: null, new: after.remainderCancelReason },
   ]);
 };
 

@@ -472,8 +472,15 @@ describe('the integrity report is of the whole company (P5 plan §7.15)', () => 
     ],
     ['warehouses/opening-balances', ['postedOpeningLines']],
     ['warehouses/stock-adjustments', ['postedAdjustmentLines']],
-    ['warehouses/stock-issues', ['postedStockIssueLines']],
-    ['warehouses/stock-returns', ['postedStockReturnLines']],
+    [
+      'warehouses/stock-issues',
+      ['issuedOfRequests', 'postedStockIssueLines', 'returnedOfIssueCounters'],
+    ],
+    ['warehouses/stock-returns', ['postedStockReturnLines', 'returnedOfIssues']],
+    [
+      'warehouses/material-requests',
+      ['approvedMaterialRequests', 'issuedCounters', 'materialRequestsLeftOpen'],
+    ],
     ['procurement/purchase-orders', ['heldOfRequests', 'receivedCounters']],
     ['procurement/purchase-requests', ['approvedRequests', 'orderedCounters', 'requestsLeftOpen']],
   ] as const;
@@ -499,6 +506,7 @@ describe('the integrity report is of the whole company (P5 plan §7.15)', () => 
       'procurement/purchase-orders/purchase-order-reports.ts',
       'procurement/purchase-requests/purchase-request-reports.ts',
       'warehouses/goods-receipts/goods-receipt-reports.ts',
+      'warehouses/material-requests/material-request-reports.ts',
       'warehouses/opening-balances/opening-balance-reports.ts',
       'warehouses/stock-adjustments/stock-adjustment-reports.ts',
       'warehouses/stock-issues/stock-issue-reports.ts',

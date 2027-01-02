@@ -17,7 +17,8 @@ import {
 import { type AdministrationAttachmentSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
 import { LAST_ATTACHMENT_SLOT, writeLink } from '../../shared/link-write';
-import { readForReport, type ReportRead } from '../../shared/report-read';
+import { readForReport, sumOfLines, type ReportRead } from '../../shared/report-read';
+import type { DocumentDepartment } from '../stock/index';
 import { invalidTransition } from './stock-return-rules';
 import {
   AdministrationStockReturnModel,
@@ -124,6 +125,31 @@ class AdministrationStockReturnRepository extends BaseRepository<AdministrationS
       .select({ number: 1, branchId: 1, postedAt: 1, 'lines.condition': 1 })
       .sort({ postedAt: 1, _id: 1 })
       .lean<StockReturnRef[]>()
+      .exec();
+  }
+
+  /** What came back of each line of these issues, by its id, on every return posted of them (`ix_issue`). */
+  async returnedOn(
+    stockIssueIds: readonly string[],
+    session: ClientSession | null,
+  ): Promise<ReadonlyMap<string, number>> {
+    return sumOfLines(
+      this.model,
+      this.baseFilter(undefined, {
+        stockIssueId: { $in: stockIssueIds.map((id) => new Types.ObjectId(id)) },
+        status: { $in: statusesWhere(POSTING_IS_POSTED) },
+      }),
+      { by: 'issueLineId', qty: 'qty' },
+      session,
+    );
+  }
+
+  /** The departments that had asked for the goods of these returns. */
+  async departmentsOf(ids: readonly string[]): Promise<DocumentDepartment[]> {
+    return this.model
+      .find(this.baseFilter(undefined, { _id: { $in: ids.map((id) => new Types.ObjectId(id)) } }))
+      .select({ department: 1 })
+      .lean<DocumentDepartment[]>()
       .exec();
   }
 

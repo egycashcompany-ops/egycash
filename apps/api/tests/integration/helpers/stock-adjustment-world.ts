@@ -406,6 +406,7 @@ const HOOKS: readonly AdministrationHookPoint[] = [
   'materialRequest.decide.beforeWrite',
   'materialRequest.return.beforeWrite',
   'materialRequest.cancel.beforeWrite',
+  'materialRequest.cancelRemainder.beforeWrite',
   'openingBalance.post.beforeWrite',
   'goodsReceipt.post.beforeWrite',
   'stockIssue.post.beforeWrite',

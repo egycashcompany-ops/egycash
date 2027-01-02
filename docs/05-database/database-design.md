@@ -1095,8 +1095,8 @@ prefixed `administration_` and their indexes are built at boot
   remainderCancelledAs: department|keeper|null, closedAt|null, + base fields }
 ```
 - What a department asks a store of its own branch for. It says what is needed and moves no stock. Since P6.1 a request
-  is written, edited and cancelled as a draft, since P6.2 submitted, decided, returned and cancelled, and since P6.5a
-  issued of; what a cancel of its remainder writes is in the collection already, null, until the slice that writes it.
+  is written, edited and cancelled as a draft, since P6.2 submitted, decided, returned and cancelled, since P6.5a
+  issued of, and since P6.5b what is left of it is cancelled.
 - `branchId` and `departmentId` are where its requester worked when they wrote it, the department as that branch's copy
   of it: the two scope fields. They and `requesterUserId` never change. The names beside them, the store's, the
   items' and the requester's are copied again by each edit and each submission.
@@ -1111,6 +1111,10 @@ prefixed `administration_` and their indexes are built at boot
   Their posting alone writes it, in the transaction that moves the stock, raises the request's version as it does, and
   sets `issueStatus` from the lines. When nothing of any line is left the request is `closed`, and `closedAt` is that
   posting's instant. Nothing lowers `issuedQty`: what comes back is on the issue.
+- The cancel of what is left adds to `cancelledQty`, in one write on the version it was judged at, no more than the
+  line's `qty` less its `issuedQty`. It sets `issueStatus` from the lines, and the request is `closed`, with the same
+  `closedAt`, when nothing is left. `remainderCancelledAs` says for whom it was done, the department or the store. The
+  four `remainderCancelled…` fields say the last such cancel; each of them has its own row in the audit log.
 - While a request stands, its items' units do not change; a cancelled draft lets go of them. A request that has not
   ended holds its store from retiring.
 - The attachments change while it is a draft and never afterwards.

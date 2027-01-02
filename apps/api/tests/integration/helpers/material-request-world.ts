@@ -156,6 +156,18 @@ export const cancel = (who: Person, doc: Read, reason?: string): Promise<Answer>
     version: doc.version,
     ...(reason === undefined ? {} : { reason }),
   });
+/** The cancel of what is left of one that was partly issued: all of it, or what `lines` names. */
+export const cancelLeft = (
+  who: Person,
+  doc: Read,
+  lines?: { lineId: string | undefined; qty: number }[],
+  reason = 'لم يعد مطلوبًا',
+  activeBranchId?: string,
+): Promise<Answer> =>
+  as(who, activeBranchId).post(`${at(doc)}/cancel-remainder`, {
+    ...{ version: doc.version, reason },
+    ...(lines === undefined ? {} : { lines }),
+  });
 export const attach = (
   who: Person,
   doc: Read,

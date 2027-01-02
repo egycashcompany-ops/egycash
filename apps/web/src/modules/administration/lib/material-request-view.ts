@@ -26,7 +26,10 @@ export const leftToIssue = ({
 }: Pick<AdministrationMaterialRequestLineDto, 'cancelledQty' | 'issuedQty' | 'qty'>): number =>
   qty - cancelledQty - issuedQty;
 
-/** The acts the record draws, in the contracts' order: all but the issue, whose editor comes with P6.W3a. */
+/**
+ * The acts the record draws, in the contracts' order: all but the issue, whose editor comes with P6.W3a, and
+ * the cancel of what is left, whose dialog comes with P6.W5a.
+ */
 export const MATERIAL_RECORD_ACTS = [
   'edit',
   'submit',

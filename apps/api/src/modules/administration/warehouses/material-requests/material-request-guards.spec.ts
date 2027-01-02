@@ -70,21 +70,23 @@ describe('one writer of a request’s status (spec 9)', () => {
 
   it('inside the feature every write is the service’s but the files’ links, and none is raw', () => {
     const calls =
-      /\brepository\.(create|updateById|appendDecision|archiveRound|cancelWrite|softDeleteById|restoreById|createManyUnordered)\(/;
+      /\brepository\.(create|updateById|appendDecision|archiveRound|cancelWrite|cancelRemainderWrite|softDeleteById|restoreById|createManyUnordered)\(/;
     const links = /\brepository\.(pushAttachment|pullAttachment)\(/;
     const raw = /\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/;
     const feature = sources().filter((file) => file.startsWith(FEATURE));
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
     expect(feature.filter((file) => links.test(read(file)))).toEqual([FILES]);
-    // Three raw writes, the repository's own: the cancel of a request past draft, what an issue gives out
-    // of its lines, and what those then say of it.
+    // Four raw writes, the repository's own: the cancel of a request past draft, the cancel of what is left of
+    // one, what an issue gives out of its lines, and what those then say of it.
     expect(feature.filter((file) => raw.test(read(file)))).toEqual([REPOSITORY]);
     expect(repository.match(/\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g)).toEqual([
+      '.findOneAndUpdate(',
       '.findOneAndUpdate(',
       '.findOneAndUpdate(',
       '.updateOne(',
     ]);
     expect(body(repository, 'async cancelWrite')).toContain('.findOneAndUpdate(');
+    expect(body(repository, 'async cancelRemainderWrite')).toContain('.findOneAndUpdate(');
     expect(body(repository, 'async moveIssued')).toContain('.findOneAndUpdate(');
     expect(body(repository, 'async storeIssued')).toContain('.updateOne(');
     for (const write of ['moveIssued', 'storeIssued']) {
@@ -108,14 +110,20 @@ describe('one writer of a request’s status (spec 9)', () => {
       'rejected',
       'draft',
       'cancelled',
+      'closed',
     ]);
     expect(written(method('create'))).toEqual(['draft']);
     expect(written(method('submit'))).toEqual(['pendingApproval']);
     expect(written(method('decide'))).toEqual(['approved', 'rejected']);
     expect(written(method('returnForAmendment'))).toEqual(['draft']);
     expect(written(method('cancel'))).toEqual(['cancelled']);
-    // What the store gave out of it moves with the store's own act, which closes it once nothing is left: a
-    // draft only starts at nothing.
+    // Only where nothing of it is left to issue, as the store's own act closes it too.
+    expect(method('cancelRemainder')).toContain(
+      "...(closes && { status: 'closed' as const, closedAt: at }),",
+    );
+    expect(method('cancelRemainder')).toContain("const closes = issueStatus === 'fullyIssued';");
+    // What the store gave out of it moves with the store's own act, and with the cut of what it did not give,
+    // each as the lines then say: a draft only starts at nothing.
     expect([...service.matchAll(/\bissueStatus: '(\w+)'/g)].map((m) => m[1])).toEqual([
       'notIssued',
     ]);
@@ -167,6 +175,32 @@ describe('a write’s statuses come from a guard set (specs 8 and 13)', () => {
       'draftIssuesRefusal(await draftIssuesOf(id, session))',
       'return written;',
     ]);
+  });
+
+  it('the cancel of what is left holds the version, what may be issued and the room of each line in its filter, and no scope', () => {
+    const write = body(repository, 'async cancelRemainderWrite');
+    inOrder(write, [
+      "counterMoves('cancelledQty', cuts)",
+      'this.baseFilter(undefined, {',
+      '__v: version,',
+      'status: { $in: statusesWhere(MR_ISSUABLE) },',
+      "...everyLineHasRoom(cuts, 'cancelledQty', 'issuedQty'),",
+      '$set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { ...inc, __v: 1 }',
+      'session }',
+    ]);
+    // Its one write first; a stock issue in draft is asked about only where nothing would be left of it.
+    const act = method('cancelRemainder');
+    const start = act.indexOf('unitOfWork(async (session) => {');
+    const block = act.slice(start, act.indexOf('\n    });\n', start));
+    inOrder(block, [
+      'repository.cancelRemainderWrite(',
+      'input.version,',
+      'if (written === null) throw await this.remainderMiss(id, input);',
+      'if (closes) refuseIf(draftIssuesRefusal(await draftIssuesOf(id, session)));',
+      'return written;',
+    ]);
+    // Nothing is told from inside it, for it may run again.
+    expect(block).not.toMatch(/audit[A-Za-z]*\(|notify[A-Za-z]*\(|announce[A-Za-z]*\(/);
   });
 
   it('a decision and a return write on the version they were judged at and the round as it was read', () => {
@@ -355,8 +389,8 @@ describe('every write is version-checked, and answers in one order (spec 10; P6 
     ]);
     // Decided once, outside any transaction, and through the adapter alone.
     expect(service.match(/\bdecideOnChain\(/g)).toHaveLength(1);
-    // The submission and the cancel past draft open the only two.
-    expect(service.match(/\bunitOfWork\(/g)).toHaveLength(2);
+    // The submission, the cancel past draft and the cancel of what is left open the only three.
+    expect(service.match(/\bunitOfWork\(/g)).toHaveLength(3);
     expect(service).not.toMatch(/\bapprovalService\b|platform\/approvals/);
   });
 
@@ -390,6 +424,31 @@ describe('every write is version-checked, and answers in one order (spec 10; P6 
       'invalidTransition(current.status)',
       'issuedRefusal(current.lines)',
       'new StaleDocumentError()',
+    ]);
+    inOrder(body(service, 'private async remainderMiss'), [
+      'repository.findById(id)',
+      'new NotFoundError(',
+      'MR_ISSUABLE[current.status]',
+      'invalidTransition(current.status)',
+      'remainderRefusal(current.lines, lines)',
+      'new StaleDocumentError()',
+    ]);
+  });
+
+  it('a cancel of what is left answers its reach, its status, its version, its rules, and then writes, and tells after', () => {
+    inOrder(method('cancelRemainder'), [
+      'repository.findById(id)',
+      'remainderDoorOf(this.reachOver(before, ctx))',
+      "new NotFoundError('material request not found')",
+      'MR_ISSUABLE[before.status]',
+      'assertCurrentVersion(before, input.version)',
+      'remainderRefusal(before.lines, input.lines)',
+      'repository.ensureCollection()',
+      "runAdministrationHook('materialRequest.cancelRemainder.beforeWrite')",
+      'unitOfWork(',
+      'auditMaterialRequestRemainderCancelled(',
+      'notifyUnissuedCancelled(',
+      'if (closes) await announceMaterialRequestClosed(after);',
     ]);
   });
 

@@ -211,5 +211,11 @@ describe('the movements', () => {
       ['itemId', found],
       ['byUserId', found],
     ]);
+    // And the documents of one kind, among the same rows.
+    expect(await file.documents('stockIssue')).toEqual([SALEM]);
+    expect(distinct.mock.lastCall).toEqual([
+      'source.docId',
+      { $and: [found, { 'source.docType': 'stockIssue' }] },
+    ]);
   });
 });

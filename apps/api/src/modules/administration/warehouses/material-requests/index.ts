@@ -27,6 +27,12 @@ export {
 export { notifyIssued } from './material-request-notices';
 export { type AdministrationMaterialRequestDoc } from './material-request.model';
 export { materialRequestForIssue, materialRequestWithin } from './material-request-readers';
+// What the integrity report reads of them (P6 plan §7.11).
+export {
+  approvedMaterialRequests,
+  issuedCounters,
+  materialRequestsLeftOpen,
+} from './material-request-reports';
 export { issuingProblems, leftToIssueOf } from './material-request-rules';
 export { buildAdministrationMaterialRequestsRouter } from './material-request.routes';
 export { ensureMaterialRequestNumberCounter } from './material-request.service';

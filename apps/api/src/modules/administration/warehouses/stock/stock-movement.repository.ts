@@ -1,6 +1,7 @@
 import { Types, type ClientSession, type PipelineStage, type QueryFilter } from 'mongoose';
 import {
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
+  type AdministrationStockDocumentKind,
   type AdministrationStockMovementKind,
   type LocalizedString,
 } from '@ecms/contracts';
@@ -24,6 +25,8 @@ export type NewStockMovement = Omit<AdministrationStockMovementDoc, keyof BaseDo
 export interface StockMovementsToExport {
   cursor: () => ClosableCursor<AdministrationStockMovementDoc>;
   refs: () => Promise<{ warehouseIds: string[]; itemIds: string[]; userIds: string[] }>;
+  /** The documents of one kind that the movements cite, each once. */
+  documents: (kind: AdministrationStockDocumentKind) => Promise<string[]>;
 }
 
 /** A movement as an item's card says it. */
@@ -132,6 +135,12 @@ class AdministrationStockMovementRepository extends BaseRepository<Administratio
         ]);
         return { warehouseIds, itemIds, userIds };
       },
+      documents: async (kind) =>
+        (
+          await this.model
+            .distinct('source.docId', { $and: [found, { 'source.docType': kind }] })
+            .exec()
+        ).map(String),
     };
   }
 

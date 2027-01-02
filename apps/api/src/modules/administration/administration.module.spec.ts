@@ -1818,7 +1818,7 @@ describe('the material-request routes (P6 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P6.1’s nine and P6.2’s four, each under its keys and its schema, and deletes no request', () => {
+  it('serves P6.1’s nine, P6.2’s four and P6.5’s one, each under its keys and its schema, and deletes no request', () => {
     expect(
       routes.map((r) =>
         [
@@ -1843,6 +1843,8 @@ describe('the material-request routes (P6 plan §4.1)', () => {
       'POST /:id/return administrationMaterialRequest.approve,approval.override ReturnAdministrationMaterialRequestSchema',
       // The service asks the cancel key, or whether the caller is the requester (row 6).
       'POST /:id/cancel administrationMaterialRequest.view CancelAdministrationMaterialRequestSchema',
+      // Whoever may cancel the department's requests, or whoever gives out of the store; the service asks which.
+      'POST /:id/cancel-remainder administrationMaterialRequest.cancel,administrationStockIssue.create CancelAdministrationRequestRemainderSchema',
       'POST /:id/attachments administrationMaterialRequest.create,administrationMaterialRequest.edit AddAdministrationStockDocumentFileSchema',
       'GET /:id/attachments/:attachmentId administrationMaterialRequest.view,administrationMaterialRequest.approve ',
       // It takes a file's link off: no request is ever deleted.

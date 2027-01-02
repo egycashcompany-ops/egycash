@@ -4,6 +4,7 @@ import {
   MR_CANCELLABLE,
   MR_CONTENT_EDITABLE,
   MR_HOLDS_WAREHOUSE,
+  MR_ISSUABLE,
 } from '@ecms/contracts';
 import { type ScopeSelector } from '../../../../shared/types';
 import { ApprovalHostRepository, type ChainRead } from '../../shared/approval-host';
@@ -19,13 +20,23 @@ import {
 } from '../../shared/document-number';
 import { type AdministrationAttachmentSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
-import { counterMoves, type LineMove } from '../../shared/line-moves';
+import { counterMoves, everyLineHasRoom, type LineMove } from '../../shared/line-moves';
 import { LAST_ATTACHMENT_SLOT, writeLink } from '../../shared/link-write';
+import { readForReport, type ReportRead } from '../../shared/report-read';
 import { invalidTransition } from './material-request-rules';
 import {
   AdministrationMaterialRequestModel,
   type AdministrationMaterialRequestDoc,
+  type AdministrationMaterialRequestLineSub,
 } from './material-request.model';
+
+/** A request as the integrity report reads it: how far each line of it was given out. */
+export type ReportedMaterialRequest = Pick<AdministrationMaterialRequestDoc, '_id' | 'number'> & {
+  lines: Pick<
+    AdministrationMaterialRequestLineSub,
+    '_id' | 'itemId' | 'qty' | 'issuedQty' | 'cancelledQty'
+  >[];
+};
 
 /** What the decision that settles the chain sets; nothing, of a rung that leaves another to come. */
 export type DecisionSet = Partial<
@@ -40,6 +51,20 @@ export type CancelSet = Pick<
   AdministrationMaterialRequestDoc,
   'status' | 'cancelledAt' | 'cancelledByUserId' | 'cancelReason'
 >;
+
+/**
+ * What the cancel of what is left sets: whose it was and why, and what its lines then say was issued of it;
+ * with the request's own end where nothing is left.
+ */
+export type RemainderSet = Pick<
+  AdministrationMaterialRequestDoc,
+  | 'issueStatus'
+  | 'remainderCancelledAt'
+  | 'remainderCancelledByUserId'
+  | 'remainderCancelReason'
+  | 'remainderCancelledAs'
+> &
+  Partial<Pick<AdministrationMaterialRequestDoc, 'status' | 'closedAt'>>;
 
 /** What a return for amendment sets beside the round it archives. */
 export type ReturnSet = Pick<
@@ -181,6 +206,50 @@ class AdministrationMaterialRequestRepository extends ApprovalHostRepository<Adm
       )
       .lean<AdministrationMaterialRequestDoc>()
       .exec();
+  }
+
+  /**
+   * The cancel of what is left (P6 plan §7.5): ONE write on the version it was judged at, a request that may
+   * be issued, and room for each cut beside what its line gave out, so an issue that lands first makes it
+   * miss. NO SCOPE: one of its two keys reaches a store and not a department, and the service judged both
+   * against the request itself. Null when it matched nothing; the caller re-reads to say why.
+   */
+  async cancelRemainderWrite(
+    id: string,
+    version: number,
+    { set, cuts }: { set: RemainderSet; cuts: readonly LineMove[] },
+    by: string,
+    session: ClientSession,
+  ): Promise<AdministrationMaterialRequestDoc | null> {
+    const { inc, arrayFilters } = counterMoves('cancelledQty', cuts);
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(undefined, {
+          _id: new Types.ObjectId(id),
+          __v: version,
+          status: { $in: statusesWhere(MR_ISSUABLE) },
+          ...everyLineHasRoom(cuts, 'cancelledQty', 'issuedQty'),
+        }),
+        { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { ...inc, __v: 1 } },
+        { returnDocument: 'after', arrayFilters, session },
+      )
+      .lean<AdministrationMaterialRequestDoc>()
+      .exec();
+  }
+
+  /** The requests that `filter` finds, whoever asked for them, for the integrity report. */
+  async forReport(
+    read: ReportRead,
+    filter: QueryFilter<AdministrationMaterialRequestDoc> = {},
+  ): Promise<ReportedMaterialRequest[]> {
+    return readForReport(this.model, this.baseFilter(undefined, filter), read, [
+      'number',
+      'lines._id',
+      'lines.itemId',
+      'lines.qty',
+      'lines.issuedQty',
+      'lines.cancelledQty',
+    ]);
   }
 
   // ── What stock issues give out of it (P6 plan §7.4), for `material-request-issuing.ts` alone ──

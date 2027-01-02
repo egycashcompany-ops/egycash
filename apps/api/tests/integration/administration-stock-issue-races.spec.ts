@@ -21,6 +21,7 @@ import {
   NOT_IN_STATUS,
   approved,
   cancel as cancelRequest,
+  cancelLeft,
   draft as draftRequest,
   line as requestLine,
   plant as plantRequest,
@@ -308,10 +309,21 @@ describe('beside another act on its request, its store or its stock', () => {
       refused(await post(giver, doc), 422, BLOCKED, ['materialRequestId:notIssuable']);
       await plantRequest(of, { status: 'approved' });
     }
-    // And some of it cut, which leaves less than the draft asks for (P6.5b).
-    meanwhile(() => plantRequest(of, { 'lines.0.cancelledQty': 4 }));
+    expect(await movementsOf(doc)).toEqual([]);
+  });
+
+  it('some of its request cut meanwhile, which leaves less than the draft asks for: refused by what is left', async () => {
+    const { giver, keeper } = here;
+    const of = await inStock(6);
+    await posted(await begun(of, [some(of, 0, 1)]));
+    const doc = await begun(of, [some(of, 0, 2)]);
+    const cut = [{ lineId: of.lines[0]?.lineId, qty: 4 }];
+    meanwhile(async () => answered(await cancelLeft(keeper, await requestRecord(of), cut)));
     refused(await post(giver, doc), 422, BLOCKED, ['lines.0.qty:qtyTooLarge:1']);
     expect(await movementsOf(doc)).toEqual([]);
+    expect(await requestStored(of)).toMatchObject({
+      ...{ status: 'approved', lines: [{ issuedQty: 1, cancelledQty: 4 }] },
+    });
   });
 
   it('goods that come into the store meanwhile: both are on the balance', async () => {

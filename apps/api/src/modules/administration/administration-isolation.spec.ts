@@ -281,7 +281,7 @@ describe('the feature graph inside the module (§3.6)', () => {
     expect([...new Set(importers)].sort()).toEqual(['', 'reports']);
   });
 
-  it('`material-requests` imports its items, its requester and its store, and nothing of `procurement`; and nothing imports it but the root and the issues written on one, which it asks through a registry (P6 plan §1.3, §12.3)', () => {
+  it('`material-requests` imports its items, its requester and its store, and nothing of `procurement`; and nothing imports it but the root, the reports and the issues written on one, which it asks through a registry (P6 plan §1.3, §12.3)', () => {
     const REQUESTS = 'warehouses/material-requests';
     const imported = new Set(
       internal
@@ -298,7 +298,7 @@ describe('the feature graph inside the module (§3.6)', () => {
     const importers = internal
       .filter((entry) => entry.to === REQUESTS && entry.from !== REQUESTS)
       .map((entry) => entry.from);
-    expect([...new Set(importers)].sort()).toEqual(['', 'warehouses/stock-issues']);
+    expect([...new Set(importers)].sort()).toEqual(['', 'reports', 'warehouses/stock-issues']);
   });
 
   it('`stock-issues` imports the request it is written on, its items, its recipient, its store and the ledger, and nothing of `procurement`; and nothing imports it but the root, the reports, and the returns written on one, which it asks through a registry (P6 plan §1.3 item 2, §12.3)', () => {
@@ -348,7 +348,7 @@ describe('the feature graph inside the module (§3.6)', () => {
     expect([...new Set(importers)].sort()).toEqual(['', 'reports']);
   });
 
-  it('`reports` imports the ledger, the documents that move it, and those that a receipt moves; and nothing imports it but the root (P5 plan §2.2, §6.12, §7.15)', () => {
+  it('`reports` imports the ledger, the documents that move it, and those that a receipt or an issue moves; and nothing imports it but the root (P5 plan §2.2, §6.12, §7.15)', () => {
     const REPORTS = 'reports';
     const imported = new Set(
       internal
@@ -364,6 +364,7 @@ describe('the feature graph inside the module (§3.6)', () => {
       'procurement/purchase-requests',
       'shared',
       'warehouses/goods-receipts',
+      'warehouses/material-requests',
       'warehouses/opening-balances',
       'warehouses/stock',
       'warehouses/stock-adjustments',

@@ -141,18 +141,18 @@ describe('what a file says (P5 plan §8.3)', () => {
     const [a, b] = [`${storeA.code} | Store OC-ST-A | Branch A`, `${storeB.code} | Store OC-ST-B`];
     const [first, second, third] = opened;
     expect(await linesOf(res)).toEqual([
-      'Date | Time | Document number | Movement | Warehouse code | Warehouse | Branch | Item code | Item | Unit | Quantity | Reason | Reason in words | By | Unit cost before tax | Currency',
-      `${whenOf(put)} | ${put.number} | Adjustment in | ${a} | ${mop.code} | Mop | Ream | 1 | Entry correction |  | Salwa Salem |  | `,
-      `${whenOf(put)} | ${put.number} | Write-off | ${a} | ${soap.code} | Liquid soap | Ream | -2 | Damaged | '-1 عبوة | Salwa Salem |  | `,
-      `${whenOf(gone)} | ${String(gone.number)} | Supplier return | ${a} | ${paper.code} | Paper | Ream | -2 | Damaged |  | Amira Salem |  | `,
-      `${whenOf(inB)} | ${String(inB.number)} | Receipt | ${b} | Branch B | ${toner.code} | Toner | Ream | 3 |  |  | Hala Salem | 50.00 | EGP`,
-      `${whenOf(inA)} | ${String(inA.number)} | Receipt | ${a} | ${pen.code} | Pen | Ream | 10 |  |  | Mona Salem | 50.00 | EGP`,
+      'Date | Time | Document number | Movement | Warehouse code | Warehouse | Branch | Item code | Item | Unit | Quantity | Reason | Reason in words | Asking department | By | Unit cost before tax | Currency',
+      `${whenOf(put)} | ${put.number} | Adjustment in | ${a} | ${mop.code} | Mop | Ream | 1 | Entry correction |  |  | Salwa Salem |  | `,
+      `${whenOf(put)} | ${put.number} | Write-off | ${a} | ${soap.code} | Liquid soap | Ream | -2 | Damaged | '-1 عبوة |  | Salwa Salem |  | `,
+      `${whenOf(gone)} | ${String(gone.number)} | Supplier return | ${a} | ${paper.code} | Paper | Ream | -2 | Damaged |  |  | Amira Salem |  | `,
+      `${whenOf(inB)} | ${String(inB.number)} | Receipt | ${b} | Branch B | ${toner.code} | Toner | Ream | 3 |  |  |  | Hala Salem | 50.00 | EGP`,
+      `${whenOf(inA)} | ${String(inA.number)} | Receipt | ${a} | ${pen.code} | Pen | Ream | 10 |  |  |  | Mona Salem | 50.00 | EGP`,
       // What was refused never came in, and what no store keeps moves nothing.
-      `${whenOf(inA)} | ${String(inA.number)} | Receipt | ${a} | ${paper.code} | Paper | Ream | 6 |  |  | Mona Salem | 50.00 | EGP`,
-      `${whenOf(third)} | ${third.number} | Opening balance | '007 | Kiosk | Branch A | ${odd.code} | '1/2 | Ream | 3 |  |  | Tarek Salem |  | `,
-      `${whenOf(second)} | ${second.number} | Opening balance | ${b} | Branch B | ${soap.code} | Liquid soap | Ream | 7 |  |  | Tarek Salem |  | `,
-      `${whenOf(first)} | ${first.number} | Opening balance | ${a} | ${mop.code} | Mop | Ream | 5 |  |  | Tarek Salem | 12.50 | EGP`,
-      `${whenOf(first)} | ${first.number} | Opening balance | ${a} | ${soap.code} | Liquid soap | Ream | 2 |  |  | Tarek Salem |  | `,
+      `${whenOf(inA)} | ${String(inA.number)} | Receipt | ${a} | ${paper.code} | Paper | Ream | 6 |  |  |  | Mona Salem | 50.00 | EGP`,
+      `${whenOf(third)} | ${third.number} | Opening balance | '007 | Kiosk | Branch A | ${odd.code} | '1/2 | Ream | 3 |  |  |  | Tarek Salem |  | `,
+      `${whenOf(second)} | ${second.number} | Opening balance | ${b} | Branch B | ${soap.code} | Liquid soap | Ream | 7 |  |  |  | Tarek Salem |  | `,
+      `${whenOf(first)} | ${first.number} | Opening balance | ${a} | ${mop.code} | Mop | Ream | 5 |  |  |  | Tarek Salem | 12.50 | EGP`,
+      `${whenOf(first)} | ${first.number} | Opening balance | ${a} | ${soap.code} | Liquid soap | Ream | 2 |  |  |  | Tarek Salem |  | `,
     ]);
     const [taken] = await takenOf('stock', daysOf(RANGE), 1);
     expect(taken?.changes.slice(0, 3)).toMatchObject([
@@ -167,7 +167,7 @@ describe('what a file says (P5 plan §8.3)', () => {
     const res = await exported(MOVEMENTS, arab, RANGE);
     const table = await tableOf(res);
     expect(table[0]?.join(' | ')).toBe(
-      'التاريخ | الوقت | رقم المستند | الحركة | كود المخزن | المخزن | الفرع | كود الصنف | الصنف | الوحدة | الكمية | السبب | توضيح السبب | بواسطة | تكلفة الوحدة قبل الضريبة | العملة',
+      'التاريخ | الوقت | رقم المستند | الحركة | كود المخزن | المخزن | الفرع | كود الصنف | الصنف | الوحدة | الكمية | السبب | توضيح السبب | الإدارة الطالبة | بواسطة | تكلفة الوحدة قبل الضريبة | العملة',
     );
     const words = [
       'الحركة',

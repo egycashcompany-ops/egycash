@@ -1086,11 +1086,13 @@ export const ErrorCodes = {
    * `ADMINISTRATION_MATERIAL_REQUEST_DECISION_PROBLEMS`, a purchase request's; and its cancel, one of
    * `ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS`: 'approvalSteps' with 'decided',
    * 'lines.<i>.issuedQty' with 'issued', or 'issues' with 'draft' (`message` who wrote the stock issue and
-   * the day). On a stock issue's create or draft edit, one of `ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS`,
-   * as listed there, and on its posting one of `ADMINISTRATION_STOCK_ISSUE_POST_PROBLEMS`; on a stock
-   * return's, one of `ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS`, and on its posting one of
-   * `ADMINISTRATION_STOCK_RETURN_POST_PROBLEMS`; the read of what may still come back of an
-   * issue also answers 'stockIssueId' with 'notPosted'.
+   * the day); on the cancel of what is left of it, one of
+   * `ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_PROBLEMS`, as listed there. On a stock issue's create or
+   * draft edit, one of `ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS`, as listed there, and on its posting one of
+   * `ADMINISTRATION_STOCK_ISSUE_POST_PROBLEMS`; on a stock return's, one of
+   * `ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS`, and on its posting one of
+   * `ADMINISTRATION_STOCK_RETURN_POST_PROBLEMS`; the read of what may still come back of an issue also
+   * answers 'stockIssueId' with 'notPosted'.
    * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',

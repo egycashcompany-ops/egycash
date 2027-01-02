@@ -8164,6 +8164,34 @@ Repository-wide findings outside this module are listed for the owner in
     (P6.6, P6.W3a).
   - *Rollback* (RK-30): revert the change while no issue is posted. Once one is, its movements are of a kind that the
     older code does not know, and a fault is mended forward.
+- **P6.5b built** (2027-01-02). What is left of a request, ended, and what the reports say of issues and returns, as the
+  P6 re-detail's §4.4, §7.5, §7.11 and §10 say: `POST /material-requests/:id/cancel-remainder`, which whoever holds the
+  cancel of requests or the writing of stock issues may ask, and which the first of the two that reaches the request
+  does. In one write it cuts what is sent, or all that is left, and closes the request when nothing is. After it, its
+  row, `cancel` with its scope, its key and its cuts; the notice `unissuedCancelled` to whoever asked, when somebody
+  else did it; and `administration.materialRequest.closed` when it closed. The asking department stands on an item's
+  card, a field beside the supplier's, and in the movements' file, a column of its own; and the integrity report
+  compares three figures more. Where the code had to choose, or does other than the re-detail says:
+  - *Which of the two keys the act runs under is asked in one place,* `remainderDoorOf`, by the act and by the record
+    that offers it, so the button never names a key that the act would not use. The department's is asked as its own
+    routes ask it, with what the top bar chose; the store's key must write in the whole of its branch.
+  - *A draft issue is asked about after the write, inside the transaction,* as the cancel of a request asks (P6.3), and
+    only where the cut leaves nothing. Of a draft begun and a cut made at one moment one of the two is refused.
+  - *A second cut of one request overwrites the four fields that say who made the first.* The audit log keeps both, and
+    the record shows the last (§6.1).
+  - *The departments of movements are registered,* as §7.11 says: the issues and the returns each tell
+    `warehouses/stock/movement-departments.ts` how to name theirs. The item's card asks the same registry, so
+    `reports/` imports neither for it.
+  - *A document that no reader finds leaves its cell empty,* and a read that fails is an error, as of the other names.
+  - *The report's two kinds of request are compared by one check,* `requests`, whose words on the page speak of both;
+    and `returnedQty` says «المرتجع», for a receipt's line and for an issue's (§3).
+  - *The item's card shows the department with the returns' screens* (P6.W4a): the page draws the other side of the two
+    kinds empty until then, and its file names it from now on.
+  - *Files §13 did not give this slice:* `procurement/purchase-requests/purchase-request-reports.ts`, where `bought` is
+    now `served`, a word for both kinds; `shared/test-hooks.ts`; and the web's `lib/material-request-view.ts` and its
+    fixtures, for the act and the four fields.
+  - *Rollback* (RK-30): revert the change. What it wrote are fields and quantities that the older code reads and
+    counts; a request that it closed stays closed.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -1,15 +1,17 @@
 // A material request's acts (P6 plan §4, §7.2): its draft, made, edited and submitted by its requester
-// alone; its decisions and its return for amendment; its cancel, and its requester's own withdrawal. Who may
-// reach it is judged as on a purchase request, whose road it walks: the key's scope finds it, the key must
-// cover its department, and a draft is its requester's own. What the store gives out of it is the stock
-// issue's, which reads it and registers what stands on it (`material-request-issues.ts`).
+// alone; its decisions and its return for amendment; its cancel, its requester's own withdrawal, and the
+// cancel of what is left of it. Who may reach it is judged as on a purchase request, whose road it walks: the
+// key's scope finds it, the key must cover its department, and a draft is its requester's own. What is left of
+// it may be ended by its store too, under a key that reaches no department. What the store gives out of it is
+// the stock issue's, which reads it and registers what stands on it (`material-request-issues.ts`).
 //
 // THE SUBMISSION IS ONE TRANSACTION. Its chain is read and its approvers found before it begins (OD-19 A);
 // the number is its first write, and one conditional write on the draft's version moves the request, so a
 // submission that loses its race gives its number back.
 //
-// A CANCEL PAST DRAFT IS ONE TOO. Its one write goes first, and then the stock issues are asked whether one of
-// theirs is in draft; one that is takes the write back.
+// A CANCEL PAST DRAFT IS ONE TOO, and so is the cancel of what is left. Its one write goes first, and then,
+// where the request has ended, the stock issues are asked whether one of theirs is in draft; one that is takes
+// the write back.
 //
 // A DECISION AND A RETURN ARE ONE CONDITIONAL WRITE EACH. The engine is asked once, outside any transaction,
 // and writes nothing for this type (ADR-041 decision 7); the write holds the version the act was judged at
@@ -27,6 +29,7 @@ import {
   type AdministrationMaterialRequestLineEdit,
   type ApprovalTrailDto,
   type CancelAdministrationMaterialRequest,
+  type CancelAdministrationRequestRemainder,
   type CreateAdministrationMaterialRequest,
   type DecideAdministrationMaterialRequest,
   type ListAdministrationMaterialRequestsAwaitingDecisionQuery,
@@ -77,7 +80,8 @@ import { nextNumber } from '../../shared/counter.model';
 import { loadOnChain, tellNextRung, type ChainDoor } from '../../shared/decision-steps';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { statusesWhere } from '../../shared/lifecycle';
-import { cutsRefusal, foldCuts } from '../../shared/line-cuts';
+import { cutsRefusal, foldCuts, linesAfterCuts, type Cut } from '../../shared/line-cuts';
+import { type LineMove } from '../../shared/line-moves';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
 import {
   inactiveItemsRefusal,
@@ -99,16 +103,19 @@ import {
   auditMaterialRequestCreated,
   auditMaterialRequestDecided,
   auditMaterialRequestEdited,
+  auditMaterialRequestRemainderCancelled,
   auditMaterialRequestReturned,
   auditMaterialRequestSubmitted,
 } from './material-request-audit';
 import {
   announceMaterialRequestApproved,
   announceMaterialRequestCancelled,
+  announceMaterialRequestClosed,
   announceMaterialRequestRejected,
   announceMaterialRequestSubmitted,
 } from './material-request-events';
 import { draftIssuesOf } from './material-request-issues';
+import { MATERIAL_REQUEST_REMAINDER_KEYS } from './material-request-lifecycle';
 import {
   notifyApproved,
   notifyAwaitingDecision,
@@ -119,6 +126,7 @@ import {
   notifyStuck,
   notifyUnissuedCancelled,
 } from './material-request-notices';
+import { issueStatusOf } from './material-request-progress';
 import {
   cancelAuthorityRefusal,
   cancelRuleRefusal,
@@ -127,7 +135,11 @@ import {
   invalidTransition,
   issuedRefusal,
   materialRequestActions,
+  remainderDoorOf,
+  remainderOf,
+  remainderRefusal,
   submitProblem,
+  type RequestReach,
 } from './material-request-rules';
 import { filingPlaceOf, storeToAsk } from './material-request-warehouses';
 import {
@@ -138,6 +150,7 @@ import {
   administrationMaterialRequestRepository as repository,
   type CancelSet,
   type DecisionSet,
+  type RemainderSet,
 } from './material-request.repository';
 
 const VIEW = 'administrationMaterialRequest.view';
@@ -148,6 +161,10 @@ const CANCEL = 'administrationMaterialRequest.cancel';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
+
+/** What an act takes of its lines, as the write moves them. */
+const movesOf = (cuts: readonly Cut[]): LineMove[] =>
+  cuts.map(({ lineId, qty }) => ({ lineId: new Types.ObjectId(lineId), qty }));
 
 /** How a decision and a return reach it. */
 const ON_CHAIN: ChainDoor<
@@ -312,8 +329,6 @@ class AdministrationMaterialRequestService {
     ctx: AuthContext,
     { trail, viewReads, draftIssue }: MaterialRequestActionReads,
   ): AdministrationAvailableActionDto[] {
-    const branchId = String(doc.branchId);
-    const departmentId = String(doc.departmentId);
     return materialRequestActions({
       status: doc.status,
       lines: doc.lines,
@@ -323,15 +338,8 @@ class AdministrationMaterialRequestService {
       approvalSteps: doc.approvalSteps,
       userId: ctx.userId,
       holds: (key) => hasPermission(ctx, key),
-      covers: (key) => keyCoversUnit(ctx, key, branchId, departmentId),
-      // `keyCoversUnit` ignores the top bar's choice and the write's scoped load does not (ADR-028).
-      loads: (key) => {
-        const reach = selectorBranches(scopeSelector(ctx, key));
-        return reach === 'all' || reach.includes(branchId);
-      },
+      ...this.reachOver(doc, ctx),
       viewReads,
-      // Its store is of its own branch (§4.2), and a key that reaches a store reaches a whole branch.
-      reachesStore: grantsOver(ctx, branchId).reaches,
       draftIssue,
       trail,
     });
@@ -510,7 +518,7 @@ class AdministrationMaterialRequestService {
       {
         set,
         entries: storedEntriesOf(before, decision, deciderNameOf(ctx)),
-        cuts: cuts.map(({ lineId, qty }) => ({ lineId: new Types.ObjectId(lineId), qty })),
+        cuts: movesOf(cuts),
       },
       ctx.userId,
       scope,
@@ -637,6 +645,76 @@ class AdministrationMaterialRequestService {
   }
 
   /**
+   * The cancel of what is left of an approved request once something of it was issued (P6 plan §7.5): the
+   * chosen lines' quantity, or every line's, that is still to issue. The request is read by its id, and the
+   * first of the act's two keys that reaches it says whose act it is; 404 when neither does. Then its status
+   * (422), its version (409) and the act's rules (422). Nothing left closes it, which a stock issue of it in
+   * draft refuses, as it does a cancel. After it, the `cancel` row, its requester told when somebody else
+   * ended it, and the close's event.
+   */
+  async cancelRemainder(
+    id: string,
+    input: CancelAdministrationRequestRemainder,
+    ctx: AuthContext,
+  ): Promise<AdministrationMaterialRequestDoc> {
+    const before = await repository.findById(id);
+    const door = before === null ? null : remainderDoorOf(this.reachOver(before, ctx));
+    if (before === null || door === null) throw new NotFoundError('material request not found');
+    if (!MR_ISSUABLE[before.status]) throw invalidTransition(before.status);
+    assertCurrentVersion(before, input.version);
+    refuseIf(remainderRefusal(before.lines, input.lines));
+
+    const cuts = remainderOf(before.lines, input.lines);
+    const issueStatus = issueStatusOf(linesAfterCuts(before.lines, cuts));
+    const closes = issueStatus === 'fullyIssued';
+    const at = new Date();
+    const set: RemainderSet = {
+      issueStatus,
+      remainderCancelledAt: at,
+      remainderCancelledByUserId: new Types.ObjectId(ctx.userId),
+      remainderCancelReason: input.reason,
+      remainderCancelledAs: door,
+      ...(closes && { status: 'closed' as const, closedAt: at }),
+    };
+    await repository.ensureCollection();
+    await runAdministrationHook('materialRequest.cancelRemainder.beforeWrite');
+    const after = await unitOfWork(async (session) => {
+      const change = { set, cuts: movesOf(cuts) };
+      const written = await repository.cancelRemainderWrite(
+        id,
+        input.version,
+        change,
+        ctx.userId,
+        session,
+      );
+      if (written === null) throw await this.remainderMiss(id, input);
+      if (closes) refuseIf(draftIssuesRefusal(await draftIssuesOf(id, session)));
+      return written;
+    });
+
+    const permission = MATERIAL_REQUEST_REMAINDER_KEYS[door];
+    await auditMaterialRequestRemainderCancelled(before, after, { permission, cuts });
+    await notifyUnissuedCancelled(after, ctx.userId);
+    if (closes) await announceMaterialRequestClosed(after);
+    return after;
+  }
+
+  /** What this caller's keys reach of a request, for the acts its record offers and for the one under two keys. */
+  private reachOver(doc: AdministrationMaterialRequestDoc, ctx: AuthContext): RequestReach {
+    const branchId = String(doc.branchId);
+    return {
+      covers: (key) => keyCoversUnit(ctx, key, branchId, String(doc.departmentId)),
+      // `keyCoversUnit` ignores the top bar's choice and the write's scoped load does not (ADR-028).
+      loads: (key) => {
+        const reach = selectorBranches(scopeSelector(ctx, key));
+        return reach === 'all' || reach.includes(branchId);
+      },
+      // Its store is of its own branch (§4.2), and a key that reaches a store reaches a whole branch.
+      reachesStore: grantsOver(ctx, branchId).reaches,
+    };
+  }
+
+  /**
    * The caller's own draft, for its edit or its submission: found under the key's scope (404), within its
    * cover and theirs alone (403), still a draft (422), at the version they saw (409).
    */
@@ -708,6 +786,20 @@ class AdministrationMaterialRequestService {
     if (current === null) return new NotFoundError('material request not found');
     if (!MR_CANCELLABLE[current.status]) return invalidTransition(current.status);
     return issuedRefusal(current.lines) ?? new StaleDocumentError();
+  }
+
+  /**
+   * The same of what is left: 404, then 422 once it may not be issued, or on what its lines have left, for an
+   * issue landed first and took it; else 409.
+   */
+  private async remainderMiss(
+    id: string,
+    { lines }: CancelAdministrationRequestRemainder,
+  ): Promise<AppError> {
+    const current = await repository.findById(id);
+    if (current === null) return new NotFoundError('material request not found');
+    if (!MR_ISSUABLE[current.status]) return invalidTransition(current.status);
+    return remainderRefusal(current.lines, lines) ?? new StaleDocumentError();
   }
 
   /** The same of a decision's or a return's: 404, 422 once it awaits no decision, else 409. */

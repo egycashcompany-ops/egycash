@@ -4,9 +4,10 @@
 // not the request. `.approve` decides a rung, returns a request and lists what awaits a decision, and the
 // platform's `approval.override` stands in for it on the first two, the engine judging which rung. `.view`
 // gates the cancel: the service admits a holder of `.cancel` over the request's department, or its
-// requester's own withdrawal. Whoever may write a request reads the stores it may ask, with no key to the
-// stores themselves. There is no delete of a request: it ends in a terminal status; the one DELETE removes a
-// file's link.
+// requester's own withdrawal. What is left of one that was partly issued is ended under `.cancel` or under
+// the key that writes stock issues, whichever reaches it first, which the service asks. Whoever may write a
+// request reads the stores it may ask, with no key to the stores themselves. There is no delete of a request:
+// it ends in a terminal status; the one DELETE removes a file's link.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -14,6 +15,7 @@ import {
   AddAdministrationStockDocumentFileSchema,
   AdministrationStockDocumentFileVersionSchema,
   CancelAdministrationMaterialRequestSchema,
+  CancelAdministrationRequestRemainderSchema,
   CreateAdministrationMaterialRequestSchema,
   DecideAdministrationMaterialRequestSchema,
   ListAdministrationMaterialRequestsAwaitingDecisionQuerySchema,
@@ -31,6 +33,7 @@ import { multipartUpload } from '../../shared/file-upload';
 import {
   addAdministrationMaterialRequestAttachment,
   cancelAdministrationMaterialRequest,
+  cancelAdministrationMaterialRequestRemainder,
   createAdministrationMaterialRequest,
   decideAdministrationMaterialRequest,
   getAdministrationMaterialRequest,
@@ -120,6 +123,14 @@ export const buildAdministrationMaterialRequestsRouter = (): Router => {
     authorize('administrationMaterialRequest.view'),
     validate({ params: IdParamSchema, body: CancelAdministrationMaterialRequestSchema }),
     asyncHandler(cancelAdministrationMaterialRequest),
+  );
+  // What is left of it, for its department or for its store.
+  router.post(
+    '/:id/cancel-remainder',
+    authenticate,
+    authorizeAny('administrationMaterialRequest.cancel', 'administrationStockIssue.create'),
+    validate({ params: IdParamSchema, body: CancelAdministrationRequestRemainderSchema }),
+    asyncHandler(cancelAdministrationMaterialRequestRemainder),
   );
   // Its files. The multipart part comes first, so its text fields are the body the schema reads.
   router.post(

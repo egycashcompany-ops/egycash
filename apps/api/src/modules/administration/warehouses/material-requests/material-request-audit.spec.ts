@@ -2,7 +2,8 @@
 // row of its facts, its lines summarized; an `update` row of what an edit changed, and nothing at all (no
 // row, no signal) for a save that changed none; an `update` row of a file linked or taken off; a submission's
 // move and its number, a decision's with the engine's own changes, and a return's with what it folded; a
-// `cancel` row with its reason where there is one; a `complete` row of the issue that left nothing of it, and
+// `cancel` row with its reason where there is one, and one that says what was cut of what is left, under which
+// key, and whether that closed it; a `complete` row of the issue that left nothing of it, and
 // none of one that did; and after each row one `update` signal carrying the
 // request's branch, which the rooms of its department and its store hear and the audit row alone never
 // reaches. The platform's audit and realtime mocked.
@@ -25,6 +26,7 @@ const {
   auditMaterialRequestDecided,
   auditMaterialRequestEdited,
   auditMaterialRequestIssued,
+  auditMaterialRequestRemainderCancelled,
   auditMaterialRequestReturned,
   auditMaterialRequestSubmitted,
   materialRequestEntityRef,
@@ -250,6 +252,34 @@ describe('the rows', () => {
     vi.clearAllMocks();
     await auditMaterialRequestCancelled(request(), request({ status: 'cancelled' }));
     oneRow('cancel', [{ field: 'status', old: 'draft', new: 'cancelled' }]);
+  });
+
+  it('a cancel of what is left says its scope, its key, each cut by its item and why, and a close where nothing is left', async () => {
+    const pen = line({ itemCode: 'ITM-00002', issuedQty: 1 });
+    const facts = { number: NUMBER, status: 'approved', issueStatus: 'partiallyIssued' };
+    const why = 'لم يتوفر في المخزن';
+    const before = request({ ...facts, lines: [line({ issuedQty: 3 }), pen] });
+    const cut = { ...before, remainderCancelReason: why };
+    // A client may write an id in capitals.
+    const cuts = [{ lineId: String(pen._id).toUpperCase(), qty: 1 }];
+    const KEEPER = 'administrationStockIssue.create';
+    await auditMaterialRequestRemainderCancelled(before, cut, { permission: KEEPER, cuts });
+    const said = [
+      { field: 'scope', old: null, new: 'remainder' },
+      { field: 'permission', old: null, new: KEEPER },
+      { field: 'lines', old: null, new: [{ itemCode: 'ITM-00002', qty: 1 }] },
+    ];
+    const reason = { field: 'reason', old: null, new: why };
+    oneRow('cancel', [...said, reason]);
+    vi.clearAllMocks();
+    const closed = { ...cut, status: 'closed' as const, issueStatus: 'fullyIssued' as const };
+    await auditMaterialRequestRemainderCancelled(before, closed, { permission: KEEPER, cuts });
+    oneRow('cancel', [
+      ...said,
+      { field: 'status', old: 'approved', new: 'closed' },
+      { field: 'issueStatus', old: 'partiallyIssued', new: 'fullyIssued' },
+      reason,
+    ]);
   });
 
   it('an issue that completed it says so, and which one it was; one that left something signals it, and writes no row', async () => {

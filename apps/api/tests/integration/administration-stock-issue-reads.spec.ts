@@ -23,6 +23,7 @@ import {
   type Person,
 } from './helpers/stock-adjustment-world';
 import {
+  cancelLeft,
   plant as plantRequest,
   record as requestRecord,
   withRole,
@@ -173,10 +174,10 @@ describe('what is left to issue of a request (P6 plan §4.1, §6.6)', () => {
     const first = await begun(of, [some(of, 0, 5)]);
     const then = await begun(of, [], second);
     answered(await letGo(giver, await begun(of)));
-    // Its second line is given out, and its third in part; some of that one is not wanted any more, which no
-    // route says yet (P6.5b).
+    // Its second line is given out, and its third in part; some of that one is not wanted any more.
     await givenOut(await begun(of, [some(of, 1, 4), some(of, 2, 1)]));
-    await plantRequest(of, { 'lines.2.cancelledQty': 1 });
+    const cut = [{ lineId: of.lines[2]?.lineId, qty: 1 }];
+    answered(await cancelLeft(here.keeper, await requestRecord(of), cut));
     const asked = (place: number) => {
       const { lineId, itemId, itemCode, itemName, unitId, unitName, qty, notes } =
         of.lines[place] ?? {};
@@ -307,7 +308,10 @@ describe('the act that the record of a request offers whoever gives out of its s
       { branchId: world.branchAId },
     );
     const both = await withRole(ofBranchA, ['administrationMaterialRequest.view'], 'organization');
-    expect(actsOf(await requestRecord(ofA, both))).toEqual(['issue:on']);
+    // Whoever gives out of its store ends what is left of it too, once something was issued (P6 plan §7.5).
+    expect(actsOf(await requestRecord(ofA, both))).toEqual([
+      ...['cancelRemainder:nothingIssued', 'issue:on'],
+    ]);
     expect(actsOf(await requestRecord(ofB, both))).toEqual(['issue:outOfReach']);
     // As the act itself answers, with no body to whoever may not open issues; and it is offered to nobody else.
     answered(await write(both, ofA), 204);

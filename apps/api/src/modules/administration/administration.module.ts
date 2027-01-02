@@ -40,7 +40,8 @@
 // and to a store's retirement. P6.4a adds the stock returns, as drafts: their two keys, their page, their
 // router and their files' authorizer, and what they answer to the issue they bring goods back of and to a
 // store's retirement; and P6.4b their posting. P6.5a adds the posting of the issues, and what it does to the
-// request that they answer.
+// request that they answer; and P6.5b the cancel of what is left of a request, under its department's key or
+// its store's.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';

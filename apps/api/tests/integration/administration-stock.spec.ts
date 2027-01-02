@@ -997,7 +997,7 @@ describe('what the stores hold, as people read it (P5.2)', () => {
       'from=2026-02-30&to=2026-03-02',
       'from=2026-03-02&to=2026-03-01',
       'from=2025-03-01&to=2026-03-02',
-      'from=2026-03-01&to=2026-03-02&kinds=issue',
+      'from=2026-03-01&to=2026-03-02&kinds=stockIssue',
       'from=2026-03-01&to=2026-03-02&sort=qty',
     ]) {
       const res = await administrationApi(world.app, company).get(`/stock-movements?${query}`);

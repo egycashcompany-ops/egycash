@@ -1079,7 +1079,11 @@ export const ErrorCodes = {
    * adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store keeps). On the print of a
    * goods receipt, a supplier return or a stock adjustment, 'status' with 'notAvailable' (a paper it does
    * not have). On a material request's create or draft edit, one of
-   * `ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS`, as listed there.
+   * `ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS`, as listed there; its submission answers 'otherBranch'
+   * again, and one of `ADMINISTRATION_MATERIAL_REQUEST_SUBMIT_PROBLEMS`; a decision's cuts, one of
+   * `ADMINISTRATION_MATERIAL_REQUEST_DECISION_PROBLEMS`, a purchase request's; and its cancel, one of
+   * `ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS`: 'approvalSteps' with 'decided' or
+   * 'lines.<i>.issuedQty' with 'issued'.
    * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
@@ -1115,9 +1119,9 @@ export const ErrorCodes = {
    * 422 — the act needs a reason and none was given (design §5.1.2 item 5): a rejection without a
    * comment, which is its reason (OD-72 B: a rejection is final); a cancel without one of a request
    * that carries a number (design §5.4 rows 6–8), of an RFQ past draft (§5.5 RF6 and RF7), or of a
-   * purchase order or a stock adjustment that carries one (§5.6 rows 9–12; phase-5 §7.3); or a
-   * quotation's withdrawal without one. Nothing was written. One detail, `field` 'comment' on a
-   * decision or 'reason' on a cancel or a withdrawal, `code` 'required'.
+   * purchase order, a stock adjustment or a material request that carries one (§5.6 rows 9–12; phase-5
+   * §7.3; phase-6 §4.2); or a quotation's withdrawal without one. Nothing was written. One detail,
+   * `field` 'comment' on a decision or 'reason' on a cancel or a withdrawal, `code` 'required'.
    */
   ADMINISTRATION_REASON_REQUIRED: 'ADMINISTRATION_REASON_REQUIRED',
   /**

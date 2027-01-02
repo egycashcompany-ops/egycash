@@ -7933,6 +7933,28 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. The drafts stay in a collection that nothing reads, and hold no number and no
     stock; an item they name may change its unit again, a store they ask may retire, and the four keys leave the
     managed roles at the next boot.
+- **P6.2 built** (2027-01-02). The material request decided, as the P6 re-detail's §4.1, §4.2, §4.4, §7.2, §7.3, §10 and
+  §11 say: submitted under its number to its department's chain; decided rung by rung, with cuts; returned, its cuts
+  folded; cancelled by the key's holder while nothing was given out of it, and withdrawn by its requester until the
+  first decision; the list of what awaits a decision; the key `administrationMaterialRequest.approve`, which opens a
+  request too; four events; eight notices and the daily task `administration.materialRequestApprovals`; its row, its
+  decision, its note and its figure on senior management's page. Where the code had to choose, or does other than the
+  re-detail says:
+  - *Two cancels have two writes.* A draft's is held to the draft's condition, P6.1's. A submitted or an approved
+    request's is held to its status, its version **and** to nothing given out of any line, so an issue that lands
+    between the read and the write leaves it standing even where the version did not say so (P6.5 gives the issue).
+  - *A cut is counted in the decision's own write,* as an increment of each line it names, so no decision reads a
+    quantity and writes it back.
+  - *The refusals of a submission keep §4.2's order:* the store before the lines, the lines all at once, then the units,
+    then the chain. A number is taken only once all of them have passed, inside the transaction that submits.
+  - *Its acts answer 204 to whoever may not open it,* an override's holder with no reading key, and a requester whose
+    only key is `.create`, as the purchase request's do.
+  - *Files §13 did not give this slice,* changed there: the executive module's design, which counts the decisions and
+    the figures of its page; and the test world of the stock adjustments, whose writer of a chain now takes the
+    document's type.
+  - *Rollback* (RK-30): revert the change. A request that was submitted stays in the state it had, under its number,
+    and nothing moves it until the change is back; it still holds its store and its items' units. Cancelling those
+    that wait first leaves none behind. The chains written for it in Settings stay, and decide nothing.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

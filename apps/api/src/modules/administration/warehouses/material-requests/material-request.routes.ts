@@ -1,9 +1,12 @@
-// Material requests (P6 plan §4.1): `administrationMaterialRequest.view` reads the register and a request;
-// `.create` raises a draft, and `.edit` edits one — the requester's own, checked in the service, since the
-// gate here knows the key and not the request. `.view` gates the cancel: the service admits a holder of
-// `.cancel` over the request's department, or its requester's own withdrawal. Whoever may write a request
-// reads the stores it may ask, with no key to the stores themselves. There is no delete of a request: it
-// ends in a terminal status; the one DELETE removes a file's link.
+// Material requests (P6 plan §4.1): `administrationMaterialRequest.view` reads the register, and it or
+// `.approve` a request with its files, each within its own scope; `.create` raises a draft and submits it,
+// and `.edit` edits one — the requester's own, checked in the service, since the gate here knows the key and
+// not the request. `.approve` decides a rung, returns a request and lists what awaits a decision, and the
+// platform's `approval.override` stands in for it on the first two, the engine judging which rung. `.view`
+// gates the cancel: the service admits a holder of `.cancel` over the request's department, or its
+// requester's own withdrawal. Whoever may write a request reads the stores it may ask, with no key to the
+// stores themselves. There is no delete of a request: it ends in a terminal status; the one DELETE removes a
+// file's link.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -12,8 +15,12 @@ import {
   AdministrationStockDocumentFileVersionSchema,
   CancelAdministrationMaterialRequestSchema,
   CreateAdministrationMaterialRequestSchema,
+  DecideAdministrationMaterialRequestSchema,
+  ListAdministrationMaterialRequestsAwaitingDecisionQuerySchema,
   ListAdministrationMaterialRequestsQuerySchema,
   ListAdministrationRequestableWarehousesQuerySchema,
+  ReturnAdministrationMaterialRequestSchema,
+  SubmitAdministrationMaterialRequestSchema,
   UpdateAdministrationMaterialRequestSchema,
   objectId,
 } from '@ecms/contracts';
@@ -25,11 +32,15 @@ import {
   addAdministrationMaterialRequestAttachment,
   cancelAdministrationMaterialRequest,
   createAdministrationMaterialRequest,
+  decideAdministrationMaterialRequest,
   getAdministrationMaterialRequest,
   getAdministrationMaterialRequestAttachment,
   listAdministrationMaterialRequests,
+  listAdministrationMaterialRequestsAwaitingDecision,
   listAdministrationRequestableWarehouses,
   removeAdministrationMaterialRequestAttachment,
+  returnAdministrationMaterialRequest,
+  submitAdministrationMaterialRequest,
   updateAdministrationMaterialRequest,
 } from './material-request.controller';
 
@@ -45,7 +56,14 @@ export const buildAdministrationMaterialRequestsRouter = (): Router => {
     validate({ query: ListAdministrationMaterialRequestsQuerySchema }),
     asyncHandler(listAdministrationMaterialRequests),
   );
-  // A literal segment, before `/:id`.
+  // A literal segment is registered before `/:id`, whose schema would read it as an id.
+  router.get(
+    '/awaiting-decision',
+    authenticate,
+    authorize('administrationMaterialRequest.approve'),
+    validate({ query: ListAdministrationMaterialRequestsAwaitingDecisionQuerySchema }),
+    asyncHandler(listAdministrationMaterialRequestsAwaitingDecision),
+  );
   router.get(
     '/warehouses',
     authenticate,
@@ -56,7 +74,7 @@ export const buildAdministrationMaterialRequestsRouter = (): Router => {
   router.get(
     '/:id',
     authenticate,
-    authorize('administrationMaterialRequest.view'),
+    authorizeAny('administrationMaterialRequest.view', 'administrationMaterialRequest.approve'),
     validate({ params: IdParamSchema }),
     asyncHandler(getAdministrationMaterialRequest),
   );
@@ -73,6 +91,27 @@ export const buildAdministrationMaterialRequestsRouter = (): Router => {
     authorize('administrationMaterialRequest.edit'),
     validate({ params: IdParamSchema, body: UpdateAdministrationMaterialRequestSchema }),
     asyncHandler(updateAdministrationMaterialRequest),
+  );
+  router.post(
+    '/:id/submit',
+    authenticate,
+    authorize('administrationMaterialRequest.create'),
+    validate({ params: IdParamSchema, body: SubmitAdministrationMaterialRequestSchema }),
+    asyncHandler(submitAdministrationMaterialRequest),
+  );
+  router.post(
+    '/:id/decide',
+    authenticate,
+    authorizeAny('administrationMaterialRequest.approve', 'approval.override'),
+    validate({ params: IdParamSchema, body: DecideAdministrationMaterialRequestSchema }),
+    asyncHandler(decideAdministrationMaterialRequest),
+  );
+  router.post(
+    '/:id/return',
+    authenticate,
+    authorizeAny('administrationMaterialRequest.approve', 'approval.override'),
+    validate({ params: IdParamSchema, body: ReturnAdministrationMaterialRequestSchema }),
+    asyncHandler(returnAdministrationMaterialRequest),
   );
   // A cancel, or the requester's own withdrawal: the service tells the two apart.
   router.post(
@@ -94,7 +133,7 @@ export const buildAdministrationMaterialRequestsRouter = (): Router => {
   router.get(
     '/:id/attachments/:attachmentId',
     authenticate,
-    authorize('administrationMaterialRequest.view'),
+    authorizeAny('administrationMaterialRequest.view', 'administrationMaterialRequest.approve'),
     validate({ params: AttachmentParamSchema }),
     asyncHandler(getAdministrationMaterialRequestAttachment),
   );

@@ -1,8 +1,8 @@
 // Administrative Affairs' material requests over real HTTP, real grants and a real database (P6 plan §4.1
 // to §4.4, §7.2, §12.2; P6.1): a draft that a department's requester writes on a store of their own branch,
 // changes, files papers with, and cancels or withdraws; its register and its record, by who reads it; and
-// what its form offers. A status that a case is not about is planted here, in a past year's series: nothing
-// leaves draft until the request goes to its chain (P6.2).
+// what its form offers. A status that a case is not about is planted here, in a past year's series: how a
+// request reaches it is `administration-material-request-decisions.spec.ts`'s (P6.2).
 //
 // What a mocked spec cannot see: the requester and the department read from HR; the department and the
 // branch each key really reaches; a store of another branch refused before its retirement is told; a writer
@@ -20,7 +20,6 @@ import {
 } from '@ecms/contracts';
 import { hasFileEntityAuthorizer } from '../../src/platform/files/file-authorizers';
 import { FileModel } from '../../src/platform/files/file.model';
-import { rbacService } from '../../src/platform/rbac';
 import { AdministrationItemModel } from '../../src/modules/administration/catalog/items/item.model';
 import { cairoDayStart } from '../../src/modules/administration/shared/cairo-day';
 import { AdministrationCounterModel } from '../../src/modules/administration/shared/counter.model';
@@ -70,6 +69,7 @@ import {
   requester,
   stored,
   trail,
+  withRole,
   write,
   type Detail,
   type Requester,
@@ -89,20 +89,6 @@ let departmentA2Id: string;
 /** One store that no case changes, and one of the other branch. */
 let cairo: AdministrationWarehouseDto;
 let giza: AdministrationWarehouseDto;
-
-/** The same person, with a second role of these keys at another scope. */
-const withRole = async (
-  who: Person,
-  permissionKeys: string[],
-  scope: 'branch' | 'organization',
-): Promise<Person> => {
-  const role = await rbacService.createRole(
-    { name: { en: `Second of ${who.email}`, ar: `دور ثانٍ ${who.email}` }, permissionKeys },
-    world.adminId,
-  );
-  await rbacService.ensureAssignment(who.id, String(role._id), scope);
-  return { ...who, token: await world.login(who.email) };
-};
 
 const nowhere = () => ({ id: String(new Types.ObjectId()) });
 
@@ -183,11 +169,15 @@ describe('a draft', () => {
         ...{ qty, issuedQty: 0, cancelledQty: 0, notes, unitNow: null, itemInactive: false },
       })),
       attachments: [],
+      ...{ approvalTrail: null, approvalRounds: [], submittedBy: null },
+      ...{ approvedAt: null, approvedByUserId: null, rejectedAt: null, rejectedByUserId: null },
+      ...{ returnedAt: null, returnedByUserId: null, returnReason: null },
       ...{ cancelledAt: null, cancelledByUserId: null, cancelReason: null },
       createdAt: expect.any(String) as string,
       version: 0,
       availableActions: [
         { key: 'edit', permission: EDIT, enabled: true, reason: null },
+        { key: 'submit', permission: CREATE, enabled: true, reason: null },
         { key: 'withdraw', permission: VIEW, enabled: true, reason: null },
       ],
     });
@@ -594,8 +584,8 @@ describe('who reads it', () => {
   it('offers each reader what they may do with it, and why not', async () => {
     const created = await draft(cairo);
     const acts = async (who: Person) => actsOf(await record(created, who));
-    expect(await acts(asker)).toEqual(['edit:on', 'withdraw:on']);
-    expect(await acts(colleague)).toEqual(['edit:notRequester']);
+    expect(await acts(asker)).toEqual(['edit:on', 'submit:on', 'withdraw:on']);
+    expect(await acts(colleague)).toEqual(['edit:notRequester', 'submit:notRequester']);
     expect(await acts(keeper)).toEqual(['cancel:on']);
     expect(await acts(reader)).toEqual([]);
     // A branch's reader whose other keys are one department's: its acts are out of their reach.
@@ -604,7 +594,11 @@ describe('who reads it', () => {
       [VIEW, CANCEL],
       'branch',
     );
-    expect(actsOf(await record(created, broad))).toEqual(['edit:outOfReach', 'cancel:on']);
+    expect(actsOf(await record(created, broad))).toEqual([
+      'edit:outOfReach',
+      'submit:outOfReach',
+      'cancel:on',
+    ]);
     await plantNumbered(created, { status: 'closed' });
     for (const who of [asker, keeper]) expect(await acts(who)).toEqual([]);
   });
@@ -620,10 +614,11 @@ describe('who reads it', () => {
       'organization',
     );
     const created = await draft(cairo, [], wide);
-    expect(actsOf(await record(created, wide))).toEqual(['edit:on', 'withdraw:on']);
+    expect(actsOf(await record(created, wide))).toEqual(['edit:on', 'submit:on', 'withdraw:on']);
     // A grant of their own department still reads it there; one of the company reads the branch chosen.
     expect(actsOf(await record(created, wide, world.branchBId))).toEqual([
       'edit:outOfReach',
+      'submit:outOfReach',
       'withdraw:on',
     ]);
     refused(await edit(wide, created, { notes: 'x' }, world.branchBId), 404, 'NOT_FOUND');

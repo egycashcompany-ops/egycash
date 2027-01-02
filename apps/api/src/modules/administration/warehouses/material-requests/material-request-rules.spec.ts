@@ -1,6 +1,6 @@
-// A material request's pure rules (P6 plan §4.2, §4.4): the store it may ask, what its lines may name, who
-// may end it, over its own table, and what its record offers each reader, a held-back act in the words its
-// own route would answer. No database and no clock.
+// A material request's pure rules (P6 plan §4.2, §4.4): the store it may ask, what its lines may name, what
+// it still lacks for its approvers, who may end it, over its own table, and what its record offers each
+// reader, a held-back act in the words its own route would answer. No database and no clock.
 import {
   ADMINISTRATION_MATERIAL_REQUEST_STATUSES,
   ErrorCodes,
@@ -13,8 +13,10 @@ import {
   cancelRuleRefusal,
   draftLinesRefusal,
   invalidTransition,
+  issuedRefusal,
   materialRequestActions,
   otherBranchRefusal,
+  submitProblem,
   type ActionFacts,
 } from './material-request-rules';
 
@@ -98,6 +100,52 @@ describe('the lines a draft sends', () => {
   });
 });
 
+describe('what it still lacks for its approvers', () => {
+  const GOOD = { item: { isActive: true, stockTracked: true } };
+  it('nothing, when every line names an item in use that a store keeps', () => {
+    expect(submitProblem([GOOD, GOOD])).toBeNull();
+  });
+
+  it('a line at all', () => {
+    expect(answer(submitProblem([]))).toEqual({
+      code: BLOCKED,
+      status: 422,
+      details: ['lines:noLines'],
+    });
+  });
+
+  it('an item the catalog still has, in use, and kept by a store: every line that fails, at once', () => {
+    expect(
+      answer(
+        submitProblem([
+          { item: null },
+          GOOD,
+          { item: { isActive: false, stockTracked: true } },
+          { item: { isActive: false, stockTracked: false } },
+        ]),
+      ),
+    ).toEqual({
+      code: BLOCKED,
+      status: 422,
+      details: [
+        'lines.0.itemId:itemMissing',
+        'lines.2.itemId:itemInactive',
+        'lines.3.itemId:itemInactive',
+        'lines.3.itemId:notStocked',
+      ],
+    });
+  });
+});
+
+it('once something of it was issued, it is not cancelled whole: each such line is named', () => {
+  expect(issuedRefusal([{ issuedQty: 0 }, { issuedQty: 0 }])).toBeNull();
+  expect(answer(issuedRefusal([{ issuedQty: 0 }, { issuedQty: 2 }, { issuedQty: 1 }]))).toEqual({
+    code: BLOCKED,
+    status: 422,
+    details: ['lines.1.issuedQty:issued', 'lines.2.issuedQty:issued'],
+  });
+});
+
 describe('who may end it, over its own table', () => {
   const sent = {
     authority: 'cancel' as const,
@@ -149,33 +197,51 @@ describe('who may end it, over its own table', () => {
 describe('what the record offers (P6 plan §4.4)', () => {
   const ME = 'u1';
   const VIEW = 'administrationMaterialRequest.view';
+  const CREATE = 'administrationMaterialRequest.create';
   const EDIT = 'administrationMaterialRequest.edit';
+  const APPROVE = 'administrationMaterialRequest.approve';
   const CANCEL = 'administrationMaterialRequest.cancel';
+  const OVERRIDE = 'approval.override';
+  const [MINE, STEPPING_IN] = [
+    { viewerMayDecide: true, viewerMayOverride: false },
+    { viewerMayDecide: false, viewerMayOverride: true },
+  ];
   /** A reader holding `keys`, each of which covers the request and loads it unless `over` says. */
   const offered = (keys: string[], over: Partial<ActionFacts> = {}) =>
     materialRequestActions({
       requesterUserId: ME,
+      createdBy: ME,
+      submittedBy: null,
+      approvalSteps: [],
       status: 'draft',
+      lines: [{ issuedQty: 0 }],
       userId: ME,
       holds: (key) => keys.includes(key),
       covers: () => true,
       loads: () => true,
       viewReads: true,
+      trail: null,
       ...over,
     }).map((act) => `${act.key}: ${act.enabled ? act.permission : String(act.reason)}`);
 
-  it('its requester edits it and withdraws it; a holder of the cancel key cancels it', () => {
+  it('its requester edits, submits and withdraws it; a holder of the cancel key cancels it', () => {
     expect(offered([VIEW, EDIT])).toEqual([`edit: ${EDIT}`, `withdraw: ${VIEW}`]);
-    expect(offered([VIEW, EDIT, CANCEL])).toEqual([
+    expect(offered([VIEW, CREATE])).toEqual([`submit: ${CREATE}`, `withdraw: ${VIEW}`]);
+    // A draft waits on nobody, whoever holds the key that decides.
+    expect(offered([VIEW, CREATE, EDIT, APPROVE, OVERRIDE, CANCEL])).toEqual([
       `edit: ${EDIT}`,
+      `submit: ${CREATE}`,
       `cancel: ${CANCEL}`,
       `withdraw: ${VIEW}`,
     ]);
   });
 
-  it('a colleague with the same keys edits nothing and withdraws nothing, and is told why of the edit', () => {
+  it('a colleague with the same keys edits, submits and withdraws nothing, and is told why of the first two', () => {
     const colleague = { userId: 'u2' };
-    expect(offered([VIEW, EDIT], colleague)).toEqual(['edit: notRequester']);
+    expect(offered([VIEW, EDIT, CREATE], colleague)).toEqual([
+      'edit: notRequester',
+      'submit: notRequester',
+    ]);
     expect(offered([VIEW, CANCEL], colleague)).toEqual([`cancel: ${CANCEL}`]);
   });
 
@@ -186,7 +252,10 @@ describe('what the record offers (P6 plan §4.4)', () => {
 
   it('a key that does not reach is held back before whose draft it is, as its route refuses it', () => {
     for (const short of [{ covers: () => false }, { loads: () => false }]) {
-      expect(offered([VIEW, EDIT], { ...short, userId: 'u2' })).toEqual(['edit: outOfReach']);
+      expect(offered([VIEW, EDIT, CREATE], { ...short, userId: 'u2' })).toEqual([
+        'edit: outOfReach',
+        'submit: outOfReach',
+      ]);
     }
     // The cancel's own key gives the right, and `.view` loads it: either one short holds it back.
     expect(offered([CANCEL], { userId: 'u2', covers: () => false })).toEqual([
@@ -198,9 +267,62 @@ describe('what the record offers (P6 plan §4.4)', () => {
     ]);
   });
 
-  it('offers nothing once it left draft: the acts beyond it come with their routes', () => {
-    for (const status of ADMINISTRATION_MATERIAL_REQUEST_STATUSES.filter((s) => s !== 'draft')) {
-      expect(offered([VIEW, EDIT, CANCEL], { status }), status).toEqual([]);
+  it('while it waits, whoever stands on its chain decides or returns it, by the key or by the override', () => {
+    const waiting = { status: 'pendingApproval', userId: 'u2', submittedBy: ME } as const;
+    expect(offered([APPROVE], { ...waiting, trail: MINE })).toEqual([
+      `decide: ${APPROVE}`,
+      `return: ${APPROVE}`,
+    ]);
+    expect(offered([OVERRIDE], { ...waiting, trail: STEPPING_IN })).toEqual([
+      `decide: ${OVERRIDE}`,
+      `return: ${OVERRIDE}`,
+    ]);
+    // The reasons of whoever may not are the chain's own (`shared/chain-acts.spec.ts`).
+    expect(
+      offered([APPROVE], {
+        ...waiting,
+        trail: { viewerMayDecide: false, viewerMayOverride: false },
+      }),
+    ).toEqual(['decide: notYourStep', 'return: notYourStep']);
+    expect(offered([APPROVE], { ...waiting, userId: ME, trail: MINE })).toEqual([
+      expect.stringContaining('decide: '),
+      expect.stringContaining('return: '),
+    ]);
+    expect(offered([APPROVE], { ...waiting, userId: ME, trail: MINE }).join(' ')).not.toContain(
+      APPROVE,
+    );
+  });
+
+  it('its requester withdraws it until the round’s first decision, and is told why after it', () => {
+    const waiting = { status: 'pendingApproval', submittedBy: ME } as const;
+    expect(offered([VIEW], waiting)).toEqual([`withdraw: ${VIEW}`]);
+    const decided = {
+      ...waiting,
+      approvalSteps: [{ stepIndex: 0, outcome: 'approved' as const, deciderUserId: 'u3' }],
+    };
+    expect(offered([VIEW], decided)).toEqual(['withdraw: decided']);
+    // The department's right does not end there.
+    expect(offered([VIEW, CANCEL], decided)).toEqual([`cancel: ${CANCEL}`, 'withdraw: decided']);
+  });
+
+  it('once approved, it is cancelled by the key alone, and no more once something was issued', () => {
+    expect(offered([VIEW, EDIT, CREATE, CANCEL], { status: 'approved' })).toEqual([
+      `cancel: ${CANCEL}`,
+    ]);
+    const issued = { status: 'approved', lines: [{ issuedQty: 0 }, { issuedQty: 1 }] } as const;
+    expect(offered([VIEW, CANCEL], issued)).toEqual([]);
+  });
+
+  it('offers nothing of one that has ended', () => {
+    const ended = ADMINISTRATION_MATERIAL_REQUEST_STATUSES.filter(
+      (status) => !['draft', 'pendingApproval', 'approved'].includes(status),
+    );
+    expect(ended).toHaveLength(3);
+    for (const status of ended) {
+      expect(
+        offered([VIEW, CREATE, EDIT, APPROVE, OVERRIDE, CANCEL], { status, trail: MINE }),
+        status,
+      ).toEqual([]);
     }
   });
 });

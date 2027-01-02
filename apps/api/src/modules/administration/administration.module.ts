@@ -33,7 +33,9 @@
 // the fourth scheduled task, and their desk on senior management's page. P5.10b adds the reports' router,
 // under the stock's own keys: the cards of an item and of a store, and their files. P6.1 adds the material
 // requests, as drafts: four of their five keys, their page, their router and their files' authorizer, and
-// what they answer to an item's unit and to a store's retirement (P6 plan §9.1).
+// what they answer to an item's unit and to a store's retirement (P6 plan §9.1). P6.2 adds their submission
+// and their decision, with the fifth key and the type its chains are written for, and what they tell: the
+// sixth scheduled task, and their desk on senior management's page.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -74,6 +76,8 @@ import {
 import {
   buildAdministrationMaterialRequestsRouter,
   materialRequestFileAuthorizer,
+  materialRequestSweeps,
+  registerMaterialRequestDesk,
 } from './warehouses/material-requests/index';
 import {
   buildAdministrationOpeningBalancesRouter,
@@ -101,11 +105,12 @@ import './shared/approvals';
 registerAdministrationSettings();
 // The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
 registerAdministrationCompanyFigures();
-// The requests, the orders and the adjustments that wait on management, on its own page (§5 of the same
-// design).
+// The requests of both kinds, the orders and the adjustments that wait on management, on its own page (§5
+// of the same design).
 registerPurchaseRequestDesk();
 registerPurchaseOrderDesk();
 registerStockAdjustmentDesk();
+registerMaterialRequestDesk();
 
 // One grant over every catalog kind, as `itCatalog.manage` is (§6.2): units and item categories
 // are configuration the same people keep. Held at ORGANIZATION scope by its services (OD-04 A).
@@ -363,8 +368,9 @@ const supplierReturnPermissions = declarePermissions(
 // Material requests (P6 plan §9.1, §9.3; design §6.2): `view` reads the register, a request and its files,
 // within its grant's scope over the branch and the requester's department, and lets a requester withdraw
 // their own; `create` raises a draft for its holder's own department and reads the items and the stores it
-// may ask, without the keys of the masters; `edit` changes one, its requester's alone; `cancel` ends one
-// of its department, whoever asked. The key that approves comes with the decision.
+// may ask, without the keys of the masters; `edit` changes one, its requester's alone; `approve` decides a
+// rung of its chain, returns one and reads what it decides on; `cancel` ends one of its department, whoever
+// asked.
 const materialRequestPermissions = declarePermissions(
   'administration',
   'administrationMaterialRequest',
@@ -379,6 +385,10 @@ const materialRequestPermissions = declarePermissions(
     {
       action: 'edit',
       name: { en: 'Edit draft material requests', ar: 'تعديل مسودات طلبات الصرف' },
+    },
+    {
+      action: 'approve',
+      name: { en: 'Approve material requests', ar: 'اعتماد طلبات الصرف' },
     },
     {
       action: 'cancel',
@@ -614,8 +624,9 @@ export const administrationModule: ModuleManifest = {
   // bidding still open. The third (P4 plan §11.2; P4.8): the orders' approvers, as the requests' are;
   // and the fourth (P5 plan §11.2; P5.11a), the stock adjustments'. The fifth (P5.12) tells of each order
   // whose delivery date has passed with something still to come, once: it was armed with the key that records
-  // a receipt, for before it every order past its date would have been told of as late. Each a task of its
-  // own, so a failure in one holds back nothing of another.
+  // a receipt, for before it every order past its date would have been told of as late. The sixth (P6 plan
+  // §11.2; P6.2): the material requests' approvers, as the purchase requests' are. Each a task of its own, so
+  // a failure in one holds back nothing of another.
   scheduledTasks: [
     {
       key: 'administration.purchaseRequestApprovals',
@@ -665,6 +676,16 @@ export const administrationModule: ModuleManifest = {
       ownerService: 'administration',
       handler: async () => {
         await lateDeliverySweeps.run();
+      },
+    },
+    {
+      key: 'administration.materialRequestApprovals',
+      description:
+        'Remind approvers of material requests awaiting a decision, and report the stuck ones',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+      handler: async () => {
+        await materialRequestSweeps.run();
       },
     },
   ],

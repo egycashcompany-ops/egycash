@@ -1,9 +1,10 @@
 // A material request's trail (P6 plan §10.1, §10.2): the literal ref the realtime registry scans for; a `create`
 // row of its facts, its lines summarized; an `update` row of what an edit changed, and nothing at all (no
-// row, no signal) for a save that changed none; an `update` row of a file linked or taken off; a `cancel`
-// row with its reason where there is one; and after each row one `update` signal carrying the request's
-// branch, which the rooms of its department and its store hear and the audit row alone never reaches. The
-// platform's audit and realtime mocked.
+// row, no signal) for a save that changed none; an `update` row of a file linked or taken off; a submission's
+// move and its number, a decision's with the engine's own changes, and a return's with what it folded; a
+// `cancel` row with its reason where there is one; and after each row one `update` signal carrying the
+// request's branch, which the rooms of its department and its store hear and the audit row alone never
+// reaches. The platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +21,10 @@ const {
   auditMaterialRequestAttachmentRemoved,
   auditMaterialRequestCancelled,
   auditMaterialRequestCreated,
+  auditMaterialRequestDecided,
   auditMaterialRequestEdited,
+  auditMaterialRequestReturned,
+  auditMaterialRequestSubmitted,
   materialRequestEntityRef,
   materialRequestSnapshot,
 } = await import('./material-request-audit');
@@ -155,6 +159,79 @@ describe('the rows', () => {
     );
     oneRow('update', [
       { field: 'lines', old: [LINE_FACTS], new: [{ ...LINE_FACTS, unitId: box }] },
+    ]);
+  });
+
+  const NUMBER = 'MR-2027-000001';
+  const pending = request({ number: NUMBER, status: 'pendingApproval' });
+
+  it('a submission says the status’s move, and the number when it took it', async () => {
+    await auditMaterialRequestSubmitted(request(), pending);
+    oneRow('statusChange', [
+      { field: 'status', old: 'draft', new: 'pendingApproval' },
+      { field: 'number', old: null, new: NUMBER },
+    ]);
+    vi.clearAllMocks();
+    // One that was returned keeps its number.
+    await auditMaterialRequestSubmitted(request({ number: NUMBER }), pending);
+    oneRow('statusChange', [{ field: 'status', old: 'draft', new: 'pendingApproval' }]);
+  });
+
+  it('a decision says the engine’s changes, the type, the comment and each cut by its item, and the status only when it settled', async () => {
+    const TYPE = 'administration.materialRequest';
+    const engine = [
+      { field: 'decision', old: null, new: 'approved' },
+      { field: 'step', old: null, new: '0' },
+    ];
+    const cut = line();
+    const before = { ...pending, lines: [cut] } as unknown as AdministrationMaterialRequestDoc;
+    await auditMaterialRequestDecided(before, before, {
+      auditChanges: engine,
+      requestType: TYPE,
+      comment: 'خفّضت الكمية',
+      // A client may write an id in capitals.
+      cuts: [{ lineId: String(cut._id).toUpperCase(), qty: 2 }],
+    });
+    oneRow('approvalDecision', [
+      ...engine,
+      { field: 'requestType', old: null, new: TYPE },
+      { field: 'comment', old: null, new: 'خفّضت الكمية' },
+      { field: 'cuts', old: null, new: [{ itemCode: 'ITM-00001', qty: 2 }] },
+    ]);
+    vi.clearAllMocks();
+    await auditMaterialRequestDecided(
+      before,
+      { ...before, status: 'approved' },
+      { auditChanges: engine, requestType: TYPE, comment: null, cuts: [] },
+    );
+    oneRow('approvalDecision', [
+      { field: 'status', old: 'pendingApproval', new: 'approved' },
+      ...engine,
+      { field: 'requestType', old: null, new: TYPE },
+      { field: 'comment', old: null, new: null },
+    ]);
+  });
+
+  it('a return says why, which round it archived, and each quantity it folded', async () => {
+    const back = request({ number: NUMBER });
+    const folded = [{ itemCode: 'ITM-00001', from: 3, to: 1 }];
+    await auditMaterialRequestReturned(pending, back, { reason: 'حدّد الغرض', round: 2, folded });
+    oneRow('statusChange', [
+      { field: 'status', old: 'pendingApproval', new: 'draft' },
+      { field: 'reason', old: null, new: 'حدّد الغرض' },
+      { field: 'round', old: null, new: 2 },
+      { field: 'folded', old: null, new: folded },
+    ]);
+    vi.clearAllMocks();
+    await auditMaterialRequestReturned(pending, back, {
+      reason: 'حدّد الغرض',
+      round: 1,
+      folded: [],
+    });
+    oneRow('statusChange', [
+      { field: 'status', old: 'pendingApproval', new: 'draft' },
+      { field: 'reason', old: null, new: 'حدّد الغرض' },
+      { field: 'round', old: null, new: 1 },
     ]);
   });
 

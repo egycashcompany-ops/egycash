@@ -10,13 +10,14 @@
 // the rejection's events and the requester's and the stuck notices; from P2.5 the cancel's event
 // and notice; from P4.5 a purchase order's four events; from P5.3b a stock adjustment's four, and an
 // item's, taken down to its minimum; from P5.5 the close of an order and of a request; from P5.7b a
-// supplier return's.
+// supplier return's; from P6.2 a material request's four.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
 } from './administration-procurement.js';
 import {
+  ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES,
   ADMINISTRATION_STOCK_DOCUMENT_KINDS,
   ADMINISTRATION_SUPPLIER_RETURN_REASONS,
 } from './administration-warehouses.js';
@@ -46,6 +47,10 @@ import {
   AdministrationEvents,
   AdministrationGoodsReceiptPostedPayloadV1,
   AdministrationItemBelowMinPayloadV1,
+  AdministrationMaterialRequestApprovedPayloadV1,
+  AdministrationMaterialRequestCancelledPayloadV1,
+  AdministrationMaterialRequestRejectedPayloadV1,
+  AdministrationMaterialRequestSubmittedPayloadV1,
   AdministrationPersonIdParamSchema,
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
@@ -503,7 +508,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares a purchase request’s five events, an RFQ’s three, an order’s six, a stock adjustment’s four, a supplier return’s one and an item’s one — each name lands with its act (design §8.1)', () => {
+  it('declares a purchase request’s five events, an RFQ’s three, an order’s six, a stock adjustment’s four, a supplier return’s one, a goods receipt’s one, an item’s one and a material request’s four — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
@@ -536,6 +541,11 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       // P5.8.
       GoodsReceiptPosted: 'administration.goodsReceipt.posted',
       ItemBelowMin: 'administration.item.belowMin',
+      // P6.2.
+      MaterialRequestSubmitted: 'administration.materialRequest.submitted',
+      MaterialRequestApproved: 'administration.materialRequest.approved',
+      MaterialRequestRejected: 'administration.materialRequest.rejected',
+      MaterialRequestCancelled: 'administration.materialRequest.cancelled',
     });
   });
 
@@ -567,7 +577,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     }
   });
 
-  it('keys every notice under the module, one key per notice (phase-2 §11.1; phase-3 §11; phase-5 §11.1)', () => {
+  it('keys every notice under the module, one key per notice (phase-2 §11.1; phase-3 §11; phase-5 §11.1; phase-6 §11.1)', () => {
     expect(AdministrationTemplates).toEqual({
       PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
       // P2.7: the daily sweep's reminder.
@@ -609,6 +619,15 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       DeliveryDueLate: 'administration.deliveryDue.late',
       PurchaseRequestGoodsReceived: 'administration.purchaseRequest.goodsReceived',
       PurchaseRequestDeliveryEnded: 'administration.purchaseRequest.deliveryEnded',
+      // P6.2: the material request's seven, and what its requester is told when somebody else ends it.
+      MaterialRequestAwaitingDecision: 'administration.materialRequest.awaitingDecision',
+      MaterialRequestReminder: 'administration.materialRequest.reminder',
+      MaterialRequestStuck: 'administration.materialRequest.stuck',
+      MaterialRequestApproved: 'administration.materialRequest.approved',
+      MaterialRequestRejected: 'administration.materialRequest.rejected',
+      MaterialRequestReturned: 'administration.materialRequest.returned',
+      MaterialRequestCancelled: 'administration.materialRequest.cancelled',
+      MaterialRequestUnissuedCancelled: 'administration.materialRequest.unissuedCancelled',
     });
   });
 });
@@ -893,6 +912,45 @@ describe('a purchase order’s submission, approval, rejection, issue and cancel
     // The procurement contracts' list, which this file cannot import.
     expect([...schema.shape.receiptStatus.options]).toEqual([
       ...ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
+    ]);
+  });
+});
+
+describe('a material request’s events (P6.2; phase-6 §10.3)', () => {
+  const oid = (n: number): string => n.toString(16).padStart(24, '0');
+  const facts = {
+    ...{ materialRequestId: oid(1), number: 'MR-2027-000001', branchId: oid(2), lineCount: 3 },
+    ...{ departmentId: oid(3), requesterUserId: oid(4), requesterEmployeeId: oid(5) },
+    ...{ warehouseId: oid(6), issueStatus: 'notIssued' },
+  };
+
+  it.each([
+    ['pendingApproval', AdministrationMaterialRequestSubmittedPayloadV1],
+    ['approved', AdministrationMaterialRequestApprovedPayloadV1],
+    ['rejected', AdministrationMaterialRequestRejectedPayloadV1],
+    ['cancelled', AdministrationMaterialRequestCancelledPayloadV1],
+  ] as const)(
+    'the event of one that became %s names it, who asked, its store and that status alone — no item, no reason',
+    (status, schema) => {
+      const payload = { ...facts, status };
+      expect(schema.parse(payload)).toEqual(payload);
+      expect(Object.keys(schema.shape).sort()).toEqual(Object.keys(payload).sort());
+      for (const wrong of [
+        facts,
+        { ...payload, status: 'draft' },
+        // A draft that was never submitted has no number, and nothing that happens to it is an event.
+        { ...payload, number: null },
+        { ...payload, warehouseId: 'المخزن الرئيسي' },
+        { ...payload, issueStatus: 'issued' },
+      ]) {
+        expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+      }
+    },
+  );
+
+  it('spells the issue statuses out as the request’s own contract does', () => {
+    expect(AdministrationMaterialRequestCancelledPayloadV1.shape.issueStatus.options).toEqual([
+      ...ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES,
     ]);
   });
 });

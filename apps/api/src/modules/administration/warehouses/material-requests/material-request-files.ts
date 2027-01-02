@@ -2,7 +2,8 @@
 // memo a requester files with a need. Their category, who reaches them and in what order a write is refused
 // are every request's (`shared/request-attachments.ts`), and so is the list itself every draft's
 // (`shared/attachments.ts`); given here is how a material request is read, written and audited for them. A
-// read takes `.view`, as its record does, and a write `.create` or `.edit`. No file is required.
+// read takes `.view` or `.approve`, as its record does, and a write `.create` or `.edit`. No file is
+// required.
 import { MR_CONTENT_EDITABLE } from '@ecms/contracts';
 import { type FileEntityAuthorizer } from '../../../../platform/files';
 import { DraftAttachments } from '../../shared/attachments';

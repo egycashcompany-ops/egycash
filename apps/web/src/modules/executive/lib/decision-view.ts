@@ -28,6 +28,10 @@ export const decisionTitle = (
       return t('executive.decision.stockAdjustment', {
         count: formatNumber(detail.lineCount, locale),
       });
+    case 'materialRequest':
+      return t('executive.decision.materialRequest', {
+        count: formatNumber(detail.lineCount, locale),
+      });
     case 'leaveRequest':
       return t('executive.decision.leaveRequest', {
         type:
@@ -45,7 +49,7 @@ export const decisionTitle = (
 
 /**
  * What matters most of it: the days, from whom an order buys and for how much, the warehouse an adjustment
- * puts right, or whose contract it is.
+ * puts right or a request asks, or whose contract it is.
  */
 const decisionFacts = (
   t: Translate,
@@ -66,6 +70,7 @@ const decisionFacts = (
         detail.finalTotal === null ? null : formatMoney(detail.finalTotal, detail.currency, locale),
       ];
     case 'stockAdjustment':
+    case 'materialRequest':
       return [localized(detail.warehouseName, locale)];
     case 'leaveRequest':
       return [

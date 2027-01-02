@@ -285,37 +285,44 @@ export interface ChainPlace {
   branchId: string | null;
 }
 
-/** The chain of a place written as the chain screen writes it, over the one it had; its rungs named or not. */
-export const writeChain = async (
-  place: ChainPlace,
-  levels: readonly ApprovalLevel[],
-  labels: readonly LocalizedString[] = [],
-): Promise<void> => {
-  const { app, adminToken } = here.world;
-  const chains = await request(app)
-    .get('/api/v1/platform/approvals')
-    .set('Authorization', `Bearer ${adminToken}`);
-  const now = answered<ApprovalWorkflowDto[]>(chains).find(
-    ({ requestType, department, branch }) =>
-      requestType === STOCK_ADJUSTMENT_APPROVAL_TYPE &&
-      (department?.id ?? null) === place.departmentCatalogId &&
-      (branch?.id ?? null) === place.branchId,
-  );
-  answered(
-    await request(app)
-      .put('/api/v1/platform/approvals')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        requestType: STOCK_ADJUSTMENT_APPROVAL_TYPE,
-        ...place,
-        steps: levels.map((level, i) => ({
-          ...{ permissionKey: APPROVE, level, label: labels[i] ?? null },
-        })),
-        isActive: true,
-        basedOn: now === undefined ? null : { id: now.id, version: now.version },
-      }),
-  );
-};
+/**
+ * Writes the chains of one type, whose every rung asks `permissionKey`: each place's as the chain screen
+ * writes it, over the one it had; its rungs named or not.
+ */
+export const chainWriter =
+  (requestType: string, permissionKey: string) =>
+  async (
+    place: ChainPlace,
+    levels: readonly ApprovalLevel[],
+    labels: readonly LocalizedString[] = [],
+  ): Promise<void> => {
+    const { app, adminToken } = here.world;
+    const chains = await request(app)
+      .get('/api/v1/platform/approvals')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const now = answered<ApprovalWorkflowDto[]>(chains).find(
+      ({ requestType: of, department, branch }) =>
+        of === requestType &&
+        (department?.id ?? null) === place.departmentCatalogId &&
+        (branch?.id ?? null) === place.branchId,
+    );
+    answered(
+      await request(app)
+        .put('/api/v1/platform/approvals')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          requestType,
+          ...place,
+          steps: levels.map((level, i) => ({
+            ...{ permissionKey, level, label: labels[i] ?? null },
+          })),
+          isActive: true,
+          basedOn: now === undefined ? null : { id: now.id, version: now.version },
+        }),
+    );
+  };
+/** The adjustments' own. */
+export const writeChain = chainWriter(STOCK_ADJUSTMENT_APPROVAL_TYPE, APPROVE);
 /** Branch A's own chain, which its stores with no department go to. */
 export const branchChain = (): ChainPlace => ({
   departmentCatalogId: null,
@@ -395,6 +402,9 @@ const HOOKS: readonly AdministrationHookPoint[] = [
   'stockAdjustment.return.beforeWrite',
   'stockAdjustment.signedCopy.beforeWrite',
   'stockAdjustment.cancel.beforeWrite',
+  'materialRequest.submit.beforeWrite',
+  'materialRequest.decide.beforeWrite',
+  'materialRequest.return.beforeWrite',
   'materialRequest.cancel.beforeWrite',
   'openingBalance.post.beforeWrite',
   'goodsReceipt.post.beforeWrite',

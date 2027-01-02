@@ -540,6 +540,124 @@ const ensureStockAdjustmentTemplates = async (): Promise<void> => {
   });
 };
 
+/**
+ * The material request's eight notices (P6 plan §11.1; P6.2), a purchase request's in its own words: the
+ * number is their one variable, and no store, item, quantity or reason goes with it. What asks for a
+ * decision is an approver's notice (`approval`); what became of the request is its own course (`workflow`).
+ */
+const ensureMaterialRequestTemplates = async (): Promise<void> => {
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.MaterialRequestAwaitingDecision,
+    category: 'approval',
+    priority: 'normal',
+    subject: { ar: 'طلب صرف بانتظار قرارك', en: 'Material request awaiting your decision' },
+    body: {
+      ar: 'طلب الصرف {{number}} بانتظار قرارك.',
+      en: 'Material request {{number}} is awaiting your decision.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.MaterialRequestReminder,
+    category: 'approval',
+    priority: 'normal',
+    subject: {
+      ar: 'طلب صرف ما زال بانتظار قرارك',
+      en: 'Material request still awaiting your decision',
+    },
+    body: {
+      ar: 'طلب الصرف {{number}} ما زال بانتظار قرارك.',
+      en: 'Material request {{number}} is still awaiting your decision.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.MaterialRequestStuck,
+    category: 'approval',
+    priority: 'normal',
+    subject: { ar: 'طلب صرف لا يوجد من يبت فيه', en: 'Material request with nobody to decide it' },
+    body: {
+      ar: 'طلب الصرف {{number}} متوقف، ولا يوجد الآن في سلسلة اعتماده من يستطيع البت فيه.',
+      en: 'Material request {{number}} is waiting, and nobody on its approval chain can decide it now.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.MaterialRequestApproved,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم اعتماد طلب صرف', en: 'Material request approved' },
+    body: {
+      ar: 'تم اعتماد طلب الصرف {{number}}.',
+      en: 'Material request {{number}} was approved.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.MaterialRequestRejected,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم رفض طلب صرف', en: 'Material request rejected' },
+    body: {
+      ar: 'تم رفض طلب الصرف {{number}}.',
+      en: 'Material request {{number}} was rejected.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.MaterialRequestReturned,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'أُعيد طلب صرف للتعديل', en: 'Material request returned for amendment' },
+    body: {
+      ar: 'أُعيد إليك طلب الصرف {{number}} لتعديله.',
+      en: 'Material request {{number}} was returned to you for amendment.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.MaterialRequestCancelled,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم إلغاء طلب صرف', en: 'Material request cancelled' },
+    body: {
+      ar: 'تم إلغاء طلب الصرف {{number}} الذي كان بانتظار قرارك.',
+      en: 'Material request {{number}}, which was awaiting your decision, was cancelled.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.MaterialRequestUnissuedCancelled,
+    category: 'workflow',
+    priority: 'normal',
+    subject: {
+      ar: 'أُلغي ما لم يُصرف من طلبك',
+      en: 'What was not issued of your request was cancelled',
+    },
+    body: {
+      ar: 'أُلغيت من طلب الصرف {{number}} كميات لم تُصرف، وتعرض صفحته السبب.',
+      en: 'Quantities of material request {{number}} that had not been issued were cancelled. Its record shows the reason.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+};
+
 export const seedAdministration = async (): Promise<void> => {
   const report = await syncDeclaredIndexes('apply', administrationModels);
   // Built at info; anything left unbuilt or unlike its declaration at warn — no field values.
@@ -687,6 +805,14 @@ export const seedAdministration = async (): Promise<void> => {
     logger.warn(
       { module: 'administration', err },
       'the stock-adjustment notification templates were not ensured',
+    );
+  }
+  try {
+    await ensureMaterialRequestTemplates();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the material-request notification templates were not ensured',
     );
   }
   try {

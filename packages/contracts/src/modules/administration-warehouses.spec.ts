@@ -6,6 +6,10 @@
 import { describe, expect, it } from 'vitest';
 import { ErrorCodes } from '../errors/index.js';
 import {
+  ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS,
+  DecideAdministrationPurchaseRequestSchema,
+} from './administration-procurement.js';
+import {
   ADJ_APPROVAL_PENDING,
   ADJ_CANCELLABLE,
   ADJ_CONTENT_EDITABLE,
@@ -17,9 +21,12 @@ import {
   ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS,
   ADMINISTRATION_MATERIAL_REQUEST_ACTIONS,
   ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS,
+  ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS,
+  ADMINISTRATION_MATERIAL_REQUEST_DECISION_PROBLEMS,
   ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS,
   ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES,
   ADMINISTRATION_MATERIAL_REQUEST_STATUSES,
+  ADMINISTRATION_MATERIAL_REQUEST_SUBMIT_PROBLEMS,
   ADMINISTRATION_MOVEMENT_LEGS,
   ADMINISTRATION_OPENING_BALANCE_ACTIONS,
   ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS,
@@ -67,6 +74,7 @@ import {
   CreateAdministrationStockAdjustmentSchema,
   CreateAdministrationSupplierReturnSchema,
   CreateAdministrationWarehouseSchema,
+  DecideAdministrationMaterialRequestSchema,
   DecideAdministrationStockAdjustmentSchema,
   ExportAdministrationGoodsReceiptsQuerySchema,
   ExportAdministrationItemCardQuerySchema,
@@ -74,6 +82,7 @@ import {
   ExportAdministrationStockMovementsQuerySchema,
   ExportAdministrationWarehouseCardQuerySchema,
   ListAdministrationGoodsReceiptsQuerySchema,
+  ListAdministrationMaterialRequestsAwaitingDecisionQuerySchema,
   ListAdministrationMaterialRequestsQuerySchema,
   ListAdministrationOpeningBalancesQuerySchema,
   ListAdministrationReceivableQuerySchema,
@@ -96,7 +105,9 @@ import {
   POSTING_STANDS,
   PostAdministrationStockDocumentSchema,
   PrintAdministrationStockDocumentSchema,
+  ReturnAdministrationMaterialRequestSchema,
   ReturnAdministrationStockAdjustmentSchema,
+  SubmitAdministrationMaterialRequestSchema,
   SubmitAdministrationStockAdjustmentSchema,
   UpdateAdministrationGoodsReceiptSchema,
   UpdateAdministrationMaterialRequestSchema,
@@ -1670,14 +1681,40 @@ describe('a material request (P6 plan §4.1, §6.1, §7.2; P6.1)', () => {
   });
 
   it('names its acts, why one is held back, and why its draft is refused', () => {
-    expect(ADMINISTRATION_MATERIAL_REQUEST_ACTIONS).toEqual(['edit', 'cancel', 'withdraw']);
-    expect(ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS).toEqual(['outOfReach', 'notRequester']);
+    expect(ADMINISTRATION_MATERIAL_REQUEST_ACTIONS).toEqual([
+      'edit',
+      // P6.2.
+      'submit',
+      'decide',
+      'return',
+      'cancel',
+      'withdraw',
+    ]);
+    expect(ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS).toEqual([
+      'outOfReach',
+      'notRequester',
+      'separationOfDuties',
+      'notYourStep',
+      'decided',
+    ]);
     expect(ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS).toEqual([
       'otherBranch',
       'notStocked',
       'unknownLine',
       'duplicateLine',
     ]);
+    // What its submission, its decision and its cancel say beside them (P6.2).
+    expect(ADMINISTRATION_MATERIAL_REQUEST_SUBMIT_PROBLEMS).toEqual([
+      'noLines',
+      'itemMissing',
+      'itemInactive',
+      'notStocked',
+      'copyMoved',
+    ]);
+    expect(ADMINISTRATION_MATERIAL_REQUEST_DECISION_PROBLEMS).toBe(
+      ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS,
+    );
+    expect(ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS).toEqual(['decided', 'issued']);
   });
 
   it('takes a store, notes and lines, trimmed; a draft may hold no line yet, and null is no note', () => {
@@ -1781,6 +1818,33 @@ describe('a material request (P6 plan §4.1, §6.1, §7.2; P6.1)', () => {
     });
     for (const refused of [{}, { version: 0, reason: ' ' }, { version: 0, status: 'draft' }]) {
       expect(cancel.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('goes to its chain under a version, and says nothing else; comes back with a reason that says something', () => {
+    const submit = SubmitAdministrationMaterialRequestSchema;
+    expect(submit.parse({ version: 3 })).toEqual({ version: 3 });
+    for (const refused of [{}, { version: -1 }, { version: '3' }, { version: 3, number: 'x' }]) {
+      expect(submit.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+    const send = ReturnAdministrationMaterialRequestSchema;
+    expect(send.parse({ version: 3, reason: ' راجع الكميات ' })).toEqual({
+      version: 3,
+      reason: 'راجع الكميات',
+    });
+    for (const refused of [{ version: 3 }, { version: 3, reason: ' ' }, { reason: 'راجع' }]) {
+      expect(send.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('is decided as every request is, its approval’s cuts among it (P6.0), and paged while it awaits that by nothing else', () => {
+    expect(DecideAdministrationMaterialRequestSchema).toBe(
+      DecideAdministrationPurchaseRequestSchema,
+    );
+    const query = ListAdministrationMaterialRequestsAwaitingDecisionQuerySchema;
+    expect(query.parse({ page: '2', pageSize: '10' })).toEqual({ page: 2, pageSize: 10 });
+    for (const refused of [{ status: 'draft' }, { warehouseId: oid(1) }, { sortBy: 'number' }]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
     }
   });
 

@@ -11,6 +11,19 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: material requests, submitted and decided.** P6.2 of Phase 6
+  ([plan](docs/12-planning/administration-module-phase-6.md) §4.1, §7.2, §11). It still has no screen of its own.
+  - A submission gives the request its number, «MR-2027-000001», and sends it to the approval chain of its department.
+    A branch that has no chain for requests, or whose chain has nobody to decide, is told so and nothing is submitted.
+  - Each approver approves it, rejects it with a reason or returns it to be amended. Whoever approves may cut a line's
+    quantity, and not all of every line. Whoever asked for it decides nothing of it, and nobody decides it twice.
+  - Its requester withdraws it until the first decision. After that, and once it is approved, whoever may cancel
+    requests in its department cancels it, as long as nothing was given out of it.
+  - Whoever must decide is told, and again each morning while it waits; its requester is told what became of it. If
+    nobody left on the chain can decide it, whoever may step in is told.
+  - A request that waits on senior management is on their page of decisions and in their printed brief, and the figure
+    «طلبات صرف بانتظار الاعتماد» counts all that wait, by branch.
+  - A new permission, «اعتماد طلبات الصرف». It also opens the requests that it reaches.
 - **Administrative Affairs: material requests, as drafts.** P6.1 of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §4.1, §7.2): what a department asks a warehouse of its own
   branch for, «طلب صرف». It has no screen yet, and none of the module's ready-made roles holds it before Phase 6 is

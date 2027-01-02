@@ -247,6 +247,16 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'pages/StockIssuesPage.tsx',
     link: /navigate\(`\/administration\/stock-issues\/\$\{issue\.id\}`\)/u,
   },
+  // A new issue's form, opened from its request's record, which its address names (P6.W3b).
+  '/administration/stock-issues/new': {
+    page: 'pages/MaterialRequestDetailPage.tsx',
+    link: /navigate\(`\/administration\/stock-issues\/new\?materialRequestId=\$\{request\.id\}`\)/u,
+  },
+  // A draft's editor, opened from its record's edit act (P6.W3b).
+  '/administration/stock-issues/:id/edit': {
+    page: 'pages/StockIssueDetailPage.tsx',
+    link: /navigate\(`\/administration\/stock-issues\/\$\{issue\.id\}\/edit`\)/u,
+  },
 };
 
 describe('the Administrative Affairs category', () => {

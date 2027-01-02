@@ -653,17 +653,19 @@ describe('the stock issue’s realtime row', () => {
     expect(reaching).toEqual(['administration.stockIssue', 'administration.stockReturn']);
   });
 
-  it('is re-read by its own writes with what a posting moves, and reaches the register, every record and a request’s issues', () => {
+  it('is re-read by its own writes with what a posting moves, and reaches the register and every record', () => {
     const written = STOCK_ISSUE_SUBTREES.map((key) => [...key]);
     for (const key of keysForTopic('administration.stockIssue'))
       expect(written).toContainEqual(key);
-    for (const key of [
-      stockIssueListKey({ page: 1 }),
-      stockIssueKey('si-1'),
-      requestStockIssuesKey('mr-1'),
-    ]) {
+    for (const key of [stockIssueListKey({ page: 1 }), stockIssueKey('si-1')]) {
       expect(key.slice(0, 2)).toEqual(issues);
     }
+  });
+
+  it('leaves a request’s issues with the request, whose signal alone reaches a reader of no issue', () => {
+    const [requests] = keysForTopic('administration.materialRequest');
+    expect(requestStockIssuesKey('mr-1').slice(0, 2)).toEqual(requests);
+    expect(STOCK_ISSUE_SUBTREES.map((key) => [...key])).toContainEqual(requests);
   });
 
   it('says nothing of what a store holds, so a record and a request’s issues are read again on the return to the tab', () => {

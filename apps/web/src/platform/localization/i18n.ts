@@ -22715,7 +22715,7 @@ const en: Record<string, string> = {
     'No stock issues yet — start from “Awaiting issue”.',
   'administration.stockIssues.sections.issue': 'Stock issue',
   'administration.stockIssues.fields.request': 'Material request',
-  'administration.stockIssues.fields.department': 'Requesting department',
+  'administration.stockIssues.fields.department': 'Asking department',
   'administration.stockIssues.fields.recipient': 'Recipient',
   'administration.stockIssues.fields.recipientDepartment': 'Recipient’s department',
   'administration.stockIssues.noLines': 'This stock issue has no lines yet.',

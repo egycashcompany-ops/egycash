@@ -51,7 +51,7 @@ import {
   materialRequestKey,
   stockIssueListKey,
 } from '../api/administration-keys';
-import { useItemFilterSearch } from '../api/catalog-queries';
+import { useStockedItemSearch } from '../api/catalog-queries';
 import { useStockIssues } from '../api/stock-issues-queries';
 import { useWarehouseFilterSearch } from '../api/warehouses-queries';
 import { LinkChip } from '../components/LinkChip';
@@ -79,7 +79,7 @@ const goTo = vi.hoisted(() =>
 const navigate = vi.hoisted(() => vi.fn<(to: string) => void>());
 /** What the list answers in place of what the cache holds: a page kept from before, a retry watched. */
 const list = vi.hoisted(() => ({ over: {} as Record<string, unknown> }));
-/** The item's pick, as the page keeps it between two drawings. */
+/** The item's pick, as its hook keeps it between two drawings. */
 const kept = vi.hoisted(() => ({ picked: null as unknown }));
 /** The reading of the departments' names again. */
 const namesAgain = vi.hoisted(() => vi.fn());
@@ -87,9 +87,9 @@ vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
     ...actual,
-    // The page's one state of its own: the store's pick is its hook's.
+    // The one state a case follows from one drawing to the next. The store's pick is another hook's.
     useState: (initial: unknown) =>
-      /^\s*at StockIssuesPage /u.test(new Error().stack?.split('\n')[2] ?? '')
+      /^\s*at useStockedItemFilter /u.test(new Error().stack?.split('\n')[2] ?? '')
         ? [kept.picked ?? initial, (next: unknown) => (kept.picked = next)]
         : actual.useState(initial),
   };
@@ -309,7 +309,7 @@ const EIGHT = [
   `${STOCK}.columns.number`,
   `${STOCK}.columns.status`,
   `${P}.fields.request`,
-  `${ANY}.columns.department`,
+  `${P}.fields.department`,
   `${P}.fields.recipient`,
   `${STOCK}.columns.warehouse`,
   `${STOCK}.columns.lines`,
@@ -671,9 +671,9 @@ describe('the department’s filter', () => {
 describe('the item’s filter', () => {
   const at = `${PATH}?item=i-1`;
 
-  it('searches every item, a retired one too, and marks it: what was issued of it stays', () => {
+  it('searches the stocked items, a retired one too, and marks it: what was issued of it stays', () => {
     render(at, [listed({ itemId: 'i-1' }, [POSTED])], MAY);
-    expect(picker('item')?.useSearch).toBe(useItemFilterSearch);
+    expect(picker('item')?.useSearch).toBe(useStockedItemSearch);
     expect(picker('item')).toMatchObject({ value: 'i-1', allowed: true, inBar: true });
     const { noResults, placeholder } = picker('item')?.texts ?? { noResults: '', placeholder: '' };
     expect(`${ar(noResults)} ${ar(placeholder)}`).not.toMatch(/نشط/u);

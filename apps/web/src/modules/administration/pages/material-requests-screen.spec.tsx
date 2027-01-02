@@ -730,9 +730,16 @@ describe('a row, an empty register and a failed read', () => {
     expect(SOURCE).not.toMatch(/RowActions|Dialog/u);
   });
 
-  it('says there is none yet, or that nothing matches', () => {
-    render(PATH, [listed({}, [])]);
-    expect(table().empty).toBe(ar(`${P}.empty.none`));
+  it('says there is none yet, and to whoever may write one how, or that nothing matches', () => {
+    const said = (keys: string[], query = '', asked = {}): unknown => {
+      render(`${PATH}${query}`, [listed(asked, [])], keys);
+      return table().empty;
+    };
+    expect(said([VIEW])).toBe(ar(`${P}.empty.none`));
+    expect(said([VIEW, CREATE])).toBe(ar(`${P}.empty.noneCreate`));
+    expect(said([VIEW, CREATE], '?status=draft', { status: 'draft' })).toBe(
+      ar(`${P}.empty.filtered`),
+    );
     expect(Pagination).not.toHaveBeenCalled();
     for (const [query, asked] of [
       ['q=MR', { search: 'MR' }],

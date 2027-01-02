@@ -31,7 +31,7 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
-import { Can } from '../../../platform/rbac/Can';
+import { Can, useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
@@ -85,6 +85,7 @@ const isIssueStatus = (value: string): value is AdministrationMaterialRequestIss
 
 export const MaterialRequestsPage = (): JSX.Element => {
   const t = useT();
+  const can = useCan();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const me = useAppSelector((state) => state.auth.me);
@@ -254,6 +255,12 @@ export const MaterialRequestsPage = (): JSX.Element => {
     },
   ];
 
+  const empty = hasActiveFilters
+    ? 'filtered'
+    : can('administrationMaterialRequest.create')
+      ? 'noneCreate'
+      : 'none';
+
   return (
     <PageContainer fullHeight>
       <div className={BOARD_FRAME}>
@@ -390,7 +397,7 @@ export const MaterialRequestsPage = (): JSX.Element => {
             error={departmentUnread ? departments.error : isError ? error : undefined}
             onRetry={() => void (departmentUnread ? departments.refetch() : refetch())}
             onRowClick={(request) => navigate(`/administration/material-requests/${request.id}`)}
-            empty={t(`${P}.empty.${hasActiveFilters ? 'filtered' : 'none'}`)}
+            empty={t(`${P}.empty.${empty}`)}
             stickyHead
           />
         </div>

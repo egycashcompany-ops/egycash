@@ -2,7 +2,7 @@
 // schemas: the store among a few, chosen already where there is one; a quantity that stands in the unit it
 // was written in, and is asked for again in any other; a create with no line yet; an edit that sends only what
 // changed, its store among it; a stale save rebased on the draft as it now is, the store as one box and the
-// lines one by one; an item and a store retired since, each said where it stands; and a refusal found by its
+// lines one by one; an item and a store gone since, each said where it stands; and a refusal found by its
 // line and not by its number.
 import { describe, expect, it } from 'vitest';
 import {
@@ -169,18 +169,27 @@ describe('a line', () => {
   });
 });
 
-describe('what is retired since', () => {
+describe('what is gone since', () => {
   it('of the stores is the chosen one, once they are read and it is not among them', () => {
-    // Not read yet, nothing is known of it, and the box still names it.
-    expect(storeChoices(undefined, MAIN)).toEqual({ offered: [MAIN], retired: false });
-    expect(storeChoices(undefined, null)).toEqual({ offered: [], retired: false });
-    expect(storeChoices([MAIN, SPARE], SPARE)).toEqual({ offered: [MAIN, SPARE], retired: false });
-    expect(storeChoices([MAIN, SPARE], null)).toEqual({ offered: [MAIN, SPARE], retired: false });
-    // By its id: a store named anew since is the same one.
     const renamed = { ...SPARE, name: { ar: 'مخزن جديد', en: 'New name' } };
-    expect(storeChoices([renamed], SPARE)).toEqual({ offered: [renamed], retired: false });
-    expect(storeChoices([SPARE], MAIN)).toEqual({ offered: [SPARE, MAIN], retired: true });
-    expect(storeChoices([], MAIN)).toEqual({ offered: [MAIN], retired: true });
+    for (const [filed, missing] of [
+      [true, 'retired'],
+      // The list of a new request follows its writer's branch: a store out of it may be in use.
+      [false, 'notOffered'],
+    ] as const) {
+      const choices = (
+        ...[stores, chosen]: [Parameters<typeof storeChoices>[0], typeof MAIN | null]
+      ) => storeChoices(stores, chosen, filed);
+      // Not read yet, nothing is known of it, and the box still names it.
+      expect(choices(undefined, MAIN)).toEqual({ offered: [MAIN], missing: null });
+      expect(choices(undefined, null)).toEqual({ offered: [], missing: null });
+      expect(choices([MAIN, SPARE], SPARE)).toEqual({ offered: [MAIN, SPARE], missing: null });
+      expect(choices([MAIN, SPARE], null)).toEqual({ offered: [MAIN, SPARE], missing: null });
+      // By its id: a store named anew since is the same one.
+      expect(choices([renamed], SPARE)).toEqual({ offered: [renamed], missing: null });
+      expect(choices([SPARE], MAIN)).toEqual({ offered: [SPARE, MAIN], missing });
+      expect(choices([], MAIN)).toEqual({ offered: [MAIN], missing });
+    }
   });
 
   it('of the items is each that the draft says so of, by its line', () => {

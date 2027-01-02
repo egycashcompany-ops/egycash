@@ -315,12 +315,18 @@ const EditorForm = ({
   };
 
   // ── The store ──
-  const { offered, retired } = storeChoices(stores.read, form.store);
+  const { offered, missing } = storeChoices(stores.read, form.store, base !== null);
   const nameOf = (store: MaterialStore): string =>
     warehousePickerLabel({ ...store, branchName: null }, locale);
+  const missingWord =
+    missing === 'retired'
+      ? 'administration.purchaseOrders.refusals.warehouseInactive'
+      : `${E}.storeNotOffered`;
+  // With no store to choose in its place, whom to ask is said, and not that another be chosen.
   const storeWord =
-    wordAt({ warehouse: true }) ??
-    (retired ? t('administration.purchaseOrders.refusals.warehouseInactive') : undefined);
+    stores.read?.length === 0
+      ? t(`${E}.noStoreWhy`)
+      : (wordAt({ warehouse: true }) ?? (missing === null ? undefined : t(missingWord)));
   const chosen = form.store?.warehouseId ?? '';
   const gone = retiredItems(current);
 
@@ -394,7 +400,7 @@ const EditorForm = ({
                 <option value="">{t('common.select')}</option>
                 {offered.map((store) => (
                   <option key={store.warehouseId} value={store.warehouseId}>
-                    {retired && store.warehouseId === chosen
+                    {missing === 'retired' && store.warehouseId === chosen
                       ? `${nameOf(store)} — ${t('administration.status.inactive')}`
                       : nameOf(store)}
                   </option>

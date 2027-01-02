@@ -1,6 +1,7 @@
 // What a line of a stock document's form is, whichever document it is on (P5 plan §4.2, §9.4): its item, and
 // the figures written on it in that item's unit. Lifted out of the adjustment's form (P5.W1c) for the opening
-// balance's (P5.W2); each keeps its own boxes, bodies and merge.
+// balance's (P5.W2); each keeps its own boxes and bodies. The merge of a draft's lines that have ids, an
+// adjustment's and a material request's, is `stock-line-merge.ts`; an opening balance keeps its own.
 //
 // A FIGURE STANDS IN THE UNIT IT WAS WRITTEN IN. Where the item is counted in another, changed since or
 // picked anew, the boxes that are said of one unit are emptied together and the line keeps what was written:

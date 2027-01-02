@@ -22634,6 +22634,8 @@ const en: Record<string, string> = {
   'administration.materialRequests.issueStatus.fullyIssued': 'Fully issued',
   'administration.materialRequests.empty.filtered': 'No material requests match these filters.',
   'administration.materialRequests.empty.none': 'No material requests yet.',
+  'administration.materialRequests.empty.noneCreate':
+    'No material requests yet — write one with «New material request».',
   'administration.materialRequests.awaiting.empty':
     'No material request within your reach awaits a decision.',
   'administration.materialRequests.lines.issued': 'Issued',
@@ -22671,6 +22673,8 @@ const en: Record<string, string> = {
     'The branch’s warehouses could not be read, so another cannot be chosen now.',
   'administration.materialRequests.editor.otherBranch':
     'This warehouse is not in the request’s branch — choose one that is.',
+  'administration.materialRequests.editor.storeNotOffered':
+    'This warehouse is no longer among the active ones of your branch — choose another.',
   'administration.materialRequests.editor.movedOn':
     'This request can no longer be edited: it is now “{{status}}”.',
   'administration.materialRequests.editor.record': 'The request’s page',
@@ -46019,6 +46023,8 @@ const ar: Record<string, string> = {
   'administration.materialRequests.issueStatus.fullyIssued': 'صُرف بالكامل',
   'administration.materialRequests.empty.filtered': 'لا توجد طلبات صرف مطابقة لعوامل التصفية.',
   'administration.materialRequests.empty.none': 'لا توجد طلبات صرف بعد.',
+  'administration.materialRequests.empty.noneCreate':
+    'لا توجد طلبات صرف بعد — أنشئ طلبًا من «طلب صرف جديد».',
   'administration.materialRequests.awaiting.empty': 'لا يوجد طلب صرف ضمن نطاقك بانتظار قرار.',
   'administration.materialRequests.lines.issued': 'المصروف',
   'administration.materialRequests.lines.left': 'المتبقي للصرف',
@@ -46055,6 +46061,8 @@ const ar: Record<string, string> = {
     'تعذّرت قراءة مخازن الفرع، فلا يمكن اختيار مخزن آخر الآن.',
   'administration.materialRequests.editor.otherBranch':
     'هذا المخزن لا يتبع فرع الطلب — اختر مخزنًا من هذا الفرع.',
+  'administration.materialRequests.editor.storeNotOffered':
+    'لم يعد هذا المخزن من المخازن النشطة في فرعك — اختر مخزنًا آخر.',
   'administration.materialRequests.editor.movedOn':
     'لم يعد تعديل هذا الطلب ممكنًا: حالته الآن «{{status}}».',
   'administration.materialRequests.editor.record': 'صفحة الطلب',

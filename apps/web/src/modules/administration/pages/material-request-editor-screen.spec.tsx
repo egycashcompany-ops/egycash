@@ -571,6 +571,7 @@ describe('a new request, before its form', () => {
     const kept = creating({ offers: [] });
     expect(keysOf(kept)).toEqual(['new-1']);
     expect(kept).not.toContain(ar(`${E}.noStore`));
+    expect(underStore(kept)).toBe(ar(`${E}.noStoreWhy`));
     // So too where they can no longer be read.
     const unread = creating({ failing: [STORES], failure: crashed });
     expect(keysOf(unread)).toEqual(['new-1']);
@@ -629,10 +630,37 @@ describe('the store', () => {
     const after = editing(DRAFT, { offers: [SPARE] });
     expect(choices(after)).toEqual([NONE, ['w-2', nameOf(SPARE)]]);
     expect(underStore(after)).toBeNull();
-    // The one a new request asks too, were it retired while it is written.
+  });
+
+  it('of a new request that is offered no more stays named, and is not called retired', () => {
+    // It may be in use: its writer may have been moved to another branch, whose stores are offered now.
+    written();
+    const html = creating({ offers: [SPARE] });
+    expect(choices(html)).toEqual([NONE, ['w-2', nameOf(SPARE)], ['w-1', nameOf(MAIN)]]);
+    expect(box(WAREHOUSE)).toMatchObject({ value: 'w-1', error: true });
+    expect(underStore(html)).toBe(ar(`${E}.storeNotOffered`));
+    type(WAREHOUSE, 'w-2');
+    expect(underStore(creating({ offers: [SPARE] }))).toBeNull();
+  });
+
+  it('says whom to ask, where the branch has none to choose in its place', () => {
+    const gone = editing(DRAFT, { offers: [] });
+    expect(choices(gone)).toEqual([NONE, ['w-1', retiredName]]);
+    expect(underStore(gone)).toBe(ar(`${E}.noStoreWhy`));
     anew();
     written();
-    expect(underStore(creating({ offers: [SPARE] }))).toBe(RETIRED);
+    expect(underStore(creating({ offers: [] }))).toBe(ar(`${E}.noStoreWhy`));
+    type(WAREHOUSE, '');
+    expect(underStore(creating({ offers: [] }))).toBe(ar(`${E}.noStoreWhy`));
+  });
+
+  it('refused as another branch’s is said once, its writer having been moved there', async () => {
+    create.mockRejectedValueOnce(refusedBy([{ field: 'warehouseId', code: 'otherBranch' }]));
+    written();
+    await pressSave();
+    const html = creating({ offers: [SPARE] });
+    expect(underStore(html)).toBe(ar(`${E}.otherBranch`));
+    expect(choices(html)).toEqual([NONE, ['w-2', nameOf(SPARE)], ['w-1', nameOf(MAIN)]]);
   });
 
   it('of a draft whose stores are not read is named alone, and said to be so only when they cannot be', async () => {

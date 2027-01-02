@@ -84,21 +84,22 @@ export const materialLineRequired = (line: MaterialLineForm): { item: boolean; q
 });
 
 /**
- * What the box offers: the stores read, and after them the one chosen where it is not among them. `retired`
- * says that of the chosen one, once they are read: a store leaves its branch's list only when it goes out of
- * use, for its branch is its own for good.
+ * What the box offers: the stores read, and after them the one chosen where it is not among them. Once they
+ * are read, `missing` says why it is not. A draft's list is of the branch it was filed in, which a store
+ * never leaves, so it went out of use. A new request's is of the branch its writer works in, and they may
+ * have moved since it was chosen, so no more is known than that it is not offered.
  */
 export const storeChoices = (
   stores: readonly MaterialStore[] | undefined,
   chosen: MaterialStore | null,
-): { offered: readonly MaterialStore[]; retired: boolean } => {
+  filed: boolean,
+): { offered: readonly MaterialStore[]; missing: 'retired' | 'notOffered' | null } => {
   const offered = stores ?? [];
-  const missing =
-    chosen !== null && !offered.some(({ warehouseId }) => warehouseId === chosen.warehouseId);
-  return {
-    offered: missing ? [...offered, chosen] : offered,
-    retired: missing && stores !== undefined,
-  };
+  if (chosen === null || offered.some(({ warehouseId }) => warehouseId === chosen.warehouseId)) {
+    return { offered, missing: null };
+  }
+  const why = filed ? 'retired' : 'notOffered';
+  return { offered: [...offered, chosen], missing: stores === undefined ? null : why };
 };
 
 /** The items a draft's lines hold that were retired since, by the line's id: a submission refuses them. */

@@ -367,7 +367,7 @@ describe('what it says of the request', () => {
 
   it('says the day the store had given all of it, and nobody beside it, since nobody closes a request', () => {
     const at = '2027-01-06T12:00:00.000Z';
-    const given = { status: 'closed', lines: [materialLine({ issuedQty: 9 })] } as const;
+    const given: Partial<Detail> = { status: 'closed', lines: [materialLine({ issuedQty: 9 })] };
     const before = stamps(render(materialDetail(given)));
     expect(before.map(([label]) => label)).not.toContain(f('closedAt'));
     expect(stamps(render(materialDetail({ ...given, closedAt: at })))).toEqual([

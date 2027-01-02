@@ -568,11 +568,10 @@ describe('what a document is short of, asked before its transaction (P5 plan §4
 });
 
 describe('a shortage of an item that the posting would not take at all', () => {
-  const asked = [leg, leg].map((one, index) =>
-    one(index, { kind: 'issue', itemId: [PEN, PAPER][index], qty: 11 }),
-  );
+  const asked = (): Leg[] =>
+    [PEN, PAPER].map((itemId, index) => leg(index, { kind: 'issue', itemId, qty: 11 }));
   const told = async (): Promise<unknown> => {
-    const refused = await stockShortageRefusal(asked);
+    const refused = await stockShortageRefusal(asked());
     expect(mocks.move).not.toHaveBeenCalled();
     const { code, httpStatus, details } = refused as AppError;
     return { code, httpStatus, details };
@@ -588,7 +587,7 @@ describe('a shortage of an item that the posting would not take at all', () => {
       item(PAPER, facts);
       const said = { code, httpStatus: status, details: lines([1], 'itemId', why) };
       expect(await told()).toEqual(said);
-      expect(await refusalOf(asked)).toEqual(said);
+      expect(await refusalOf(asked())).toEqual(said);
     },
   );
 

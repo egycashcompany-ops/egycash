@@ -1,4 +1,4 @@
-// One material request's record (P6 plan §9.4; P6.W1a, P6.W1b, P6.W2, P6.W3a): what a department asks of a
+// One material request's record (P6 plan §9.4; P6.W1a to P6.W3b): what a department asks of a
 // store, by which lines; what was lowered of each, and, once it is approved, what the store gave and has still
 // to give, and by which issues; its files; its approval chain with the rounds before it; and how it stands.
 // Written after the purchase request's record, with each step it has been through set out as on a stock
@@ -7,7 +7,7 @@
 // EVERY BUTTON IS AN ACT THE SERVER LISTED (`availableActions`), enabled, or disabled with its reason under it:
 // never worked out here from the status or the reader's keys. A decision and a return stand in the approval
 // panel while it offers them, and otherwise come up to the header. Each is a dialog, handed the live record, but
-// the edit, which opens the editor.
+// the edit, which opens the editor, and the issue, which opens a new stock issue's on this request (P6.W3b).
 //
 // THE RECORD IS OPENED UNDER `.view` OR `.approve`: whoever decides requests opens what they decide, so the
 // register's crumb is a link for a `.view` holder alone. It is mounted afresh for each `:id`, so a dialog left
@@ -368,11 +368,11 @@ const LinesCard = ({
 
 /** An act the record has a button for. */
 type MaterialRequestAct = RequestAct<(typeof MATERIAL_RECORD_ACTS)[number]>;
-/** The open dialog, if any, by the act whose button opened it — every act but the edit's route. */
-type OpenAct = Exclude<MaterialRequestAct['key'], 'edit'> | null;
+/** The open dialog, if any, by the act whose button opened it — every act but the two that have a route. */
+type OpenAct = Exclude<MaterialRequestAct['key'], 'edit' | 'issue'> | null;
 
-/** The acts a record is opened to do next: its submission and its decision. */
-const PRIMARY: readonly string[] = ['submit', 'decide'];
+/** The acts a record is opened to do next: its submission, its decision, and the issue of its goods. */
+const PRIMARY: readonly string[] = ['submit', 'decide', 'issue'];
 
 /** One request's record, mounted for one id: no dialog of it outlives it. */
 const MaterialRequestRecord = ({ id }: { id: string }): JSX.Element => {
@@ -436,11 +436,12 @@ const MaterialRequestRecord = ({ id }: { id: string }): JSX.Element => {
         data-material-act={key}
         {...(why === undefined ? {} : { title: why })}
         {...(key === 'edit' ? { leftIcon: <EditIcon className="h-4 w-4" /> } : {})}
-        onClick={() =>
-          key === 'edit'
-            ? navigate(`/administration/material-requests/${request.id}/edit`)
-            : setOpen(key)
-        }
+        onClick={() => {
+          if (key === 'edit') navigate(`/administration/material-requests/${request.id}/edit`);
+          else if (key === 'issue') {
+            navigate(`/administration/stock-issues/new?materialRequestId=${request.id}`);
+          } else setOpen(key);
+        }}
       >
         {t(`${ANY}.acts.${key}`)}
       </Button>

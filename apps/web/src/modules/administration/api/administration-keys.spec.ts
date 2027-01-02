@@ -19,6 +19,7 @@ import {
   type AdministrationQuotationDto,
   type AdministrationRfqDetailDto,
   type AdministrationStockAdjustmentDetailDto,
+  type AdministrationStockIssueDetailDto,
   type AdministrationSupplierReturnDetailDto,
 } from '@ecms/contracts';
 import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
@@ -32,6 +33,7 @@ import { orderDetail } from '../purchase-order-fixtures';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
 import { quotation, quotationFile, rfqDetail } from '../rfq-fixtures';
 import { adjustmentDraft, openingDraft } from '../stock-fixtures';
+import { issueDraft } from '../stock-issue-fixtures';
 import { returnDraft } from '../supplier-return-fixtures';
 import {
   administrationKeys,
@@ -42,6 +44,7 @@ import {
   departmentOptionsKey,
   goodsReceiptKey,
   goodsReceiptListKey,
+  issuableLinesKey,
   itemCardKey,
   itemKey,
   itemListKey,
@@ -141,7 +144,8 @@ import {
 import * as rfqsApi from './rfqs-api';
 import { STOCK_ADJUSTMENT_SUBTREES, rereadStockAdjustment } from './stock-adjustments-queries';
 import * as adjustmentsApi from './stock-adjustments-api';
-import { STOCK_ISSUE_SUBTREES } from './stock-issues-queries';
+import { STOCK_ISSUE_SUBTREES, rereadStockIssue } from './stock-issues-queries';
+import * as issuesApi from './stock-issues-api';
 import { SUPPLIER_RETURN_SUBTREES, rereadSupplierReturn } from './supplier-returns-queries';
 import * as returnsApi from './supplier-returns-api';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
@@ -164,6 +168,11 @@ vi.mock('./purchase-orders-api', async (importOriginal) => ({
 vi.mock('./stock-adjustments-api', async (importOriginal) => ({
   ...(await importOriginal<typeof adjustmentsApi>()),
   getStockAdjustment: vi.fn(),
+}));
+
+vi.mock('./stock-issues-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof issuesApi>()),
+  getStockIssue: vi.fn(),
 }));
 
 vi.mock('./opening-balances-api', async (importOriginal) => ({
@@ -397,6 +406,13 @@ describe('the module’s query keys', () => {
       expect(reachedBy(`administration.${topic}`, requestStockIssuesKey('mr-1')), topic).toBe(true);
     }
     expect(reachedBy('administration.stock', requestStockIssuesKey('mr-1'))).toBe(false);
+    // So is what is left of it to issue, by its id too, and its issues are not taken for it (P6.W3b).
+    for (const topic of ['materialRequest', 'stockIssue', 'stockReturn']) {
+      expect(reachedBy(`administration.${topic}`, issuableLinesKey('mr-1')), topic).toBe(true);
+    }
+    for (const other of [issuableLinesKey('mr-2'), requestStockIssuesKey('mr-1')]) {
+      expect(issuableLinesKey('mr-1')).not.toEqual(other);
+    }
     for (const other of [
       materialRequestKey('mr-1'),
       materialRequestListKey({ page: 1 }),
@@ -1156,6 +1172,31 @@ describe('the editor’s re-read after a stale save', () => {
       .mockReset()
       .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
     await expect(rereadSupplierReturn(new QueryClient(), 'sr-1')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('does the same for a stock issue, whose editor merges over it (P6.W3b)', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    const answers: ((dto: AdministrationStockIssueDetailDto) => void)[] = [];
+    vi.mocked(issuesApi.getStockIssue)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const reading = rereadStockIssue(qc, 'si-1').then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    qc.removeQueries({ queryKey: stockIssueKey('si-1') });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(issueDraft({ version: 3 }));
+    await expect(reading).resolves.toBe(3);
+    // Held fresh, it is asked for all the same: what is held is what was refused as stale.
+    qc.setQueryDefaults(stockIssueKey('si-1'), { staleTime: Infinity });
+    vi.mocked(issuesApi.getStockIssue).mockResolvedValue(issueDraft({ version: 4 }));
+    await expect(rereadStockIssue(qc, 'si-1')).resolves.toMatchObject({ version: 4 });
+    vi.mocked(issuesApi.getStockIssue)
+      .mockReset()
+      .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
+    await expect(rereadStockIssue(new QueryClient(), 'si-1')).rejects.toBeInstanceOf(ApiError);
   });
 
   it('finds a quotation in its RFQ’s list, the read that has it, and rejects one no longer there (P3.W2)', async () => {

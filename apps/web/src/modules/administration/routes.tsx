@@ -10,7 +10,7 @@
 // P5.W1c their editor, P5.W2 the opening balances, P5.W3a the goods receipts and what is still to come,
 // P5.W3b their editor, P5.W4a the supplier returns, P5.W4b their editor, P5.W6b the cards of an item and of a
 // warehouse, and the integrity report, P6.W1a the material requests, P6.W2 their editor, P6.W3a the stock
-// issues — each route behind the key its endpoint takes:
+// issues, P6.W3b their editor — each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -100,20 +100,25 @@
 //   /administration/material-requests/:id/edit   administrationMaterialRequest.view,   P6.W2
 //                                                nesting .edit (from the record)
 //   /administration/stock-issues                 administrationStockIssue.view         P6.W3a
+//   /administration/stock-issues/new             administrationStockIssue.view,        P6.W3b
+//                                                nesting .create (from a request's record)
 //   /administration/stock-issues/:id             administrationStockIssue.view         P6.W3a
 //                                                (from the register, a request's record, a movement)
+//   /administration/stock-issues/:id/edit        administrationStockIssue.view,        P6.W3b
+//                                                nesting .create (from the record)
 //   /administration/procurement-policy  administrationProcurementPolicy.manage             P3.W3
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
 // removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
 // request, a request for quotation, a supplier's quotation, a purchase order, a stock adjustment, an opening
-// balance, a goods receipt, a supplier return and a material request are the nine documents whose editor is a
-// page, since each holds up to a hundred lines (P2 plan §9.2, P3 plan §9.4, P4 plan §9.4, P5 plan §9.4, P6 plan
-// §9.4); their acts — submit, decide, return and cancel, issue and close the bidding, replace a quotation's
-// file and withdraw it, post — are dialogs on the record. A request for quotation has no `new`: it is made from the queue's lines. A
-// quotation has one, and is read on its RFQ's record alone. An order's `new` names the award it is written
-// from in its address, a receipt's the order and the store it is of, and a return's its receipt. An
-// adjustment, an opening, a receipt and a return are each edited under the key that writes them, for they
-// have no other. Every key is this module's own: no route gates on another module's key.
+// balance, a goods receipt, a supplier return, a material request and a stock issue are the ten documents
+// whose editor is a page, since each holds up to a hundred lines (P2 plan §9.2, P3 plan §9.4, P4 plan §9.4,
+// P5 plan §9.4, P6 plan §9.4); their acts — submit, decide, return and cancel, issue and close the bidding,
+// replace a quotation's file and withdraw it, post — are dialogs on the record. A request for quotation has no
+// `new`: it is made from the queue's lines. A quotation has one, and is read on its RFQ's record alone. An
+// order's `new` names the award it is written from in its address, a receipt's the order and the store it is
+// of, a return's its receipt, and a stock issue's its request. An adjustment, an opening, a receipt, a return
+// and a stock issue are each edited under the key that writes them, for they have no other. Every key is this
+// module's own: no route gates on another module's key.
 import { Route, Routes } from 'react-router-dom';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
@@ -152,6 +157,7 @@ import { StockAdjustmentsPage } from './pages/StockAdjustmentsPage';
 import { StockIntegrityPage } from './pages/StockIntegrityPage';
 import { StockMovementsPage } from './pages/StockMovementsPage';
 import { StockIssueDetailPage } from './pages/StockIssueDetailPage';
+import { StockIssueEditorPage } from './pages/StockIssueEditorPage';
 import { StockIssuesPage } from './pages/StockIssuesPage';
 import { StockPage } from './pages/StockPage';
 import { SupplierDetailPage } from './pages/SupplierDetailPage';
@@ -641,10 +647,30 @@ export default function AdministrationRoutes(): JSX.Element {
           }
         />
         <Route
+          path="stock-issues/new"
+          element={
+            <RequirePermission permission="administrationStockIssue.view">
+              <RequirePermission permission="administrationStockIssue.create">
+                <StockIssueEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
           path="stock-issues/:id"
           element={
             <RequirePermission permission="administrationStockIssue.view">
               <StockIssueDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock-issues/:id/edit"
+          element={
+            <RequirePermission permission="administrationStockIssue.view">
+              <RequirePermission permission="administrationStockIssue.create">
+                <StockIssueEditorPage />
+              </RequirePermission>
             </RequirePermission>
           }
         />

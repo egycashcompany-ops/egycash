@@ -11,6 +11,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ADMINISTRATION_PEOPLE_DOCUMENTS } from '@ecms/contracts';
+import { translate } from '../../platform/localization/i18n';
 import type * as PeopleApiModule from './api/people-api';
 import { PEOPLE_KEYS, pickerLabel } from './components/EmployeePicker';
 
@@ -101,6 +102,16 @@ describe('who may open the box', () => {
     expect(keeper).toContain('allowed={allowed}');
     expect(keeper).toContain('useSearch={SEARCHES[of]}');
     expect(keeper).toContain("noAccess: 'administration.people.noAccess'");
+    // The words of whoever a stock document names call nobody a keeper (P6.W3b).
+    expect(keeper).toContain('...WORDS[of],');
+    for (const locale of ['ar', 'en'] as const) {
+      for (const word of ['noAccess', 'noAccessDocument', 'clearPick', 'clearName']) {
+        expect(
+          /أمين|keeper/iu.test(translate(locale, `administration.people.${word}`)),
+          `${locale} ${word}`,
+        ).toBe(['noAccess', 'clearPick'].includes(word));
+      }
+    }
   });
 
   it('labels a pick with the name and the code, as the chip and the register show it', () => {
@@ -131,8 +142,21 @@ describe('the people the module names', () => {
     expect(code('api/people-api.ts')).toContain('/administration/people');
   });
 
-  it('are named as a keeper in the warehouse form only — the one place Phase 1 names a person', () => {
-    const users = sources().filter((file) => /<EmployeePicker\b/u.test(code(file)));
-    expect(users).toEqual(['components/WarehouseFormDialog.tsx']);
+  it('are named as a store’s keeper in its form, and as whoever takes a stock issue’s goods in its editor (P6.W3b)', () => {
+    const users = sources().flatMap((file) =>
+      [...code(file).matchAll(/<EmployeePicker\b[^>]*?\bof="(\w+)"/gu)].map((m) => [file, m[1]]),
+    );
+    expect(users.sort()).toEqual([
+      ['components/WarehouseFormDialog.tsx', 'warehouse'],
+      ['pages/StockIssueEditorPage.tsx', 'stockIssue'],
+    ]);
+    // None is drawn without the document it is for.
+    for (const file of sources()) {
+      const boxes = code(file).match(/<EmployeePicker\b/gu)?.length ?? 0;
+      expect(
+        users.filter(([user]) => user === file),
+        file,
+      ).toHaveLength(boxes);
+    }
   });
 });

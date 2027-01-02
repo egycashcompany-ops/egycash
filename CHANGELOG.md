@@ -11,6 +11,19 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: a stock issue is written on screen.** P6.W3b of Phase 6
+  ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). Until the posting comes, with a later part, what is
+  written stays a draft and moves no stock.
+  - «صرف» on the page of an approved material request opens a new stock issue of it, and «تعديل إذن الصرف» opens a draft
+    again. Whoever writes issues, but at other warehouses, sees the first button held, and why.
+  - A new issue opens filled: it goes to whoever asked for the materials, if they still work here and are in the
+    writer's reach, and gives of each line what is left of it, or what the warehouse has if that is less. All of it can
+    be changed. A line that is left empty is not saved.
+  - Each line says what is left to issue of it, what the warehouse has, and what the asker wrote beside it. More than is
+    left is refused. More than the warehouse has is marked in amber, and the draft is saved with it: the posting is what
+    would refuse it.
+  - Other drafts of the same request are named above the form. What was typed stays on the page when a save is refused,
+    when it gets no answer, and when somebody else saved, posted or cancelled the draft meanwhile.
 - **Administrative Affairs: stock issues, on screen.** P6.W3a of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). They are read here, and a draft is cancelled;
   writing one and posting it come with the next parts, so the list stays empty until then. No ready-made role holds the

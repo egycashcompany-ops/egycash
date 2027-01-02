@@ -1,7 +1,10 @@
-// The stock issues the specs read (P6.W3a), as the API answers them: a row of the register, a line, the
-// record as a draft, posted and cancelled, and what a material request's own page is told of its issues.
+// The stock issues the specs read (P6.W3a, P6.W3b), as the API answers them: a row of the register, a line,
+// the record as a draft, posted and cancelled, what a material request's own page is told of its issues, and
+// what is left to issue of a request, which an issue's editor starts from.
 // Imported by specs only. The names and numbers are invented: the repository is public.
 import {
+  type AdministrationIssuableLineDto,
+  type AdministrationIssuableLinesDto,
   type AdministrationRequestStockIssueDto,
   type AdministrationStockIssueDetailDto,
   type AdministrationStockIssueDto,
@@ -169,5 +172,53 @@ export const requestIssue = (
     { mrLineId: materialLine().lineId, qty: 3, returnedQty: 0 },
     { mrLineId: materialUntouched().lineId, qty: 2, returnedQty: 0 },
   ],
+  ...over,
+});
+
+// ── What is left to issue ───────────────────────────────────────────────────
+
+/** Five reams are left of the request's ten, and the store holds forty. */
+export const issuableLine = (
+  over: Partial<AdministrationIssuableLineDto> = {},
+): AdministrationIssuableLineDto => {
+  const line = materialLine();
+  return {
+    ...ofRequest(line),
+    qty: line.qty,
+    issuedQty: line.issuedQty,
+    cancelledQty: line.cancelledQty,
+    leftQty: 5,
+    onHandQty: 40,
+    notes: line.notes,
+    ...over,
+  };
+};
+
+/** Five boxes, of twelve there. */
+export const issuableBoxes = (
+  over: Partial<AdministrationIssuableLineDto> = {},
+): AdministrationIssuableLineDto =>
+  issuableLine({
+    ...ofRequest(materialUntouched()),
+    qty: 5,
+    issuedQty: 0,
+    cancelledQty: 0,
+    onHandQty: 12,
+    notes: null,
+    ...over,
+  });
+
+/** Of a request whose requester still works here, and which no draft stands on. */
+export const issuableLines = (
+  over: Partial<AdministrationIssuableLinesDto> = {},
+): AdministrationIssuableLinesDto => ({
+  materialRequestId: 'mr-1',
+  materialRequestNumber: 'MR-2027-000001',
+  departmentName: { ar: 'خدمة العملاء', en: 'Customer service' },
+  warehouse: STORE,
+  branchId: 'b-1',
+  requester: { employeeId: 'e-1', name: 'سمير عادل' },
+  lines: [issuableLine(), issuableBoxes()],
+  drafts: [],
   ...over,
 });

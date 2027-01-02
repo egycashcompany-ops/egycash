@@ -295,6 +295,8 @@ const ACTS: Case[] = [
     materialsApi.removeMaterialRequestAttachment,
     MATERIALS,
   ],
+  ['write a stock issue', issues.useCreateStockIssue, issuesApi.createStockIssue, ISSUES],
+  ['edit a stock issue', issues.useUpdateStockIssue, issuesApi.updateStockIssue, ISSUES],
   ['cancel a stock issue', issues.useCancelStockIssue, issuesApi.cancelStockIssue, ISSUES],
 ];
 
@@ -659,6 +661,41 @@ describe('a return’s act refused, by what says that its record is out of date 
     // One that never left the browser changed nothing.
     expect(await after(useAct, send, await unanswered(false))).toEqual([]);
     // No box of a return searches the items either.
+    expect(forgotten).not.toHaveBeenCalled();
+    forgotten.mockRestore();
+  });
+});
+
+describe('a stock issue’s act refused, by what says that its record is out of date (P6.W3a, P6.W3b)', () => {
+  const { ADMINISTRATION_INVALID_TRANSITION, ADMINISTRATION_TRANSITION_BLOCKED, STALE_DOCUMENT } =
+    ErrorCodes;
+  // What is left of its request when the form last read it is not what the server judged by.
+  const SAVE = [ADMINISTRATION_TRANSITION_BLOCKED];
+  it.each([
+    { name: 'the create', of: 'write a stock issue', judged: SAVE },
+    { name: 'the edit', of: 'edit a stock issue', judged: SAVE },
+    { name: 'the cancel', of: 'cancel a stock issue', judged: [] },
+  ])('$name', async ({ of, judged }) => {
+    const [, useAct, send, all] = ACTS.find(([name]) => name === of) ?? [];
+    if (useAct === undefined || send === undefined) throw new Error(`no act: ${of}`);
+    const forgotten = vi.spyOn(QueryClient.prototype, 'removeQueries');
+    const refused = (code: string): Promise<unknown[]> =>
+      after(useAct, send, new ApiError(code, 'refused', 422));
+    for (const code of [STALE_DOCUMENT, ADMINISTRATION_INVALID_TRANSITION, ...judged]) {
+      expect(await refused(code), code).toEqual(all);
+    }
+    for (const code of [
+      ...SAVE.filter((one) => !judged.some((mine) => mine === one)),
+      // Whoever takes the goods left: another is named, and what is left is as it was.
+      ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED,
+      ErrorCodes.VALIDATION_FAILED,
+      ErrorCodes.NOT_FOUND,
+    ]) {
+      expect(await refused(code), code).toEqual([]);
+    }
+    // One that never left the browser changed nothing.
+    expect(await after(useAct, send, await unanswered(false))).toEqual([]);
+    // No box of an issue searches the items.
     expect(forgotten).not.toHaveBeenCalled();
     forgotten.mockRestore();
   });

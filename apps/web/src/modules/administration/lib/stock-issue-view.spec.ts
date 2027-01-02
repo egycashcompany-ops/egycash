@@ -1,6 +1,6 @@
-// How the stock issues' screens read one (P6 plan §6.6, §9.4; P6.W3a), rule by rule: the acts its record
-// draws of those the server lists, and what a draft's line is marked with: more than is left of it, and more
-// than its store holds, each line in its turn.
+// How the stock issues' screens read one (P6 plan §6.6, §9.4; P6.W3a, P6.W3b), rule by rule: the acts its
+// record draws of those the server lists, and what a draft's line is marked with: more than is left of it, and
+// more than its store holds, each line in its turn.
 import { describe, expect, it } from 'vitest';
 import { ADMINISTRATION_STOCK_ISSUE_ACTIONS } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
@@ -18,9 +18,12 @@ const P = 'administration.stockIssues';
 const STOCK = 'administration.stockAdjustments';
 
 describe('the acts of its record', () => {
-  it('are a draft’s cancel, and the server lists others that no button is drawn for yet', () => {
+  it('are a draft’s edit and its cancel, and the server lists others that no button is drawn for yet', () => {
     const listed = ADMINISTRATION_STOCK_ISSUE_ACTIONS.map((key) => act(key, CREATE));
-    expect(stockIssueActs({ availableActions: listed }).map(({ key }) => key)).toEqual(['cancel']);
+    expect(stockIssueActs({ availableActions: listed }).map(({ key }) => key)).toEqual([
+      'edit',
+      'cancel',
+    ]);
     expect(stockIssueActs({ availableActions: [] })).toEqual([]);
   });
 

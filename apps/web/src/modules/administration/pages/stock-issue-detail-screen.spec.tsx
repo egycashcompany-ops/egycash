@@ -55,6 +55,11 @@ const state = vi.hoisted(() => ({
 const page = vi.hoisted(() => ({
   /** The buttons as the last drawing drew them. */
   buttons: [] as Record<string, unknown>[],
+  navigate: vi.fn(),
+}));
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useNavigate: () => page.navigate,
 }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
@@ -271,11 +276,13 @@ describe('the issue’s record', () => {
 
 describe('its acts', () => {
   it('are what the server listed and the page has a button for, and none on one that ended', () => {
-    expect(actsIn(render(issueDraft(), [VIEW, CREATE]))).toEqual(['cancel:on']);
-    expect(page.buttons.find((props) => props['data-issue-act'] === 'cancel')).toMatchObject({
-      variant: 'secondary',
-      children: ar(`${P}.acts.cancel`),
-    });
+    expect(actsIn(render(issueDraft(), [VIEW, CREATE]))).toEqual(['edit:on', 'cancel:on']);
+    for (const act of ['edit', 'cancel']) {
+      expect(page.buttons.find((props) => props['data-issue-act'] === act)).toMatchObject({
+        variant: 'secondary',
+        children: ar(`${P}.acts.${act}`),
+      });
+    }
     // The server's list decides, whatever the reader's keys and the status say.
     for (const ended of [issuePosted(), issueCancelled(), issueDraft({ availableActions: [] })])
       expect(actsIn(render(ended, [VIEW, CREATE])), ended.status).toEqual([]);
@@ -291,14 +298,22 @@ describe('its acts', () => {
     expect(reasonsIn(headerOf(held))).toEqual([why]);
     expect(held).toContain(`title="${why}"`);
     expect(reasonsIn(render(issueDraft(), [VIEW, CREATE]))).toEqual([]);
-    // Once its request takes no issue the cancel is what it is left with: no reason is said of it.
+    // Once its request takes no issue the cancel is what it is left with, and the edit says why.
     const ended = ['edit', 'post'].map((key) => act(key, CREATE, 'notIssuable'));
     const left = render(
       issueDraft({ issuable: false, availableActions: [...ended, act('cancel', CREATE)] }),
       [VIEW, CREATE],
     );
-    expect(actsIn(left)).toEqual(['cancel:on']);
-    expect(reasonsIn(left)).toEqual([]);
+    expect(actsIn(left)).toEqual(['edit:off', 'cancel:on']);
+    expect(reasonsIn(headerOf(left))).toEqual([ar(`${P}.reasons.notIssuable`)]);
+  });
+
+  it('open the draft’s editor by the edit, and no dialog (P6.W3b)', () => {
+    render(issueDraft(), [VIEW, CREATE]);
+    press('data-issue-act', 'edit');
+    expect(page.navigate).toHaveBeenCalledExactlyOnceWith('/administration/stock-issues/si-1/edit');
+    expect(state.open).toBeNull();
+    expect(render(issueDraft(), [VIEW, CREATE])).not.toContain('role="dialog"');
   });
 
   it('open the cancel over the live record, and close only the dialog that was answered', () => {

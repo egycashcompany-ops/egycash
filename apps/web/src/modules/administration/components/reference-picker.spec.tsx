@@ -26,7 +26,7 @@ import { uiSlice } from '../../../store/uiSlice';
 import { translate } from '../../../platform/localization/i18n';
 import { peopleSearchKey } from '../api/administration-keys';
 import { ar, meWith, pageOf } from '../screen-fixtures';
-import { EmployeePicker } from './EmployeePicker';
+import { EmployeePicker, PEOPLE_KEYS } from './EmployeePicker';
 import { ReferencePicker } from './ReferencePicker';
 
 const state = vi.hoisted(() => ({ typed: '', focused: false }));
@@ -403,6 +403,20 @@ describe('the keeper box on it — drawn as before', () => {
     expect(markup(keeper(), { keys: ['administrationWarehouse.view'] })).toBe(
       `<p class="text-sm text-slate-500 dark:text-slate-400">${ar('administration.people.noAccess')}</p>`,
     );
+  });
+
+  it('calls nobody a keeper on a stock document, whose own field says what they do (P6.W3b)', () => {
+    for (const of of ['stockIssue', 'stockReturn'] as const) {
+      const box = (value = ''): ReactElement => (
+        <EmployeePicker of={of} value={value} valueLabel="سمير" onChange={() => undefined} />
+      );
+      expect(markup(box('e-1'), { keys: PEOPLE_KEYS[of] }), of).toContain(
+        `title="${ar('administration.people.clearName')}"`,
+      );
+      expect(markup(box(), { keys: PEOPLE_KEYS.warehouse }), of).toBe(
+        `<p class="text-sm text-slate-500 dark:text-slate-400">${ar('administration.people.noAccessDocument')}</p>`,
+      );
+    }
   });
 
   it('keeps no box of its own: the module’s one results box is the reference picker’s', () => {

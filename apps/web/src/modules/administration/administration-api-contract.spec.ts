@@ -1023,16 +1023,26 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
-  it('the stock issues: list, one, those of a request and a draft’s cancel (P6.W3a)', () => {
+  it('the stock issues: list, one, those of a request, what is left of it, and a draft’s create, edit and cancel (P6.W3a, P6.W3b)', () => {
     const routes = read('warehouses/stock-issues/stock-issue.routes.ts');
     const served = declared(routes);
-    for (const route of ['get /', 'get /:id', 'get /of-request/:id', 'post /:id/cancel']) {
+    for (const route of [
+      'get /',
+      'get /:id',
+      'get /of-request/:id',
+      'get /issuable-lines',
+      'post /',
+      'patch /:id',
+      'post /:id/cancel',
+    ]) {
       expect(served.has(route), route).toBe(true);
     }
     for (const call of [
       '`/administration/stock-issues${buildQuery(params)}`',
       'get<AdministrationStockIssueDetailDto>(`/administration/stock-issues/${id}`)',
       'get<AdministrationRequestStockIssueDto[]>(`/administration/stock-issues/of-request/${id}`)',
+      '`/administration/stock-issues/issuable-lines${buildQuery({ materialRequestId })}`',
+      "post<AdministrationStockIssueDetailDto | undefined>('/administration/stock-issues', body)",
     ]) {
       expect(ISSUE_CLIENT, call).toContain(call);
     }
@@ -1041,12 +1051,15 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       /service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u,
     );
     expect(
-      ISSUE_CLIENT.match(/\bpost<AdministrationStockIssueDetailDto \| undefined>\(/gu),
-    ).toHaveLength(1);
+      ISSUE_CLIENT.match(/\b(?:post|patch)<AdministrationStockIssueDetailDto \| undefined>\(/gu),
+    ).toHaveLength(3);
     expect(ISSUE_CLIENT).toMatch(
       /post<AdministrationStockIssueDetailDto \| undefined>\(\s*`\/administration\/stock-issues\/\$\{id\}\/cancel`,\s*body,?\s*\)/u,
     );
-    expect(ISSUE_CLIENT).not.toMatch(/\b(?:patch|del)</u);
+    expect(ISSUE_CLIENT).toMatch(
+      /patch<AdministrationStockIssueDetailDto \| undefined>\(\s*`\/administration\/stock-issues\/\$\{id\}`,\s*body,?\s*\)/u,
+    );
+    expect(ISSUE_CLIENT).not.toMatch(/\bdel</u);
   });
 
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {

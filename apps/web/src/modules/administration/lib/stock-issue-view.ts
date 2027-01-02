@@ -2,7 +2,7 @@
 // browser, after `lib/goods-receipt-view.ts`.
 //
 //   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and the record draws those it has a screen for: a
-//     draft's cancel (P6.W3a). The edit, the posting, the paper and the return come with theirs.
+//     draft's edit (P6.W3b) and its cancel (P6.W3a). The posting, the paper and the return come with theirs.
 //   • A DRAFT'S LINE IS MARKED, NOT REFUSED: it is saved as it is, and the marks say what its posting would
 //     be refused for, now that others may have taken of the same request and the same store since.
 import {
@@ -20,6 +20,7 @@ const STOCK = 'administration.stockAdjustments';
 
 /** The acts the record draws, in the order the server lists them. */
 export const STOCK_ISSUE_RECORD_ACTS = [
+  'edit',
   'cancel',
 ] as const satisfies readonly AdministrationStockIssueAction[];
 
@@ -50,6 +51,10 @@ export const overLeftMark = (
     : { key: `${P}.lines.overLeft`, qty: leftQty };
 };
 
+/** What there is of an item, for a line that the store cannot meet. */
+export const shortMark = (there: number): ReceiptLineMark =>
+  there === 0 ? { key: `${STOCK}.lines.shortNone` } : { key: `${STOCK}.lines.short`, qty: there };
+
 /**
  * The lines that the store cannot meet as it stands now, by `lineId`, each with what there is for it at its
  * turn. Whoever may not edit the issue is told nothing of what the store holds, and sees no mark.
@@ -62,11 +67,6 @@ export const shortMarks = (
 ): ReadonlyMap<string, ReceiptLineMark> =>
   new Map(
     [...shortNow({ lines: lines.map((line) => ({ ...line, kind: 'issue' })) })].map(
-      ([lineId, there]) => [
-        lineId,
-        there === 0
-          ? { key: `${STOCK}.lines.shortNone` }
-          : { key: `${STOCK}.lines.short`, qty: there },
-      ],
+      ([lineId, there]) => [lineId, shortMark(there)],
     ),
   );

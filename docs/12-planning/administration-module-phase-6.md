@@ -1088,7 +1088,7 @@ On a replica set, as P5's. Worlds: one for requests, one for issues over it, one
 | Count | Where | From → to |
 |---|---|---|
 | keys; pages; route prefixes; collections | `administration.module.spec.ts` | 41 → 51; 12 → 15; 17 → 20; 17 → 20 |
-| subscriptions; tasks; file authorizers; topics | the same; the tasks in `rfq-sweeps.spec.ts` too | 0 → 1; 5 → 7; 8 → 11; 15 → 18 |
+| subscriptions; tasks; file authorizers; topics | the same; the tasks in `rfq-sweeps.spec.ts` and by name in `administration-late-deliveries.spec.ts` too | 0 → 1; 5 → 7; 8 → 11; 15 → 18 |
 | the roles' key lists, in two specs | the same; `administration-catalog.spec.ts` | §9.1 |
 | the three checks that want the new keys in roles | `administration.module.spec.ts:781-784`, `:933-940`, `:962-970` | less the keys that wait, until P6.8 (§3) |
 | the last task | `administration.module.spec.ts:305-313` reads the late deliveries' as the last one | by its key, from P6.2 |

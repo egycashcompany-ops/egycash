@@ -454,6 +454,10 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/administration/pages/StockAdjustmentDetailPage.tsx'],
   ['modules/administration/pages/StockAdjustmentEditorPage.tsx'],
   ['modules/administration/pages/StockIssueDetailPage.tsx'],
+  [
+    'modules/administration/pages/StockIssueEditorPage.tsx',
+    'an editor: its address names the request a new issue is of, and its `rows` is the notes box\u2019s height',
+  ],
   ['modules/administration/pages/StockReturnDetailPage.tsx'],
   ['modules/administration/pages/SupplierDetailPage.tsx'],
   ['modules/administration/pages/SupplierReturnDetailPage.tsx'],

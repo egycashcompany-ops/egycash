@@ -691,7 +691,11 @@ describe('a stale save, laid over the draft as it now is', () => {
     const emptied = edited(opened, [[PAPER, { qty: '' }]]);
     const noted = there([[PAPER, { notes: 'مبتلة' }]]);
     const theirs = rebaseReturn(opened, emptied, noted);
-    expect(lineOf(theirs, PAPER)).toMatchObject({ qty: '', notes: 'مبتلة' });
+    expect(lineOf(theirs, PAPER)).toMatchObject({
+      qty: '',
+      reasonCode: 'damaged',
+      notes: 'مبتلة',
+    });
     // It asks for its quantity: Save is held until somebody says how many.
     const errors = returnErrors(theirs, { base: DRAFT, left, unread: false });
     expect(errors.get(PAPER.grnLineId)?.qty?.key).toBe(`${V}.errors.qty`);

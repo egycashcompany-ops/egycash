@@ -577,6 +577,16 @@ describe('the notices of a material request (P6 plan §11.1; P6.2)', () => {
         'Quantities of material request {{number}} that had not been issued were cancelled. Its record shows the reason.',
       ],
     ],
+    [
+      // The keepers' (P6.3), who give out what was approved.
+      'MaterialRequestReadyToIssue',
+      'workflow',
+      ['طلب صرف بانتظار الصرف', 'اعتُمد طلب الصرف {{number}}، وهو بانتظار الصرف من المخزن.'],
+      [
+        'Material request to issue',
+        'Material request {{number}} was approved and is waiting to be issued from the warehouse.',
+      ],
+    ],
   ])(
     '%s is seeded in-app and by email, in its category, interpolating the number alone, in the plan’s own words',
     (member, category, ar, en) => {

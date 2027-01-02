@@ -340,7 +340,7 @@ What each answer carries is in §6.6.
 
 | Method and path | Key and where it is checked | Body or query | Answer | Slice |
 |---|---|---|---|---|
-| `GET /stock-issues` | `.view` | `status` (comma list), `warehouseId`, `materialRequestId`, `departmentId` (the asking department's), `recipientEmployeeId`, `itemId`, `from`, `to` (days of posting), `search` (the start of the issue's or the request's number), `page`, `pageSize`; newest first | register rows | P6.3 |
+| `GET /stock-issues` | `.view` | `status` (comma list), `warehouseId`, `materialRequestId`, `departmentIds` (the asking department, by its copy in each branch: a comma list, as the requests' register takes them), `recipientEmployeeId`, `itemId`, `from`, `to` (days of posting), `search` (the start of the issue's or the request's number), `page`, `pageSize`; newest first | register rows | P6.3 |
 | `GET /stock-issues/issuable-lines` | `.create`, reaching the store's branch; else 404 | `materialRequestId` | what an issue of that request starts from | P6.3 |
 | `GET /stock-issues/returnable-lines` | `.view`, or `administrationStockReturn.create`, each under its own scope | `stockIssueId` | what a return of that posted issue starts from; 422 as a return's save when it is not posted | P6.4a |
 | `GET /stock-issues/of-request/:id` | the keys that read the request, which is loaded through its own reader (404); then its issues | — | its draft and posted issues, oldest first | P6.3 |
@@ -407,7 +407,7 @@ The order of P5's plan §4.2 holds, its nine steps with one added, the third:
 
 | Write | The document is | Class | Beyond the common order |
 |---|---|---|---|
-| edit; cancel of a draft; a file of the list | `draft` | V | the create's rules, on what is sent; a request that carries a number needs a reason to be cancelled |
+| edit; cancel of a draft; a file of the list | `draft` | V | the create's rules, on what is sent; an issue's own recipient named again is not asked for the reach a second time, for another keeper may have chosen them; a request that carries a number needs a reason to be cancelled |
 | submit a request | `draft` | T | complete; its store still active and of its branch; every item active and stocked, its unit unchanged; the chain, as a PR's; the number, at the first submission alone |
 | decide a request | `pendingApproval` | A | pairs A1 and B1; a rejection needs its comment; cuts on an approval alone, never the whole of every line |
 | return a request | `pendingApproval` | A | pair A1 and a reason. The round is archived and its cuts are folded into the quantities, as a PR's: the request is the requester's draft again |
@@ -619,7 +619,7 @@ departmentId, departmentName }`, each null where HR gave none.
 
 | Answer | Field | Null, empty or absent when | Slice |
 |---|---|---|---|
-| `issuable-lines` | `materialRequestId`, `materialRequestNumber`, `departmentName`, `warehouse`, `branchId`; `requester`, `{ employeeId, name }`, whom the box starts with | `requester` when they have left or are outside the reach of `.create` | P6.3 |
+| `issuable-lines` | `materialRequestId`, `materialRequestNumber`, `departmentName`, `warehouse`, `branchId`; `requester`, `{ employeeId, name }`, whom the box starts with | `requester` when they have left or are outside the reach of `.create`; the number of a request that was never submitted, which has no line here | P6.3 |
 | | `lines`: `mrLineId`, the item, `qty`, `issuedQty`, `cancelledQty`, `leftQty`, `onHandQty`, `notes`, those with something left alone | empty when nothing is left, or when the request is not issuable | P6.3 |
 | | `drafts`: `id`, `writtenBy`, `day` | empty; `writtenBy` once the account is gone | P6.3 |
 | a row | `id`, `number`, `status`, `warehouse`, `branchId`, `branchName`, `materialRequestId`, `materialRequestNumber`, `departmentId`, `departmentName`, `recipientEmployeeId`, `recipientName`, `lineCount`, `postedAt`, `createdByUserId`, `createdAt`, `version` | `number` and `postedAt` until it is posted | P6.3 |

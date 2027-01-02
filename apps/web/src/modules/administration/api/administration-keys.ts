@@ -22,9 +22,14 @@
 // where a receipt's record names what went back of it, and `purchaseOrders`, whose lines may bring it again.
 // What a receipt has left to return sits under `goodsReceipts` (P5.W4): it says what a return would do to
 // the order, and the order's topic does not reach `supplierReturns`. `materialRequests` is for the
-// material-request topic alone (P6.1): each one keeps its store's names and its items' as its last save
-// copied them.
-import { type AdministrationWritableWarehouseDocument } from '@ecms/contracts';
+// material-request topic and the stock-issue topic (P6.1, P6.3): each one keeps its store's names and its
+// items' as its last save copied them, and its page names the issues on it. `stockIssues` is for the
+// stock-issue topic alone: nothing cancels a request while a draft issue stands on it, and what another
+// issue takes of it arrives by that issue's own signal.
+import {
+  type AdministrationPeopleDocument,
+  type AdministrationWritableWarehouseDocument,
+} from '@ecms/contracts';
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
 export const ADMINISTRATION_MODULE = 'administration';
@@ -62,6 +67,8 @@ export const administrationKeys = {
   supplierReturns: featureKey(ADMINISTRATION_MODULE, 'supplierReturns'),
   /** The material requests' register, each one's record, and what awaits a decision (P6.1, P6.W1a). */
   materialRequests: featureKey(ADMINISTRATION_MODULE, 'materialRequests'),
+  /** The stock issues' register and each one's record (P6.3). */
+  stockIssues: featureKey(ADMINISTRATION_MODULE, 'stockIssues'),
 } as const;
 
 /** One page of a catalogs tab — `kind` keeps the two tabs apart. */
@@ -288,6 +295,8 @@ export const departmentOptionsKey = (): readonly unknown[] =>
 export const departmentNamesKey = (): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'departmentOptions', { includeInactive: true });
 
-/** The keeper picker's search: what was typed is the key. */
-export const peopleSearchKey = (search: string): readonly unknown[] =>
-  listKey(ADMINISTRATION_MODULE, 'people', { search });
+/** The people's search: the document whose form asks, whose own keys bound the answer, and what was typed. */
+export const peopleSearchKey = (
+  of: AdministrationPeopleDocument,
+  search: string,
+): readonly unknown[] => listKey(ADMINISTRATION_MODULE, 'people', { for: of, search });

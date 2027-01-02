@@ -5,6 +5,7 @@ export {
   requesterRefusal,
   type PlacementProblem,
 } from './placement';
+export { personCopied, type PersonCopy } from './person-copy';
 export { requesterNow, requesterOn, type RequesterCopy } from './requester';
 export {
   administrationPeopleService,

@@ -160,6 +160,7 @@ describe('the reach', () => {
           'administrationWarehouse.create': 'branch',
           'administrationWarehouse.view': 'organization',
         }),
+        'warehouse',
       ),
     ).toEqual([expect.objectContaining({ scope: 'branch', branchId: 'bA' })]);
     expect(
@@ -168,15 +169,35 @@ describe('the reach', () => {
           'administrationWarehouse.create': 'branch',
           'administrationWarehouse.edit': 'organization',
         }),
+        'warehouse',
       ).map((selector) => selector.scope),
     ).toEqual(['branch', 'organization']);
-    expect(peopleScopesOf(ctx({ 'administrationWarehouse.view': 'organization' }))).toEqual([]);
+    expect(
+      peopleScopesOf(ctx({ 'administrationWarehouse.view': 'organization' }), 'warehouse'),
+    ).toEqual([]);
+  });
+
+  it('is of one document’s keys alone: a wider key of another never widens it (P6 plan §4.1)', () => {
+    const both = ctx({
+      'administrationStockIssue.create': 'branch',
+      'administrationWarehouse.edit': 'organization',
+    });
+    expect(peopleScopesOf(both, 'stockIssue').map(({ scope }) => scope)).toEqual(['branch']);
+    expect(peopleScopesOf(both, 'warehouse').map(({ scope }) => scope)).toEqual(['organization']);
+    const issues = ctx({
+      'administrationStockIssue.create': 'branch',
+      'administrationStockIssue.view': 'organization',
+    });
+    expect(peopleScopesOf(issues, 'stockIssue')).toEqual([
+      expect.objectContaining({ scope: 'branch', branchId: 'bA' }),
+    ]);
+    expect(peopleScopesOf(issues, 'warehouse')).toEqual([]);
   });
 
   it('is narrowed by the top bar as each register is', () => {
-    expect(peopleScopesOf(ctx({ 'administrationWarehouse.edit': 'organization' }, 'bB'))).toEqual([
-      expect.objectContaining({ scope: 'branch', branchId: 'bB' }),
-    ]);
+    expect(
+      peopleScopesOf(ctx({ 'administrationWarehouse.edit': 'organization' }, 'bB'), 'warehouse'),
+    ).toEqual([expect.objectContaining({ scope: 'branch', branchId: 'bB' })]);
   });
 });
 
@@ -200,6 +221,22 @@ describe('one person', () => {
     await expect(administrationPeopleService.get('e-X', scopes)).rejects.toBeInstanceOf(
       NotFoundError,
     );
+  });
+
+  it('a form that suggests somebody is told nobody instead, by the same search (P6 plan §4.1)', async () => {
+    mocks.search.mockResolvedValueOnce(page([])).mockResolvedValueOnce(page([listing('E-010')]));
+    expect(await administrationPeopleService.within('e-X', scopes)).toBeNull();
+    expect(await administrationPeopleService.within('e-E-010', scopes)).toMatchObject({
+      employeeId: 'e-E-010',
+      fullNameAr: 'موظف E-010',
+    });
+    expect(mocks.search).toHaveBeenLastCalledWith({
+      employeeIds: ['e-E-010'],
+      status: 'all',
+      anyOfScopes: scopes,
+      page: 1,
+      pageSize: 1,
+    });
   });
 });
 

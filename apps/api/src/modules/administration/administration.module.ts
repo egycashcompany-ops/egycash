@@ -35,7 +35,9 @@
 // requests, as drafts: four of their five keys, their page, their router and their files' authorizer, and
 // what they answer to an item's unit and to a store's retirement (P6 plan §9.1). P6.2 adds their submission
 // and their decision, with the fifth key and the type its chains are written for, and what they tell: the
-// sixth scheduled task, and their desk on senior management's page.
+// sixth scheduled task, and their desk on senior management's page. P6.3 adds the stock issues, as drafts:
+// their first two keys, their page and their router, and what they answer to the request they are written on
+// and to a store's retirement.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -93,6 +95,7 @@ import {
   stockAdjustmentFileAuthorizer,
   stockAdjustmentSweeps,
 } from './warehouses/stock-adjustments/index';
+import { buildAdministrationStockIssuesRouter } from './warehouses/stock-issues/index';
 import {
   buildAdministrationSupplierReturnsRouter,
   supplierReturnFileAuthorizer,
@@ -401,6 +404,25 @@ const materialRequestPermissions = declarePermissions(
   'administration.material-requests',
 );
 
+// Stock issues (P6 plan §9.1; design §6.2): `view` reads the register and a record, fail-closed by the
+// store's branch (§7.2); `create` writes a draft on an approved request of a store of its reach, and changes
+// and cancels one, whoever began it (OD-10 A), without the keys of the requests, and picks the recipient
+// among the people it reaches. Its name says what it will post too.
+const stockIssuePermissions = declarePermissions(
+  'administration',
+  'administrationStockIssue',
+  { en: 'Stock issues', ar: 'أذون الصرف' },
+  [],
+  [
+    { action: 'view', name: { en: 'View stock issues', ar: 'عرض أذون الصرف' } },
+    {
+      action: 'create',
+      name: { en: 'Record and post stock issues', ar: 'تسجيل أذون الصرف وترحيلها' },
+    },
+  ],
+  'administration.stock-issues',
+);
+
 // The procurement policy (P3 plan §9.1; OD-23 A): how many quotations a purchase needs by its value,
 // and who signs the module's papers (P3Q-3). One key for the read and both writes, held at
 // ORGANIZATION scope by its service: one policy serves the whole company.
@@ -434,6 +456,7 @@ export const administrationPermissions: PermissionDef[] = [
   ...supplierReturnPermissions,
   ...stockAdjustmentPermissions,
   ...materialRequestPermissions,
+  ...stockIssuePermissions,
   ...procurementPolicyPermissions,
 ];
 
@@ -523,6 +546,13 @@ export const administrationPages: PageDef[] = [
     sortOrder: 70,
   },
   {
+    id: 'administration.stock-issues',
+    moduleId: 'administration',
+    name: { en: 'Stock issues', ar: 'أذون الصرف' },
+    route: '/administration/stock-issues',
+    sortOrder: 71,
+  },
+  {
     id: 'administration.procurement-policy',
     moduleId: 'administration',
     name: { en: 'Procurement policy', ar: 'سياسة المشتريات' },
@@ -546,7 +576,7 @@ export const administrationModule: ModuleManifest = {
     },
     { prefix: '/administration/items', router: buildAdministrationItemsRouter() },
     { prefix: '/administration/warehouses', router: buildAdministrationWarehousesRouter() },
-    // The keeper picker (§7.8): read-only, over the platform directory.
+    // The box of a store's keeper and of an issue's recipient (§7.8): read-only, over the platform directory.
     { prefix: '/administration/people', router: buildAdministrationPeopleRouter() },
     { prefix: '/administration/suppliers', router: buildAdministrationSuppliersRouter() },
     {
@@ -586,6 +616,10 @@ export const administrationModule: ModuleManifest = {
       prefix: '/administration/material-requests',
       router: buildAdministrationMaterialRequestsRouter(),
     },
+    {
+      prefix: '/administration/stock-issues',
+      router: buildAdministrationStockIssuesRouter(),
+    },
     { prefix: '/administration/reports', router: buildAdministrationReportsRouter() },
     {
       prefix: '/administration/procurement-policy',
@@ -612,6 +646,7 @@ export const administrationModule: ModuleManifest = {
     'administration_opening_balances',
     'administration_stock_adjustments',
     'administration_material_requests',
+    'administration_stock_issues',
     'administration_counters',
   ],
   eventSubscriptions: [],

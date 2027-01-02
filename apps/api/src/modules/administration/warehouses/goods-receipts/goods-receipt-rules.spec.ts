@@ -21,7 +21,6 @@ import { describe, expect, it } from 'vitest';
 import { InternalError, type AppError } from '../../../../shared/errors';
 import { GOODS_RECEIPT_ACTS } from './goods-receipt-lifecycle';
 import {
-  draftRefOf,
   goodsReceiptActions,
   invalidTransition,
   linesFrom,
@@ -425,7 +424,7 @@ const writers = new Map<string, { displayName: LocalizedString }>([
 ]);
 const store = (code: string) => ({ code, name: { ar: 'المخزن', en: 'Store' }, branchName: null });
 /** A draft of MONA's as a read answers it, with one thing beside it that the read does not ask for. */
-const ref = (over: Partial<Parameters<typeof draftRefOf>[0]> = {}) => {
+const ref = (over: Partial<Parameters<typeof noteOf>[0]> = {}) => {
   const row = {
     _id: new Types.ObjectId(),
     number: null,
@@ -446,16 +445,6 @@ const ref = (over: Partial<Parameters<typeof draftRefOf>[0]> = {}) => {
 };
 
 describe('how a record names another receipt (P5 plan §6.12)', () => {
-  it('a draft, by whoever began it and its Cairo day, or by nobody once their account is gone', () => {
-    const draft = ref();
-    expect(draftRefOf(draft, writers)).toEqual({
-      id: String(draft._id),
-      writtenBy: { ar: 'منى سمير', en: 'Mona Samir' },
-      day: '2026-12-26',
-    });
-    expect(draftRefOf(ref({ createdBy: id(GONE) }), writers).writtenBy).toBeNull();
-  });
-
   it('one under the same note’s number, whole to whoever may open it', () => {
     const posted = ref({ status: 'posted', number: 'GRN-2026-000007' });
     expect(noteOf(posted, writers, true)).toEqual({

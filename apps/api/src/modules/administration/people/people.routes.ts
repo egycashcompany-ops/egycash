@@ -3,6 +3,7 @@
 import { Router } from 'express';
 import {
   AdministrationPersonIdParamSchema,
+  AdministrationPersonQuerySchema,
   ListAdministrationPeopleQuerySchema,
 } from '@ecms/contracts';
 import { authenticate } from '../../../platform/auth';
@@ -12,9 +13,11 @@ import { getAdministrationPerson, listAdministrationPeople } from './people.cont
 import { ADMINISTRATION_PEOPLE_GRANTS } from './people.service';
 
 /**
- * `/administration/people` — the keeper picker (§7.8, §19.3), opened by whoever may name a keeper:
- * `administrationWarehouse.create` or `.edit`. A warehouse reader alone has no use for it and does
- * not get it — the warehouse already carries its keeper's summary.
+ * `/administration/people` — the picker of the people a form names (§7.8, §19.3; P6 plan §4.1): a
+ * warehouse's keeper, by `administrationWarehouse.create` or `.edit`, and a stock issue's recipient, by
+ * `administrationStockIssue.create`. `for` says whose, and the answer is within the reach of that
+ * document's own keys. A reader of either alone has no use for it and does not get it — each record
+ * already carries the person it names.
  */
 export const buildAdministrationPeopleRouter = (): Router => {
   const router = Router();
@@ -29,7 +32,10 @@ export const buildAdministrationPeopleRouter = (): Router => {
     '/:employeeId',
     authenticate,
     authorizeAny(...ADMINISTRATION_PEOPLE_GRANTS),
-    validate({ params: AdministrationPersonIdParamSchema }),
+    validate({
+      params: AdministrationPersonIdParamSchema,
+      query: AdministrationPersonQuerySchema,
+    }),
     asyncHandler(getAdministrationPerson),
   );
   return router;

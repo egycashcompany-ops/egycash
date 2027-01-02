@@ -74,6 +74,7 @@ const ROWS = [
   ],
   [BLOCKED, 'departmentId', 'copyMoved', `${P}.refusals.copyMoved`, null],
   [BLOCKED, 'lines.0.issuedQty', 'issued', `${P}.refusals.issued`, null],
+  [BLOCKED, 'issues', 'draft', `${P}.refusals.draftIssue`, null],
   [CHAIN, 'approval', 'noChain', `${P}.refusals.chain.noChain`, null],
   [CHAIN, 'approval', 'unstaffed', `${P}.refusals.chain.unstaffed`, null],
   [CHAIN, 'approval', 'noEligibleApprover', `${P}.refusals.chain.noEligibleApprover`, null],
@@ -170,6 +171,26 @@ describe('its alert', () => {
       ['lines.3.issuedQty', 'issued'],
     );
     expect(materialRefusalAlert(issued, 'ar', t)).toBe(t(`${P}.refusals.issued`));
+  });
+
+  it('says whose draft issues hold its cancel, each as the server names it, set apart from the sentence', () => {
+    const [one, two] = ['منى سمير · 2027-01-02', 'Karim Adel · 2027-01-03'];
+    const held = new ApiError(
+      BLOCKED,
+      'server english',
+      422,
+      [one, two].map((message) => ({ field: 'issues', code: 'draft', message })),
+    );
+    const key = `${P}.refusals.draftIssue`;
+    expect(materialRefusalWords(held)).toEqual([
+      { key, place: null, said: one },
+      { key, place: null, said: two },
+    ]);
+    // A name and a day: without the isolate, the line's direction would reorder them.
+    const says = materialRefusalAlert(held, 'ar', t);
+    expect(says).toBe([one, two].map((by) => t(key, { issue: `\u2068${by}\u2069` })).join('\n'));
+    expect(says).toContain(`\u2068${one}\u2069`);
+    expect(says).not.toContain('{{');
   });
 
   it('leaves out what its screen says beside a box, and says the code’s own where nothing is left', () => {

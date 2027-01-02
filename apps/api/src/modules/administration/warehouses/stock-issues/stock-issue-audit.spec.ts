@@ -1,0 +1,168 @@
+// An issue's trail (P6 plan §10.1, §10.2): the literal ref the realtime registry scans for; a `create` row of
+// its facts, its lines summarized, with no name of a person among them; an `update` row of what an edit
+// changed, and nothing at all — no row, no signal — for a save that changed none; a `cancel` row; and after
+// each row one `update` signal of the issue and one of its REQUEST, each carrying the store's branch, which a
+// branch's room hears and the audit row alone never reaches. The platform's audit and realtime mocked.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Types } from 'mongoose';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AdministrationStockIssueDoc } from './stock-issue.model';
+
+const mocks = vi.hoisted(() => ({ record: vi.fn(), publish: vi.fn(), signalRequest: vi.fn() }));
+vi.mock('../../../../platform/audit', () => ({ auditService: { record: mocks.record } }));
+vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: mocks.publish }));
+// The index loads the whole feature; its one signal is all the trail asks of it.
+vi.mock('../material-requests/index', () => ({ signalMaterialRequest: mocks.signalRequest }));
+
+const {
+  auditStockIssueCancelled,
+  auditStockIssueCreated,
+  auditStockIssueEdited,
+  stockIssueEntityRef,
+  stockIssueSnapshot,
+} = await import('./stock-issue-audit');
+
+const ISSUE = '64a0000000000000000000d9';
+const REQUEST = '64a0000000000000000000f1';
+const BRANCH = '64a0000000000000000000b1';
+const PIECE = '64a0000000000000000000e1';
+const [HALA, OMAR] = ['64a0000000000000000000c1', '64a0000000000000000000c2'];
+/** Two lines of its request, which can be of one item. */
+const [ASKED, ASKED_TOO] = ['64a0000000000000000000a1', '64a0000000000000000000a2'];
+
+const line = (over: object = {}) => ({
+  _id: new Types.ObjectId(),
+  mrLineId: new Types.ObjectId(ASKED),
+  itemId: new Types.ObjectId(),
+  itemCode: 'ITM-00001',
+  itemName: { ar: 'ورق تصوير', en: 'Copy paper' },
+  unitId: new Types.ObjectId(PIECE),
+  unitName: null,
+  qty: 3,
+  returnedQty: 0,
+  notes: null,
+  ...over,
+});
+const LINE_FACTS = {
+  mrLineId: ASKED,
+  itemCode: 'ITM-00001',
+  unitId: PIECE,
+  qty: 3,
+  notes: null,
+};
+/** The fields an issue's trail reads, with those beside them that must never reach it. */
+const stockIssue = (over: object = {}): AdministrationStockIssueDoc =>
+  ({
+    _id: new Types.ObjectId(ISSUE),
+    number: null,
+    status: 'draft',
+    branchId: new Types.ObjectId(BRANCH),
+    warehouse: { code: 'WH-01', name: { ar: 'الرئيسي', en: 'Main' }, branchName: null },
+    materialRequestId: new Types.ObjectId(REQUEST),
+    materialRequestNumber: 'MR-2026-000004',
+    department: { departmentId: new Types.ObjectId(), departmentName: null },
+    recipientEmployeeId: new Types.ObjectId(HALA),
+    recipientName: 'هالة عادل',
+    recipient: { employeeCode: 'E-7' },
+    notes: null,
+    lines: [line()],
+    ...over,
+  }) as unknown as AdministrationStockIssueDoc;
+
+const recorded = () => mocks.record.mock.calls.map(([entry]) => entry as Record<string, unknown>);
+const ref = { moduleId: 'administration', entityType: 'stockIssue', entityId: ISSUE };
+/** Exactly one row, of the issue, and then its signal and its request's, both on the store's branch. */
+const oneRow = (action: string, changes: unknown[]) => {
+  expect(recorded()).toEqual([{ entityRef: ref, action, changes }]);
+  const at = expect.stringMatching(/^\d{4}-\d\d-\d\dT/) as string;
+  expect(mocks.publish.mock.calls).toEqual([
+    [{ entityRef: ref, action: 'update', branchId: BRANCH, at }],
+  ]);
+  expect(mocks.signalRequest.mock.calls).toEqual([[REQUEST, BRANCH]]);
+  for (const told of [mocks.publish, mocks.signalRequest]) {
+    expect(mocks.record.mock.invocationCallOrder[0]).toBeLessThan(
+      told.mock.invocationCallOrder[0] ?? 0,
+    );
+  }
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+});
+
+it('is the literal pair the realtime registry’s scan reads', () => {
+  expect(stockIssueEntityRef(ISSUE)).toEqual(ref);
+  const source = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), 'stock-issue-audit.ts'),
+    'utf8',
+  );
+  expect(source).toContain("entityType: 'stockIssue',");
+});
+
+it('compares the issue’s facts, its lines summarized: whom it is for by their id, and no name (§10.1)', () => {
+  expect(stockIssueSnapshot(stockIssue())).toEqual({
+    number: null,
+    status: 'draft',
+    branchId: BRANCH,
+    warehouse: 'WH-01',
+    materialRequest: 'MR-2026-000004',
+    recipientEmployeeId: HALA,
+    notes: null,
+    lines: [LINE_FACTS],
+  });
+});
+
+describe('the rows', () => {
+  it('a create says what it holds', async () => {
+    await auditStockIssueCreated(stockIssue({ notes: 'يستلم صباحًا' }));
+    oneRow('create', [
+      { field: 'status', old: null, new: 'draft' },
+      { field: 'branchId', old: null, new: BRANCH },
+      { field: 'warehouse', old: null, new: 'WH-01' },
+      { field: 'materialRequest', old: null, new: 'MR-2026-000004' },
+      { field: 'recipientEmployeeId', old: null, new: HALA },
+      { field: 'notes', old: null, new: 'يستلم صباحًا' },
+      { field: 'lines', old: null, new: [LINE_FACTS] },
+    ]);
+  });
+
+  it('an edit says what it changed, and a save that changed no fact says nothing', async () => {
+    const before = stockIssue({ notes: 'للمراجعة' });
+    // The store and the recipient were called otherwise by then: their own facts, not the issue's.
+    const refreshed = stockIssue({
+      notes: 'للمراجعة',
+      warehouse: { code: 'WH-01', name: { ar: 'المركزي', en: 'Central' }, branchName: null },
+      recipientName: 'هالة عادل حسن',
+    });
+    await auditStockIssueEdited(before, refreshed);
+    expect(mocks.record).not.toHaveBeenCalled();
+    expect(mocks.publish).not.toHaveBeenCalled();
+    expect(mocks.signalRequest).not.toHaveBeenCalled();
+
+    const changed = { qty: 2, notes: 'الرف 2' };
+    await auditStockIssueEdited(
+      before,
+      stockIssue({ recipientEmployeeId: new Types.ObjectId(OMAR), lines: [line(changed)] }),
+    );
+    oneRow('update', [
+      { field: 'recipientEmployeeId', old: HALA, new: OMAR },
+      { field: 'notes', old: 'للمراجعة', new: null },
+      { field: 'lines', old: [LINE_FACTS], new: [{ ...LINE_FACTS, ...changed }] },
+    ]);
+  });
+
+  it('an edit that names the request’s other line of the same item says which, all else as it was', async () => {
+    const moved = line({ mrLineId: new Types.ObjectId(ASKED_TOO) });
+    await auditStockIssueEdited(stockIssue(), stockIssue({ lines: [moved] }));
+    oneRow('update', [
+      { field: 'lines', old: [LINE_FACTS], new: [{ ...LINE_FACTS, mrLineId: ASKED_TOO }] },
+    ]);
+  });
+
+  it('a cancel says the status it left, and no reason', async () => {
+    await auditStockIssueCancelled(stockIssue(), stockIssue({ status: 'cancelled' }));
+    oneRow('cancel', [{ field: 'status', old: 'draft', new: 'cancelled' }]);
+  });
+});

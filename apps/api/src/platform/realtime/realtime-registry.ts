@@ -338,6 +338,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'administration.supplierReturn': { permission: 'administrationSupplierReturn.view' },
   // Material requests (P6 plan §10.1), by the branch of their requesters, which is their stores' too.
   'administration.materialRequest': { permission: 'administrationMaterialRequest.view' },
+  // Stock issues (P6 plan §10.1), by their stores' branches. A draft one signals its request too.
+  'administration.stockIssue': { permission: 'administrationStockIssue.view' },
 
   // ── Compliance and Risks ───────────────────────────────────────────────────
   // The files shelf (docs/12-planning/compliance-files-design.md §9): a folder's and a file's

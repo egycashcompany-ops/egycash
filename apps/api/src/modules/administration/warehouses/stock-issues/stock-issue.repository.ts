@@ -1,0 +1,158 @@
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
+import {
+  POSTING_CONTENT_EDITABLE,
+  POSTING_HOLDS_WAREHOUSE,
+  POSTING_STANDS,
+  type AdministrationPostingGuardSet,
+} from '@ecms/contracts';
+import { BaseRepository } from '../../../../shared/base/base.repository';
+import { branchScopeMatch } from '../../../../shared/base/branch-scope';
+import { type ScopeSelector } from '../../../../shared/types';
+import { collectionReady } from '../../shared/collection-ready';
+import {
+  highestNumberPipeline,
+  numberFloorFrom,
+  type DocumentNumberSeries,
+} from '../../shared/document-number';
+import { statusesWhere } from '../../shared/lifecycle';
+import { invalidTransition } from './stock-issue-rules';
+import {
+  AdministrationStockIssueModel,
+  type AdministrationStockIssueDoc,
+  type AdministrationStockIssueLineSub,
+} from './stock-issue.model';
+
+/** An issue as its request asks after it: which, whose and when, for whom, and what of each line. */
+export type StockIssueRef = Pick<
+  AdministrationStockIssueDoc,
+  | '_id'
+  | 'number'
+  | 'status'
+  | 'branchId'
+  | 'recipientName'
+  | 'postedAt'
+  | 'createdBy'
+  | 'createdAt'
+> & { lines: Pick<AdministrationStockIssueLineSub, 'mrLineId' | 'qty'>[] };
+
+class AdministrationStockIssueRepository extends BaseRepository<AdministrationStockIssueDoc> {
+  /** Awaited before every write: `ux_number` is what two postings taking one number would meet. */
+  readonly ensureCollection = collectionReady(AdministrationStockIssueModel);
+
+  constructor() {
+    super(AdministrationStockIssueModel, { branchField: 'branchId' }); // its store's branch's document (§9.3)
+  }
+
+  /**
+   * Every scoped read and write through the shared fail-closed rule (design §7.2), as a receipt's: a
+   * department- or section-scoped grant is narrowed to its branch, never widened to the company, and
+   * `own` reads nothing. A read without a selector is the system's own and is not narrowed.
+   */
+  protected override scopeFilter(
+    selector: ScopeSelector | undefined,
+  ): QueryFilter<AdministrationStockIssueDoc> {
+    if (selector === undefined) return {};
+    // The shared rule answers a plain filter over `branchId`; this collection's field is that name.
+    return branchScopeMatch(selector) as QueryFilter<AdministrationStockIssueDoc>;
+  }
+
+  /** Content moves only while the issue is a draft: it rides in the same atomic write as an edit. */
+  protected override writeConditions(): QueryFilter<AdministrationStockIssueDoc> {
+    return { status: { $in: statusesWhere(POSTING_CONTENT_EDITABLE) } };
+  }
+
+  /** A write the draft condition excluded: the real reason, before a stale version is reported. */
+  protected override assertWritable(current: AdministrationStockIssueDoc): void {
+    if (!POSTING_CONTENT_EDITABLE[current.status]) throw invalidTransition(current.status);
+  }
+
+  /**
+   * An act that moves the status (design §5.1.3, C): ONE write whose filter holds the version the act
+   * was judged at and the guard set it starts from, so an act that lands first makes it miss. Null when
+   * it matched nothing; the caller re-reads to say why.
+   */
+  async moveStatus(
+    id: string,
+    read: { version: number; from: AdministrationPostingGuardSet },
+    set: Partial<AdministrationStockIssueDoc>,
+    by: string,
+    scope: ScopeSelector,
+    session?: ClientSession,
+  ): Promise<AdministrationStockIssueDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(scope, {
+          _id: new Types.ObjectId(id),
+          __v: read.version,
+          status: { $in: statusesWhere(read.from) },
+        }),
+        { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
+        { returnDocument: 'after', session: session ?? null },
+      )
+      .lean<AdministrationStockIssueDoc>()
+      .exec();
+  }
+
+  /** The highest number the series already gave, deleted rows included, or 0: its counter's floor. */
+  async highestNumber(series: DocumentNumberSeries): Promise<number> {
+    const rows = await this.model
+      .aggregate<{ top?: unknown }>(highestNumberPipeline(series))
+      .exec();
+    return numberFloorFrom(series, rows);
+  }
+
+  /** Whether a draft is written on a store (OD-70 B): a retirement waits for it. */
+  async namesWarehouse(warehouseId: string): Promise<boolean> {
+    if (!Types.ObjectId.isValid(warehouseId)) return false;
+    return this.exists({
+      warehouseId: new Types.ObjectId(warehouseId),
+      status: { $in: statusesWhere(POSTING_HOLDS_WAREHOUSE) },
+    });
+  }
+
+  // ── What its request asks, whoever asks. Served by `ix_mr` ──
+
+  /** What stands on a request, a draft or posted, the oldest first: its page lists them (P6 plan §4.1). */
+  async standingOn(materialRequestId: string): Promise<StockIssueRef[]> {
+    return this.refsOn(materialRequestId, POSTING_STANDS);
+  }
+
+  /**
+   * The drafts of a request, the oldest first: told beside a draft of it, and asked by the acts that end it,
+   * on their own session (P6 plan §7.5).
+   */
+  async draftsOn(materialRequestId: string, session?: ClientSession): Promise<StockIssueRef[]> {
+    return this.refsOn(materialRequestId, POSTING_CONTENT_EDITABLE, session);
+  }
+
+  private async refsOn(
+    materialRequestId: string,
+    among: AdministrationPostingGuardSet,
+    session?: ClientSession,
+  ): Promise<StockIssueRef[]> {
+    return this.model
+      .find(
+        this.baseFilter(undefined, {
+          materialRequestId: new Types.ObjectId(materialRequestId),
+          status: { $in: statusesWhere(among) },
+        }),
+      )
+      .select({
+        number: 1,
+        status: 1,
+        branchId: 1,
+        recipientName: 1,
+        postedAt: 1,
+        createdBy: 1,
+        createdAt: 1,
+        'lines.mrLineId': 1,
+        'lines.qty': 1,
+      })
+      .sort({ createdAt: 1, _id: 1 })
+      .session(session ?? null)
+      .lean<StockIssueRef[]>()
+      .exec();
+  }
+}
+
+export const administrationStockIssueRepository = new AdministrationStockIssueRepository();

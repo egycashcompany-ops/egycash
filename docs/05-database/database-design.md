@@ -884,7 +884,7 @@ Their indexes are built at boot (`modules/executive/executive-indexes.ts`), in e
   the day it was written.
 - `{ subjectId: 1, createdAt: -1 }`.
 
-## 4D. Administrative Affairs — purchase orders, the stock ledger and material requests
+## 4D. Administrative Affairs — purchase orders, the stock ledger, material requests and stock issues
 
 Module `administration` ([design](../12-planning/administration-module-design.md) §2.5, §2.6; the fields one
 by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6,
@@ -1113,6 +1113,36 @@ prefixed `administration_` and their indexes are built at boot
   `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ departmentId: 1, status: 1 }` a department's;
   `{ requesterUserId: 1, createdAt: -1 }` what one person asked for; `{ warehouseId: 1, status: 1, issueStatus: 1 }`
   what asks a store; `{ status: 1, issueStatus: 1 }` the company's.
+
+### administration_stock_issues
+```
+{ number: 'ISS-YYYY-NNNNNN'|null, businessDate|null, status: draft|posted|cancelled,
+  warehouseId, warehouse (snapshot), branchId, branch (snapshot),
+  materialRequestId, materialRequestNumber, department: { departmentId (reference only), departmentName|null },
+  recipientEmployeeId, recipientName, recipient (snapshot), notes|null,
+  lines: [{ _id, mrLineId, itemId, itemCode, itemName, unitId, unitName|null, qty, returnedQty, notes|null }],
+  signedCopy|null, printCount, lastPrintedAt|null,
+  postedAt|null, postedByUserId|null, postedByName|null, keeperEmployeeId|null, keeperName|null,
+  cancelledAt|null, cancelledByUserId|null, + base fields }
+```
+- What a store gives out of one approved material request, into one person's hands. Since P6.3 an issue is written,
+  edited and cancelled as a draft; what its posting, its paper and its returns write is in the collection already, null
+  or zero, until the slices that write it.
+- A draft moves nothing and keeps nothing back of its request, so several may stand on one request and name the same
+  line. What is left of each line is asked when its lines are saved.
+- `materialRequestId` is named at the create and never changes, and with it the store, the department and the request's
+  number. `branchId` is the store's branch, the one scope field; `department.departmentId` scopes nothing.
+- A line is of the request's line, `mrLineId`, once in an issue: its item and its unit are that line's, whatever the
+  item is now. `qty` is a whole number from 1.
+- The store's name is copied again by each edit of a draft. The recipient's name, code, job title and department are
+  HR's as of the save that named them; HR's permanent delete of a person rewrites the names and leaves the id beside
+  them.
+- While an issue is a draft its request is not cancelled and its store does not retire. A draft whose request ended all
+  the same, by an act that met its create, is not edited; it is cancelled.
+- `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the posting.
+  `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in a
+  store; `{ materialRequestId: 1 }` what stands on a request; `{ recipientEmployeeId: 1, postedAt: -1 }` what one
+  person took; `{ 'department.departmentId': 1, postedAt: -1 }` what one department was given.
 
 ## 4E. Marketing and Contracts — clients, lists, the branches' areas, contracts and prices
 

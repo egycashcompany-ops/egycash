@@ -1,9 +1,11 @@
 // A material request's pure rules (P6 plan §4.2, §4.4): the store it may ask, what its lines may name, what
-// it still lacks for its approvers, who may end it, over its own table, and what its record offers each
-// reader, a held-back act in the words its own route would answer. No database and no clock.
+// it still lacks for its approvers, who may end it, over its own table, what a stock issue may take of it,
+// and what its record offers each reader, a held-back act in the words its own route would answer. No
+// database and no clock.
 import {
   ADMINISTRATION_MATERIAL_REQUEST_STATUSES,
   ErrorCodes,
+  MR_ISSUABLE,
   type AdministrationMaterialRequestStatus,
 } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
@@ -11,9 +13,12 @@ import { type AppError } from '../../../../shared/errors';
 import {
   cancelAuthorityRefusal,
   cancelRuleRefusal,
+  draftIssuesRefusal,
   draftLinesRefusal,
   invalidTransition,
   issuedRefusal,
+  issuingProblems,
+  leftToIssueOf,
   materialRequestActions,
   otherBranchRefusal,
   submitProblem,
@@ -146,6 +151,89 @@ it('once something of it was issued, it is not cancelled whole: each such line i
   });
 });
 
+it('while a stock issue of it is in draft it is not ended: each is told by who wrote it and the day (P6 plan §7.5)', () => {
+  expect(draftIssuesRefusal([])).toBeNull();
+  const refusal = draftIssuesRefusal([
+    { writtenBy: 'منى سمير', day: '2027-01-02' },
+    { writtenBy: '—', day: '2027-01-03' },
+  ]);
+  expect(answer(refusal)).toEqual({
+    code: BLOCKED,
+    status: 422,
+    details: ['issues:draft', 'issues:draft'],
+  });
+  expect(refusal?.details?.map((detail) => detail.message)).toEqual([
+    'منى سمير · 2027-01-02',
+    '— · 2027-01-03',
+  ]);
+});
+
+describe('what a stock issue may take of it (P6 plan §4.4, §7.4)', () => {
+  const [A, B, C] = ['64a0000000000000000000aa', '64a0000000000000000000bb', 'c'];
+  const lines = [
+    { _id: A, qty: 10, issuedQty: 4, cancelledQty: 1 },
+    { _id: B, qty: 3, issuedQty: 0, cancelledQty: 0 },
+    { _id: C, qty: 2, issuedQty: 1, cancelledQty: 1 },
+  ];
+  const approved = { status: 'approved' as const, lines };
+  const problems = (
+    sent: { mrLineId: string; qty: number }[],
+    request: Parameters<typeof issuingProblems>[0] = approved,
+  ) => issuingProblems(request, sent).map((d) => `${d.field ?? ''}:${d.code}`);
+
+  it('is what was asked less what was given and what was cancelled, and nothing unless it is approved', () => {
+    expect([...leftToIssueOf(approved)]).toEqual([
+      [A, 5],
+      [B, 3],
+      [C, 0],
+    ]);
+    for (const status of ADMINISTRATION_MATERIAL_REQUEST_STATUSES) {
+      if (MR_ISSUABLE[status]) continue;
+      expect([...leftToIssueOf({ status, lines }).values()], status).toEqual([0, 0, 0]);
+      // Said once, whatever the lines are.
+      expect(problems([{ mrLineId: 'x', qty: 99 }], { status, lines }), status).toEqual([
+        'materialRequestId:notIssuable',
+      ]);
+    }
+  });
+
+  it('takes what is left and no more, line by line, and no line at all is no problem of the request', () => {
+    expect(problems([])).toEqual([]);
+    expect(
+      problems([
+        { mrLineId: A, qty: 5 },
+        { mrLineId: B, qty: 1 },
+      ]),
+    ).toEqual([]);
+    const over = issuingProblems(approved, [
+      { mrLineId: B, qty: 3 },
+      { mrLineId: A, qty: 6 },
+      { mrLineId: C, qty: 1 },
+    ]);
+    // What is left is the message: the screen says it beside the line.
+    expect(over).toEqual([
+      { field: 'lines.1.qty', code: 'qtyTooLarge', message: '5' },
+      { field: 'lines.2.qty', code: 'qtyTooLarge', message: '0' },
+    ]);
+  });
+
+  it('refuses a line that is not the request’s and one named twice, at their places, and asks neither its quantity', () => {
+    expect(
+      problems([
+        { mrLineId: '64a0000000000000000000ff', qty: 99 },
+        { mrLineId: A, qty: 1 },
+        // An id is the same in capitals.
+        { mrLineId: A.toUpperCase(), qty: 99 },
+        { mrLineId: B, qty: 4 },
+      ]),
+    ).toEqual([
+      'lines.0.mrLineId:unknownLine',
+      'lines.2.mrLineId:duplicateLine',
+      'lines.3.qty:qtyTooLarge',
+    ]);
+  });
+});
+
 describe('who may end it, over its own table', () => {
   const sent = {
     authority: 'cancel' as const,
@@ -202,6 +290,7 @@ describe('what the record offers (P6 plan §4.4)', () => {
   const APPROVE = 'administrationMaterialRequest.approve';
   const CANCEL = 'administrationMaterialRequest.cancel';
   const OVERRIDE = 'approval.override';
+  const ISSUE = 'administrationStockIssue.create';
   const [MINE, STEPPING_IN] = [
     { viewerMayDecide: true, viewerMayOverride: false },
     { viewerMayDecide: false, viewerMayOverride: true },
@@ -220,6 +309,8 @@ describe('what the record offers (P6 plan §4.4)', () => {
       covers: () => true,
       loads: () => true,
       viewReads: true,
+      reachesStore: () => true,
+      draftIssue: false,
       trail: null,
       ...over,
     }).map((act) => `${act.key}: ${act.enabled ? act.permission : String(act.reason)}`);
@@ -313,6 +404,39 @@ describe('what the record offers (P6 plan §4.4)', () => {
     expect(offered([VIEW, CANCEL], issued)).toEqual([]);
   });
 
+  it('while a stock issue of it is in draft, its cancel waits for the store to let that go', () => {
+    const drafted = { status: 'approved', draftIssue: true } as const;
+    expect(offered([VIEW, CANCEL], drafted)).toEqual(['cancel: draftIssue']);
+    // What the reader lacks is said first, as the route refuses it.
+    expect(offered([VIEW, CANCEL], { ...drafted, covers: () => false })).toEqual([
+      'cancel: outOfReach',
+    ]);
+  });
+
+  it('once approved, whoever gives out of its store issues it, whatever is in draft or was issued', () => {
+    const approved = { status: 'approved', userId: 'u2' } as const;
+    expect(offered([ISSUE], approved)).toEqual([`issue: ${ISSUE}`]);
+    expect(offered([ISSUE], { ...approved, draftIssue: true })).toEqual([`issue: ${ISSUE}`]);
+    expect(offered([ISSUE], { ...approved, lines: [{ issuedQty: 1 }] })).toEqual([
+      `issue: ${ISSUE}`,
+    ]);
+    // The store's branch alone is asked: no key of requests, and not the request's department.
+    expect(
+      offered([ISSUE], {
+        ...approved,
+        covers: () => false,
+        loads: () => false,
+        viewReads: false,
+      }),
+    ).toEqual([`issue: ${ISSUE}`]);
+    expect(offered([ISSUE], { ...approved, reachesStore: () => false })).toEqual([
+      'issue: outOfReach',
+    ]);
+    for (const status of ['draft', 'pendingApproval', 'closed'] as const) {
+      expect(offered([ISSUE], { ...approved, status }), status).toEqual([]);
+    }
+  });
+
   it('offers nothing of one that has ended', () => {
     const ended = ADMINISTRATION_MATERIAL_REQUEST_STATUSES.filter(
       (status) => !['draft', 'pendingApproval', 'approved'].includes(status),
@@ -320,7 +444,7 @@ describe('what the record offers (P6 plan §4.4)', () => {
     expect(ended).toHaveLength(3);
     for (const status of ended) {
       expect(
-        offered([VIEW, CREATE, EDIT, APPROVE, OVERRIDE, CANCEL], { status, trail: MINE }),
+        offered([VIEW, CREATE, EDIT, APPROVE, OVERRIDE, CANCEL, ISSUE], { status, trail: MINE }),
         status,
       ).toEqual([]);
     }

@@ -32,7 +32,7 @@ export const registerMaterialRequestDesk = (): void =>
         const trail = await administrationMaterialRequestService.trailFor(doc, ctx);
         if (trail === null || !waitsOnManagement(trail)) return [];
         const decide = administrationMaterialRequestService
-          .actionsFor(doc, ctx, trail, false)
+          .actionsFor(doc, ctx, { trail, viewReads: false, draftIssue: false })
           .find((action) => action.key === 'decide');
         const id = String(doc._id);
         return [

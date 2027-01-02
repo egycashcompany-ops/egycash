@@ -21,6 +21,7 @@ const {
   notifyApproved,
   notifyAwaitingDecision,
   notifyCancelled,
+  notifyReadyToIssue,
   notifyRejected,
   notifyReturned,
   notifyStuck,
@@ -160,6 +161,23 @@ describe('whoever asked for it', () => {
   });
 });
 
+describe('whoever gives it out (P6.3)', () => {
+  it('approved: the issues’ key in its store’s branch, held in the platform’s own words, and nobody by name', async () => {
+    await notifyReadyToIssue(sent());
+    expect(mocks.notify.mock.calls).toEqual([
+      [
+        {
+          template: 'administration.materialRequest.readyToIssue',
+          // Not its department: a keeper is the branch's.
+          to: { permission: 'administrationStockIssue.create', scope: 'branch', branchId: BRANCH },
+          ...said,
+        },
+      ],
+    ]);
+    expect(mocks.holders).not.toHaveBeenCalled();
+  });
+});
+
 describe('nobody can decide it', () => {
   it('tells the override’s holders who can open it, less whoever asked for it; a decider of the round is told, for they may still return it', async () => {
     holding({
@@ -213,6 +231,7 @@ describe('what never undoes an act, and what fails a run', () => {
     ['awaiting', () => notifyAwaitingDecision(sent(), [APPROVER])],
     ['cancelled', () => notifyCancelled(sent(), [APPROVER])],
     ['approved', () => notifyApproved(sent())],
+    ['ready to issue', () => notifyReadyToIssue(sent())],
     ['rejected', () => notifyRejected(sent())],
     ['returned', () => notifyReturned(sent())],
     ['cancelled unissued', () => notifyUnissuedCancelled(sent(), DIRECTOR)],
@@ -250,6 +269,7 @@ describe('what never undoes an act, and what fails a run', () => {
     await notifyAwaitingDecision(draft, [APPROVER]);
     await notifyCancelled(draft, [APPROVER]);
     await notifyApproved(draft);
+    await notifyReadyToIssue(draft);
     await notifyRejected(draft);
     await notifyReturned(draft);
     await notifyUnissuedCancelled(draft, DIRECTOR);

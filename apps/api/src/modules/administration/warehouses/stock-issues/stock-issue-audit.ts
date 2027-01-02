@@ -1,0 +1,93 @@
+// What a stock issue's writes leave behind, after the write (design §10.1–§10.2; P6 plan §10.1, §10.2): one
+// audit row per act, then one `update` signal WITH its store's branch — the audit row announces itself to the
+// organization-wide room only, since it names no branch, and a keeper whose key is a branch's joins that
+// branch's room. The goods receipt's shape. A draft signals its REQUEST too: it holds back that request's
+// cancel, and the request's page lists it. It is no event and no notice.
+import { type AuditChange } from '@ecms/contracts';
+import { auditService } from '../../../../platform/audit';
+import { publishAuditedChange } from '../../../../platform/realtime';
+import { diffChanges } from '../../../../shared/utils/diff';
+import { signalMaterialRequest } from '../material-requests/index';
+import type { AdministrationStockIssueDoc } from './stock-issue.model';
+
+/** The audited issue — a LITERAL pair, so the realtime registry's scan can classify it. */
+export const stockIssueEntityRef = (id: string) => ({
+  moduleId: 'administration',
+  entityType: 'stockIssue',
+  entityId: id,
+});
+
+/**
+ * The issue's facts as the trail compares them (design §10.1: lines summarized): the request it answers, whom
+ * it is for, by their id, and each line as the request's line that it gives out, by its id, for a request can
+ * ask one item twice; its item's code, the unit, by its id, its quantity and its note. The snapshots' names
+ * are left out: they are the store's, the department's and HR's, whose permanent delete never rewrites the
+ * trail.
+ */
+export const stockIssueSnapshot = (doc: AdministrationStockIssueDoc): Record<string, unknown> => ({
+  number: doc.number,
+  status: doc.status,
+  branchId: String(doc.branchId),
+  warehouse: doc.warehouse.code,
+  materialRequest: doc.materialRequestNumber,
+  recipientEmployeeId: String(doc.recipientEmployeeId),
+  notes: doc.notes,
+  lines: doc.lines.map(({ mrLineId, itemCode, unitId, qty, notes }) => ({
+    mrLineId: String(mrLineId),
+    itemCode,
+    unitId: String(unitId),
+    qty,
+    notes,
+  })),
+});
+
+/** The issue's topic, WITH its branch: the organization room and that branch's room both. */
+export const signalStockIssue = (id: string, branchId: string): void => {
+  publishAuditedChange({
+    entityRef: stockIssueEntityRef(id),
+    action: 'update',
+    at: new Date().toISOString(),
+    branchId,
+  });
+};
+
+/** One row of an act on a draft, then its signals: the issue's, and its request's, which is of one branch with it. */
+const recordDraftAct = async (
+  after: AdministrationStockIssueDoc,
+  action: 'create' | 'update' | 'cancel',
+  changes: AuditChange[],
+): Promise<void> => {
+  const id = String(after._id);
+  const branchId = String(after.branchId);
+  await auditService.record({ entityRef: stockIssueEntityRef(id), action, changes });
+  signalStockIssue(id, branchId);
+  signalMaterialRequest(String(after.materialRequestId), branchId);
+};
+
+export const auditStockIssueCreated = async (doc: AdministrationStockIssueDoc): Promise<void> => {
+  await recordDraftAct(doc, 'create', diffChanges({}, stockIssueSnapshot(doc)));
+};
+
+/**
+ * A draft edited: one `update` row and its signals — and nothing at all when the facts the trail compares
+ * did not change (design §10.2), a save that only refreshed a name.
+ */
+export const auditStockIssueEdited = async (
+  before: AdministrationStockIssueDoc,
+  after: AdministrationStockIssueDoc,
+): Promise<void> => {
+  const changes = diffChanges(stockIssueSnapshot(before), stockIssueSnapshot(after));
+  if (changes.length > 0) await recordDraftAct(after, 'update', changes);
+};
+
+/** A draft cancelled: one `cancel` row. It gives no reason, for a draft has told nobody. */
+export const auditStockIssueCancelled = async (
+  before: AdministrationStockIssueDoc,
+  after: AdministrationStockIssueDoc,
+): Promise<void> => {
+  await recordDraftAct(
+    after,
+    'cancel',
+    diffChanges({ status: before.status }, { status: after.status }),
+  );
+};

@@ -11,6 +11,7 @@ import {
   MR_APPROVAL_PENDING,
   MR_CANCELLABLE,
   MR_CONTENT_EDITABLE,
+  MR_ISSUABLE,
   type AdministrationMaterialRequestStatus,
 } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
@@ -133,7 +134,7 @@ describe('the table (P6 plan §7.2)', () => {
 });
 
 describe('the acts the record offers (P6 plan §4.4)', () => {
-  it('are the contract’s, each from where its rows start, a draft’s edit beside them, under its route’s key', () => {
+  it('are the contract’s, each from where its rows start, a draft’s edit and the issue of it beside them, under its route’s key', () => {
     expect(MATERIAL_REQUEST_ACTS.map((act) => act.key)).toEqual([
       ...ADMINISTRATION_MATERIAL_REQUEST_ACTIONS,
     ]);
@@ -142,6 +143,8 @@ describe('the acts the record offers (P6 plan §4.4)', () => {
     ];
     for (const { key, from } of MATERIAL_REQUEST_ACTS) {
       if (key === 'edit') expect(from).toEqual(statusesWhere(MR_CONTENT_EDITABLE));
+      // It begins a document of its own, and moves nothing of the request.
+      else if (key === 'issue') expect(from).toEqual(statusesWhere(MR_ISSUABLE));
       else if (key === 'withdraw') {
         expect(from).toEqual(startsOf((row) => row.ownWithdrawal === true));
       } else expect(from, key).toEqual(startsOf((row) => row.action === key));
@@ -153,6 +156,8 @@ describe('the acts the record offers (P6 plan §4.4)', () => {
       return: 'administrationMaterialRequest.approve',
       cancel: 'administrationMaterialRequest.cancel',
       withdraw: 'administrationMaterialRequest.view',
+      // The stock issue's own key, which its form asks.
+      issue: 'administrationStockIssue.create',
     });
   });
 });

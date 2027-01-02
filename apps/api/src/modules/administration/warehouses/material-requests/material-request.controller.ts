@@ -37,13 +37,14 @@ const detail = async (
   doc: AdministrationMaterialRequestDoc,
   ctx: AuthContext,
 ): Promise<AdministrationMaterialRequestDetailDto> => {
-  const [record, scanStates, trail, viewReads] = await Promise.all([
+  const [record, scanStates, trail, viewReads, draftIssue] = await Promise.all([
     service.recordOf(doc),
     attachments.scanStates(ctx, doc),
     service.trailFor(doc, ctx),
     service.viewReads(doc, ctx),
+    service.draftIssue(doc),
   ]);
-  const actions = service.actionsFor(doc, ctx, trail, viewReads);
+  const actions = service.actionsFor(doc, ctx, { trail, viewReads, draftIssue });
   return toAdministrationMaterialRequestDetailDto(doc, { ...record, scanStates, trail }, actions);
 };
 

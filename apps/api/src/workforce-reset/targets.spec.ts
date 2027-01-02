@@ -97,6 +97,7 @@ describe('what the classification decides', () => {
     ['administration_goods_receipts', 'what a store took in of a purchase order'],
     ['administration_supplier_returns', 'what a store gave back of a goods receipt'],
     ['administration_material_requests', 'what a department asked its store for'],
+    ['administration_stock_issues', 'what a store gave out of a material request'],
     ['compliance_folders', 'the department’s shelf'],
     ['compliance_document_access', 'evidence of who opened a compliance file'],
     ['compliance_list_entries', 'the department’s screening list'],

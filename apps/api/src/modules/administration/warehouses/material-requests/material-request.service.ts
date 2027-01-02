@@ -1,12 +1,15 @@
 // A material request's acts (P6 plan §4, §7.2): its draft, made, edited and submitted by its requester
 // alone; its decisions and its return for amendment; its cancel, and its requester's own withdrawal. Who may
 // reach it is judged as on a purchase request, whose road it walks: the key's scope finds it, the key must
-// cover its department, and a draft is its requester's own. What the store gives out of it comes with the
-// issues.
+// cover its department, and a draft is its requester's own. What the store gives out of it is the stock
+// issue's, which reads it and registers what stands on it (`material-request-issues.ts`).
 //
 // THE SUBMISSION IS ONE TRANSACTION. Its chain is read and its approvers found before it begins (OD-19 A);
 // the number is its first write, and one conditional write on the draft's version moves the request, so a
 // submission that loses its race gives its number back.
+//
+// A CANCEL PAST DRAFT IS ONE TOO. Its one write goes first, and then the stock issues are asked whether one of
+// theirs is in draft; one that is takes the write back.
 //
 // A DECISION AND A RETURN ARE ONE CONDITIONAL WRITE EACH. The engine is asked once, outside any transaction,
 // and writes nothing for this type (ADR-041 decision 7); the write holds the version the act was judged at
@@ -16,6 +19,7 @@ import {
   MR_APPROVAL_PENDING,
   MR_CANCELLABLE,
   MR_CONTENT_EDITABLE,
+  MR_ISSUABLE,
   MR_SAYS_ISSUE,
   formatAdministrationNumber,
   type AdministrationAvailableActionDto,
@@ -66,6 +70,7 @@ import {
   decideOnChain,
   trailOnChain,
 } from '../../shared/approvals';
+import { grantsOver } from '../../shared/branch-scope';
 import { branchSnap } from '../../shared/branch-snap';
 import { addDaysYmd, cairoDayStart } from '../../shared/cairo-day';
 import { nextNumber } from '../../shared/counter.model';
@@ -103,10 +108,12 @@ import {
   announceMaterialRequestRejected,
   announceMaterialRequestSubmitted,
 } from './material-request-events';
+import { draftIssuesOf } from './material-request-issues';
 import {
   notifyApproved,
   notifyAwaitingDecision,
   notifyCancelled,
+  notifyReadyToIssue,
   notifyRejected,
   notifyReturned,
   notifyStuck,
@@ -115,6 +122,7 @@ import {
 import {
   cancelAuthorityRefusal,
   cancelRuleRefusal,
+  draftIssuesRefusal,
   draftLinesRefusal,
   invalidTransition,
   issuedRefusal,
@@ -166,6 +174,13 @@ export interface MaterialRequestRecord {
   units: ReadonlyMap<string, AdministrationLineUnitDto> | null;
   /** The items that have retired since their lines were written. */
   retired: ReadonlySet<string> | null;
+}
+
+/** What `actionsFor` is told beside the request and its reader, each as the read of its name answered it. */
+export interface MaterialRequestActionReads {
+  trail: ApprovalTrailDto | null;
+  viewReads: boolean;
+  draftIssue: boolean;
 }
 
 class AdministrationMaterialRequestService {
@@ -283,14 +298,19 @@ class AdministrationMaterialRequestService {
   }
 
   /**
-   * What this reader may do with the request now (P6 plan §4.4), `trail` and `viewReads` being what the
-   * methods of those names answered them.
+   * Whether a stock issue of the request is in draft, which holds its cancel back (P6 plan §7.5). Asked of a
+   * request that is to be issued alone: one that waits on its chain has none, and one that ended, whose cancel a
+   * draft may have met, is not cancelled again.
    */
+  async draftIssue(doc: AdministrationMaterialRequestDoc): Promise<boolean> {
+    return MR_ISSUABLE[doc.status] && (await draftIssuesOf(String(doc._id))).length > 0;
+  }
+
+  /** What this reader may do with the request now (P6 plan §4.4). */
   actionsFor(
     doc: AdministrationMaterialRequestDoc,
     ctx: AuthContext,
-    trail: ApprovalTrailDto | null,
-    viewReads: boolean,
+    { trail, viewReads, draftIssue }: MaterialRequestActionReads,
   ): AdministrationAvailableActionDto[] {
     const branchId = String(doc.branchId);
     const departmentId = String(doc.departmentId);
@@ -310,6 +330,9 @@ class AdministrationMaterialRequestService {
         return reach === 'all' || reach.includes(branchId);
       },
       viewReads,
+      // Its store is of its own branch (§4.2), and a key that reaches a store reaches a whole branch.
+      reachesStore: grantsOver(ctx, branchId).reaches,
+      draftIssue,
       trail,
     });
   }
@@ -552,8 +575,9 @@ class AdministrationMaterialRequestService {
   /**
    * A cancel, or the requester's own withdrawal (rows 6 to 8): the request is found under `.view`, and then
    * the caller either holds `.cancel` over its department or is its requester, who withdraws it before the
-   * round's first decision. Something issued refuses it. A draft's tells nobody and is no event; of any
-   * other, whoever it waited on is told, and its requester when somebody else ended it.
+   * round's first decision. Something issued refuses it, and so does a stock issue of it that is in draft,
+   * which its store lets go first. A draft's tells nobody and is no event; of any other, whoever it waited on
+   * is told, and its requester when somebody else ended it.
    */
   async cancel(
     id: string,
@@ -600,8 +624,7 @@ class AdministrationMaterialRequestService {
     const wasDraft = MR_CONTENT_EDITABLE[before.status];
     const after = wasDraft
       ? await this.cancelDraft(id, set, input.version, ctx, scope)
-      : await repository.cancelWrite(id, input.version, set, ctx.userId, scope);
-    if (after === null) throw await this.cancelMiss(id, scope);
+      : await this.cancelSubmitted(before, set, ctx, scope);
 
     await auditMaterialRequestCancelled(before, after);
     if (wasDraft) return after;
@@ -657,6 +680,26 @@ class AdministrationMaterialRequestService {
   }
 
   /**
+   * The cancel of a request past draft, in a transaction: its one write, and then whether a stock issue of it
+   * is in draft. After the write, so that a request that ended or moved meanwhile is told that first (§4.2).
+   */
+  private async cancelSubmitted(
+    before: AdministrationMaterialRequestDoc,
+    set: CancelSet,
+    ctx: AuthContext,
+    scope: ScopeSelector,
+  ): Promise<AdministrationMaterialRequestDoc> {
+    const id = String(before._id);
+    return unitOfWork(async (session) => {
+      const written = await repository.cancelWrite(id, before.__v, set, ctx.userId, scope, session);
+      if (written === null) throw await this.cancelMiss(id, scope);
+      if (MR_ISSUABLE[before.status])
+        refuseIf(draftIssuesRefusal(await draftIssuesOf(id, session)));
+      return written;
+    });
+  }
+
+  /**
    * Why a cancel's write matched nothing, from the request as it stands: 404 once the scope no longer finds
    * it, 422 once its status defines no cancel or something of it was issued, else 409.
    */
@@ -681,10 +724,14 @@ class AdministrationMaterialRequestService {
     return (await materialRequestApprovers(doc).catch(() => null)) ?? [];
   }
 
-  /** Who hears of a decision, after its commit: its requester once the chain settled it, else the next rung. */
+  /**
+   * Who hears of a decision, after its commit: once the chain settled it, its requester, and whoever gives it
+   * out when it was approved; else the next rung.
+   */
   private async tellAfterDecision(doc: AdministrationMaterialRequestDoc): Promise<void> {
     if (doc.status === 'approved') {
       await notifyApproved(doc);
+      await notifyReadyToIssue(doc);
       await announceMaterialRequestApproved(doc);
       return;
     }

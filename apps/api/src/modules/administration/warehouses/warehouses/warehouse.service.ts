@@ -370,7 +370,9 @@ class AdministrationWarehouseService {
   private async assertKeeper(employeeId: string | null, ctx: AuthContext): Promise<void> {
     if (employeeId === null) return;
     const keeper = await administrationPeopleService.find(employeeId);
-    if (keeper !== null) await administrationPeopleService.get(employeeId, peopleScopesOf(ctx));
+    if (keeper !== null) {
+      await administrationPeopleService.get(employeeId, peopleScopesOf(ctx, 'warehouse'));
+    }
     refuseIf(keeperRefusal(keeper));
   }
 

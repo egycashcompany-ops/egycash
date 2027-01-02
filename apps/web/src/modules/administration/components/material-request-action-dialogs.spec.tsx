@@ -1,7 +1,7 @@
 // A material request's act dialogs (P6 plan §9.4; P6.W1b), proven against what they render and send: each
 // press goes to the request's own route with the version on the page, and is said as any request's; a refusal
 // is in this kind's words, a line named by its item as the record pressed had it; a cut's is beside its box;
-// and a cancel that is gone says that something was issued, where that is why.
+// and a cancel that is gone says that something was issued, or whose draft issue holds it, where that is why.
 //
 // They are the purchase request's dialogs handed this kind's write and words, so what every one of them does
 // with a moved version, with what was typed and with a late answer is that kind's spec's
@@ -19,6 +19,7 @@ import {
   materialPending,
   materialUntouched,
 } from '../material-request-fixtures';
+import { act as listed } from '../purchase-request-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import {
@@ -259,9 +260,10 @@ describe('a refused cancel that the request no longer offers', () => {
   const closes = async (
     act: 'cancel' | 'withdraw',
     now: Partial<AdministrationMaterialRequestDetailDto>,
+    error = new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409),
   ): Promise<string | undefined> => {
     page.held.failure = null;
-    await refused(act, new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409));
+    await refused(act, error);
     const onClose = vi.fn();
     drawn(act, { ...PENDING, version: 3, availableActions: [], ...now }, onClose);
     // The refusal's own effect is the first; the frame's come last, and want a page.
@@ -281,5 +283,26 @@ describe('a refused cancel that the request no longer offers', () => {
     );
     expect(await closes('cancel', { status: 'rejected' })).toBe(ar(`${ANY}.refusals.moved`));
     expect(await closes('withdraw', { status: 'approved' })).toBe(ar(`${ANY}.refusals.moved`));
+  });
+
+  it('closes in the server’s words where a draft issue holds it, and not where the request moved since', async () => {
+    const BY = 'منى سمير · 2027-01-02';
+    const held = new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'x', 422, [
+      { field: 'issues', code: 'draft', message: BY },
+    ]);
+    const SAID = ar(`${P}.refusals.draftIssue`, { issue: `\u2068${BY}\u2069` });
+    const availableActions = [
+      listed('cancel', 'administrationMaterialRequest.cancel', 'draftIssue'),
+    ];
+    // The draft moves nothing of the request: the version is the one that was pressed on.
+    const { version } = PENDING;
+    expect(await closes('cancel', { version, availableActions }, held)).toBe(SAID);
+    expect(await closes('cancel', { version: version + 1, availableActions }, held)).toBe(
+      ar(`${ANY}.refusals.moved`),
+    );
+    // Until it is read again the dialog itself says so.
+    page.held.failure = null;
+    await refused('cancel', held);
+    expect(alertBox(drawn('cancel'))).toBe(SAID);
   });
 });

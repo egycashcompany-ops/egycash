@@ -9,9 +9,9 @@
 //
 // Nothing leaves `rejected`, `cancelled` or `closed`: goods that come back never open a request again. What
 // is left of an approved request is cancelled in place, which closes it when nothing remains.
-import { type AdministrationMaterialRequestStatus } from '@ecms/contracts';
+import { MR_ISSUABLE, type AdministrationMaterialRequestStatus } from '@ecms/contracts';
 import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
-import { type ActDef, type TransitionTable } from '../../shared/lifecycle';
+import { statusesWhere, type ActDef, type TransitionTable } from '../../shared/lifecycle';
 
 /** The table's actions: the dispatch keys, and the audit's mapping. */
 export type MaterialRequestAction = 'create' | 'submit' | 'decide' | 'return' | 'cancel' | 'close';
@@ -21,6 +21,8 @@ const CREATE = 'administrationMaterialRequest.create';
 const EDIT = 'administrationMaterialRequest.edit';
 const APPROVE = 'administrationMaterialRequest.approve';
 const CANCEL = 'administrationMaterialRequest.cancel';
+/** The stock issue's own key, over the store's branch: whoever keeps the store gives the request out. */
+const ISSUE = 'administrationStockIssue.create';
 
 /** The nine rows, in the plan's order. */
 export const MATERIAL_REQUEST_TRANSITIONS: TransitionTable<
@@ -101,12 +103,13 @@ export const MATERIAL_REQUEST_TRANSITIONS: TransitionTable<
 ];
 
 /**
- * The acts a record offers, each with the statuses it starts from: a draft's edit, which has no row, and the
- * rows above, a rung that does not settle the chain among the decisions. Each joins with its route.
+ * The acts a record offers, each with the statuses it starts from: a draft's edit, which has no row, the
+ * rows above, a rung that does not settle the chain among the decisions, and the issue of it, which begins a
+ * document of its own. Each joins with its route.
  */
 export const MATERIAL_REQUEST_ACTS: readonly ActDef<
   AdministrationMaterialRequestStatus,
-  'edit' | 'submit' | 'decide' | 'return' | 'cancel' | 'withdraw'
+  'edit' | 'submit' | 'decide' | 'return' | 'cancel' | 'withdraw' | 'issue'
 >[] = [
   { key: 'edit', from: ['draft'] },
   { key: 'submit', from: ['draft'] },
@@ -114,6 +117,7 @@ export const MATERIAL_REQUEST_ACTS: readonly ActDef<
   { key: 'return', from: ['pendingApproval'] },
   { key: 'cancel', from: ['draft', 'pendingApproval', 'approved'] },
   { key: 'withdraw', from: ['draft', 'pendingApproval'] },
+  { key: 'issue', from: statusesWhere(MR_ISSUABLE) },
 ];
 
 /** The key each act of the record runs under — the key `availableActions` names. */
@@ -124,4 +128,5 @@ export const MATERIAL_REQUEST_ACT_KEYS = {
   return: APPROVE,
   cancel: CANCEL,
   withdraw: VIEW,
+  issue: ISSUE,
 } as const;

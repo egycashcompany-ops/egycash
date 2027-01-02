@@ -26,6 +26,7 @@ import { AdministrationGoodsReceiptModel } from './warehouses/goods-receipts/goo
 import { AdministrationMaterialRequestModel } from './warehouses/material-requests/material-request.model';
 import { AdministrationOpeningBalanceModel } from './warehouses/opening-balances/opening-balance.model';
 import { AdministrationStockAdjustmentModel } from './warehouses/stock-adjustments/stock-adjustment.model';
+import { AdministrationStockIssueModel } from './warehouses/stock-issues/stock-issue.model';
 import { AdministrationStockBalanceModel } from './warehouses/stock/stock-balance.model';
 import { AdministrationStockMovementModel } from './warehouses/stock/stock-movement.model';
 import { AdministrationSupplierReturnModel } from './warehouses/supplier-returns/supplier-return.model';
@@ -49,6 +50,7 @@ export const administrationModels: Model<never>[] = [
   AdministrationOpeningBalanceModel,
   AdministrationStockAdjustmentModel,
   AdministrationMaterialRequestModel,
+  AdministrationStockIssueModel,
   AdministrationCounterModel,
   // A list of differently typed models is what the shared sync takes: it reads only their schemas
   // and collections, so the documents' types do not matter to it.

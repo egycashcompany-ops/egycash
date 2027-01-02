@@ -1,4 +1,4 @@
-import { Types, type QueryFilter } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   MR_APPROVAL_PENDING,
   MR_CANCELLABLE,
@@ -157,7 +157,8 @@ class AdministrationMaterialRequestRepository extends ApprovalHostRepository<Adm
   /**
    * The cancel of a request past draft: ONE write on the version it was judged at, a status that may be
    * cancelled and nothing issued on any line, so a decision, a return or an issue that lands first makes it
-   * miss. Null then; the caller re-reads to say why. A draft's cancel is the draft's own versioned update.
+   * miss. Null then; the caller re-reads to say why. On a session, where the act asks more once it is written.
+   * A draft's cancel is the draft's own versioned update.
    */
   async cancelWrite(
     id: string,
@@ -165,6 +166,7 @@ class AdministrationMaterialRequestRepository extends ApprovalHostRepository<Adm
     set: CancelSet,
     by: string,
     scope: ScopeSelector,
+    session?: ClientSession,
   ): Promise<AdministrationMaterialRequestDoc | null> {
     return this.model
       .findOneAndUpdate(
@@ -175,7 +177,7 @@ class AdministrationMaterialRequestRepository extends ApprovalHostRepository<Adm
           lines: { $not: { $elemMatch: { issuedQty: { $gt: 0 } } } },
         }),
         { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
-        { returnDocument: 'after' },
+        { returnDocument: 'after', session: session ?? null },
       )
       .lean<AdministrationMaterialRequestDoc>()
       .exec();

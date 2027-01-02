@@ -26,6 +26,9 @@ const READ_KEYS = [
   'administrationMaterialRequest.approve',
 ] as const;
 
+/** Whoever holds it in the store's branch gives the request out. */
+const ISSUE = 'administrationStockIssue.create';
+
 /** What every notice says of its request: the number, and the request it opens. */
 const about = (doc: AdministrationMaterialRequestDoc & { number: string }) =>
   aboutDocument(doc, materialRequestEntityRef);
@@ -109,6 +112,21 @@ export const notifyApproved = async (doc: AdministrationMaterialRequestDoc): Pro
     .notify({
       template: AdministrationTemplates.MaterialRequestApproved,
       to: requesterOf(doc),
+      ...about(doc),
+    })
+    .catch(() => undefined);
+};
+
+/**
+ * Its last approval: whoever gives goods out of its store, as P5 tells them of a late delivery. A key is held
+ * by branch and not by store, so every keeper of the branch.
+ */
+export const notifyReadyToIssue = async (doc: AdministrationMaterialRequestDoc): Promise<void> => {
+  if (!numbered(doc)) return;
+  await notificationsService
+    .notify({
+      template: AdministrationTemplates.MaterialRequestReadyToIssue,
+      to: { permission: ISSUE, scope: 'branch', branchId: String(doc.branchId) },
       ...about(doc),
     })
     .catch(() => undefined);

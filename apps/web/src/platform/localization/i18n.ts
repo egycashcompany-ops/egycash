@@ -22886,25 +22886,26 @@ const en: Record<string, string> = {
   'administration.stockReturns.updated': 'Stock return saved',
   'administration.stockReturns.editor.newTitle': 'New stock return',
   'administration.stockReturns.editor.startsFromIssue':
-    'A stock return is made from a posted stock issue. Open the issue the items left the warehouse on and start from there.',
+    'A stock return starts from a posted stock issue',
   'administration.stockReturns.editor.nothingLeft':
-    'Nothing is left to return of this stock issue.',
-  'administration.stockReturns.editor.recipientAgain': 'Choose the recipient: {name}',
+    'Nothing on this stock issue is left to return.',
+  'administration.stockReturns.editor.recipientAgain':
+    'Choose the recipient of the stock issue: {{name}}',
   'administration.stockReturns.editor.recordUnknown':
-    'The server did not confirm the save, so the draft may have been created. Check the stock issue’s draft returns before saving again.',
-  'administration.stockReturns.editor.drafts': 'Stock issue’s draft returns',
+    'The server did not confirm the save, so this stock return may have been saved. Look at the stock returns before saving again.',
+  'administration.stockReturns.editor.drafts': 'This stock issue’s draft returns',
   'administration.stockReturns.editor.notEditable': 'This stock return cannot be edited now',
   'administration.stockReturns.editor.movedOn':
-    'This stock return was posted or cancelled while you were editing it, so it is not saved now. What you typed stays here until you leave the page.',
-  'administration.stockReturns.editor.record': 'Open the stock return',
+    'This stock return can no longer be edited: it is now “{{status}}”.',
+  'administration.stockReturns.editor.record': 'The stock return’s page',
   'administration.stockReturns.editor.unread':
-    'The stock return could not be read again, so it is not known whether it can still be edited. What you typed is still here; press “Retry” to read it again.',
+    'This stock return could not be read again — the form stays as it is, with your changes, and the return may have changed since.',
   'administration.stockReturns.editor.returnableNeverRead':
-    'The quantities that may be returned could not be read, and the list may be missing lines. Press “Retry” to read them again.',
+    'The stock issue’s lines left to return could not be read, so only this draft’s own lines are shown.',
   'administration.stockReturns.editor.stale':
-    'This stock return was changed after you opened it. The form now shows its current state with your changes on top — review it, then save again.',
+    'This stock return was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
   'administration.stockReturns.editor.staleUnread':
-    'This stock return was changed after you opened it, and it could not be read again. What you typed is still here — check your connection, then save again.',
+    'This stock return was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
   // The opening balances (P5.W2): the register, the record with its evidence and its two acts, what a
   // refusal says, and the draft's editor (§9.4).
   'administration.openingBalances.title': 'Opening balances',
@@ -46484,25 +46485,24 @@ const ar: Record<string, string> = {
     'يُزال الملف من مستندات هذا المرتجع، ويبقى محفوظًا في سجلات النظام.',
   'administration.stockReturns.updated': 'حُفظ مرتجع الصرف',
   'administration.stockReturns.editor.newTitle': 'مرتجع صرف جديد',
-  'administration.stockReturns.editor.startsFromIssue':
-    'يُكتب مرتجع الصرف من إذن صرف مُرحَّل. افتح إذن الصرف الذي خرجت به الأصناف وابدأ منه.',
-  'administration.stockReturns.editor.nothingLeft': 'لم يبقَ من إذن الصرف هذا ما يُرجَع.',
-  'administration.stockReturns.editor.recipientAgain': 'اختيار المستلم: {name}',
+  'administration.stockReturns.editor.startsFromIssue': 'يبدأ مرتجع الصرف من إذن صرف مُرحَّل',
+  'administration.stockReturns.editor.nothingLeft': 'لم يبقَ في إذن الصرف هذا ما يمكن إرجاعه.',
+  'administration.stockReturns.editor.recipientAgain': 'اختيار مستلم إذن الصرف: {{name}}',
   'administration.stockReturns.editor.recordUnknown':
-    'لم يؤكد الخادم الحفظ، وربما أُنشئت المسودة. راجع مسودات مرتجعات إذن الصرف قبل الحفظ مرة أخرى.',
-  'administration.stockReturns.editor.drafts': 'مسودات مرتجعات إذن الصرف',
+    'لم يؤكد الخادم الحفظ، وربما حُفظ هذا المرتجع. راجع مرتجعات الصرف قبل الحفظ مجددًا.',
+  'administration.stockReturns.editor.drafts': 'مسودات مرتجعات إذن الصرف هذا',
   'administration.stockReturns.editor.notEditable': 'لا يمكن تعديل هذا المرتجع الآن',
   'administration.stockReturns.editor.movedOn':
-    'رُحِّل هذا المرتجع أو أُلغي أثناء تعديلك له، فلا يُحفظ الآن. يبقى ما كتبته هنا حتى تغادر الصفحة.',
-  'administration.stockReturns.editor.record': 'فتح المرتجع',
+    'لم يعد تعديل هذا المرتجع ممكنًا: حالته الآن «{{status}}».',
+  'administration.stockReturns.editor.record': 'صفحة المرتجع',
   'administration.stockReturns.editor.unread':
-    'تعذّرت قراءة المرتجع من جديد، فلا يُعرف هل ما زال قابلًا للتعديل. ما كتبته باقٍ هنا؛ اضغط «إعادة المحاولة» لقراءته من جديد.',
+    'تعذّرت قراءة هذا المرتجع من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّر المرتجع منذ آخر قراءة.',
   'administration.stockReturns.editor.returnableNeverRead':
-    'تعذّرت قراءة الكميات المتاحة للإرجاع، وقد تنقص القائمة بنودًا. اضغط «إعادة المحاولة» لقراءتها من جديد.',
+    'تعذّرت قراءة بنود إذن الصرف المتاح إرجاعها، فلا تظهر هنا إلا بنود هذه المسودة.',
   'administration.stockReturns.editor.stale':
-    'عُدِّل هذا المرتجع بعد أن فتحته. النموذج يعرض حالته الحالية وفوقها تعديلاتك — راجعه ثم احفظ مرة أخرى.',
+    'حُفظ هذا المرتجع في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
   'administration.stockReturns.editor.staleUnread':
-    'عُدِّل هذا المرتجع بعد أن فتحته، وتعذّرت قراءته من جديد. ما كتبته باقٍ هنا — تحقق من الاتصال ثم احفظ مرة أخرى.',
+    'حُفظ هذا المرتجع في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
   // الأرصدة الافتتاحية (P5.W2): السجل، وصفحة الرصيد ومستنداته والترحيل والإلغاء، وما يقال عند الرفض،
   // ثم محرر المسودة.
   'administration.openingBalances.title': 'الأرصدة الافتتاحية',

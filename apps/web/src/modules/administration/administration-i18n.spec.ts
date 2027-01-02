@@ -410,6 +410,25 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     ].map((word) => `administration.stockReturns.${word}`),
   },
   { name: 'a stock return refusal’s detail', keys: STOCK_RETURN_REFUSAL_KEYS },
+  // What the form of a return says (P6.W4b).
+  {
+    name: 'a stock return’s editor',
+    keys: [
+      'newTitle',
+      'startsFromIssue',
+      'nothingLeft',
+      'recipientAgain',
+      'recordUnknown',
+      'drafts',
+      'notEditable',
+      'movedOn',
+      'record',
+      'unread',
+      'returnableNeverRead',
+      'stale',
+      'staleUnread',
+    ].map((word) => `administration.stockReturns.editor.${word}`),
+  },
   // An adjustment's pill, the acts its record draws and why the API holds one of them, its steps, what
   // its refusals say, what became of an act no answer came to, and what its evidence lacks (P5.W1b).
   {
@@ -912,6 +931,8 @@ describe('a toast’s title is read whole on a phone', () => {
       // P6.W4a.
       'stockReturns.outcomes.posted',
       'stockReturns.outcomes.cancelled',
+      // P6.W4b.
+      'stockReturns.updated',
       // P5.W6a.
       'stock.exportFailed',
       'stock.movements.exportFailed',
@@ -1555,6 +1576,22 @@ describe('the stock’s words that would mislead by another', () => {
     ]);
     expect(said('stockReturns.conditions.good')).toEqual(['Good', 'سليم']);
     expect(said('stockReturns.conditions.damaged')).toEqual(['Damaged', 'تالف']);
+  });
+
+  it('call a return of an issue’s goods, where it is begun, by where they go back to (P6.W4b)', () => {
+    const begins = LOCALES.map((locale) =>
+      translate(locale, 'administration.stockIssues.acts.return'),
+    );
+    expect(begins).toEqual(['Return to warehouse', 'مرتجع إلى المخزن']);
+    // A receipt's own returns its goods to whoever supplied them.
+    expect(begins).not.toContain(translate('ar', 'administration.goodsReceipts.acts.return'));
+    for (const locale of LOCALES) {
+      // The form starts from an issue as the register says one is: posted.
+      expect(
+        translate(locale, 'administration.stockReturns.editor.startsFromIssue').toLowerCase(),
+        locale,
+      ).toContain(translate(locale, 'administration.postingStatus.posted').toLowerCase());
+    }
   });
 
   it('say of damaged goods, before the posting and after it, what takes them off the balance by its own name (P6.W4a)', () => {

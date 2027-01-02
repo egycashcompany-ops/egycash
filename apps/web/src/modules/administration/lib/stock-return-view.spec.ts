@@ -18,10 +18,11 @@ const P = 'administration.stockReturns';
 const BACK = 'administration.supplierReturns';
 
 describe('the acts of its record', () => {
-  it('are a draft’s posting and its cancel, and the server lists others that no button is drawn for yet', () => {
+  it('are a draft’s edit, its posting and its cancel, and the server lists others that no button is drawn for yet', () => {
     const listed = ADMINISTRATION_STOCK_RETURN_ACTIONS.map((key) => act(key, CREATE));
     for (const sent of [listed, [...listed].reverse()])
       expect(stockReturnActs({ availableActions: sent }).map(({ key }) => key)).toEqual([
+        'edit',
         'post',
         'cancel',
       ]);

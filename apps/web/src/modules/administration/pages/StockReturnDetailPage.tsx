@@ -1,5 +1,5 @@
-// One stock return's record (P6 plan §6.6, §9.4; P6.W4a, P6.W4b): the issue and the store it was written on, who
-// brought the goods, what shows their state, and what came back of each line. Written after the supplier
+// One stock return's record (P6 plan §6.6, §9.4; P6.W4a, P6.W4b): the issue and the store it was written on,
+// who brought the goods, what shows their state, and what came back of each line. Written after the supplier
 // return's record and the stock issue's.
 //
 // THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, which opens the editor, and its posting

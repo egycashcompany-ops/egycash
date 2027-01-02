@@ -1,8 +1,12 @@
-// What the server refuses of a stock return's posting, in words (P6 plan §4.4, §7.7; P6.W4a): each detail the
-// API sends of one; what may still come back of a line, which its words carry; and the alert, which says each
-// once, on a line of its own, and a line's by its item.
+// What the server refuses of a stock return's save and of its posting, in words (P6 plan §4.4, §7.7; P6.W4a,
+// P6.W4b): each detail the API sends of one, and the box it stands at; what may still come back of a line,
+// which its words carry; and the alert, which says each once, on a line of its own, and a line's by its item.
 import { describe, expect, it } from 'vitest';
-import { ADMINISTRATION_STOCK_RETURN_POST_PROBLEMS, ErrorCodes } from '@ecms/contracts';
+import {
+  ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS,
+  ADMINISTRATION_STOCK_RETURN_POST_PROBLEMS,
+  ErrorCodes,
+} from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
@@ -11,6 +15,7 @@ import {
   STOCK_RETURN_REFUSAL_KEYS,
   overReturnableWord,
   stockReturnRefusalAlert,
+  stockReturnRefusalAt,
   stockReturnRefusalSentence,
   stockReturnRefusalWords,
   type StockReturnRefusalPlace,
@@ -22,6 +27,7 @@ const {
   ADMINISTRATION_ITEM_UNIT_CHANGED: UNIT,
   ADMINISTRATION_TRANSITION_BLOCKED: BLOCKED,
   ADMINISTRATION_WAREHOUSE_INACTIVE: RETIRED,
+  VALIDATION_FAILED: INVALID,
 } = ErrorCodes;
 const t = (key: string, params?: Record<string, number | string>): string =>
   translate('ar', key, params);
@@ -73,6 +79,14 @@ const ROWS = [
     on(1, 'reason'),
   ],
   [UNIT, 'lines.2.itemId', 'unitChanged', undefined, `${P}.lines.unitChanged`, on(2, 'itemId')],
+  [
+    INVALID,
+    'branchId',
+    'OUT_OF_REACH',
+    undefined,
+    'administration.stockAdjustments.refusals.branchOutOfReach',
+    null,
+  ],
 ] as const;
 
 describe('a stock return’s refusal', () => {
@@ -94,9 +108,12 @@ describe('a stock return’s refusal', () => {
     expect(STOCK_RETURN_REFUSAL_KEYS).toContain(key);
   });
 
-  it('words every problem the contracts name for its posting, and lists no word beside', () => {
+  it('words every problem the contracts name for its draft and its posting, and lists no word beside', () => {
     const worded = ROWS.map(([, , problem]): string => problem);
-    for (const problem of ADMINISTRATION_STOCK_RETURN_POST_PROBLEMS)
+    for (const problem of [
+      ...ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS,
+      ...ADMINISTRATION_STOCK_RETURN_POST_PROBLEMS,
+    ])
       expect(worded, problem).toContain(problem);
     expect([...STOCK_RETURN_REFUSAL_KEYS].sort()).toEqual(ROWS.map(([, , , , key]) => key).sort());
   });
@@ -116,9 +133,33 @@ describe('a stock return’s refusal', () => {
       refused(UNIT, ['lines.0.qty', 'unitChanged']),
       refused(UNIT, ['lines.0.itemId', 'unknownLine']),
       refused(RETIRED, ['stockIssueId', 'notPosted']),
+      // The top bar's branch alone is out of reach by that name; a person's is a 404.
+      refused(INVALID, ['returnedByEmployeeId', 'OUT_OF_REACH']),
+      refused(INVALID, ['branchId', 'required']),
+      refused(BLOCKED, ['branchId', 'OUT_OF_REACH']),
       new Error('lost'),
     ])
       expect(stockReturnRefusalWords(error), JSON.stringify(error)).toEqual([]);
+  });
+
+  it('is found by the box it is said at: a line, its quantity, or its reason (P6.W4b)', () => {
+    const words = stockReturnRefusalWords(
+      refused(
+        BLOCKED,
+        ['stockIssueId', 'notPosted'],
+        ['lines.0.qty', 'qtyTooLarge', '4'],
+        ['lines.1.issueLineId', 'unknownLine'],
+        ['lines.1.reason', 'required'],
+      ),
+    );
+    const at = (place: StockReturnRefusalPlace): string | undefined =>
+      stockReturnRefusalAt(words, place)?.key;
+    expect(at(on(0, 'qty'))).toBe(`${BACK}.lines.overReturnable`);
+    expect(at(on(1, 'issueLineId'))).toBe(`${P}.refusals.unknownLine`);
+    expect(at(on(1, 'reason'))).toBe(`${BACK}.lines.reasonWordsMissing`);
+    // What is of the whole return stands at no box.
+    for (const place of [on(0, 'issueLineId'), on(0, 'reason'), on(1, 'qty'), on(2, 'qty')])
+      expect(at(place), JSON.stringify(place)).toBeUndefined();
   });
 
   it('says how many may come back inside its sentence, in the reader’s own digits', () => {
@@ -157,6 +198,11 @@ describe('its alert', () => {
         t(`${P}.refusals.notPosted`),
       ].join('\n'),
     );
+  });
+
+  it('leaves out what its screen says elsewhere (P6.W4b)', () => {
+    const shown = ({ part }: StockReturnRefusalPlace): boolean => part === 'qty';
+    expect(stockReturnRefusalAlert(error, 'ar', t, { shown })).toBe(t(`${P}.refusals.notPosted`));
   });
 
   it('says the code’s own words where nothing is worded, as of a store that takes no movement', () => {

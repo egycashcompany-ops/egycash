@@ -20,6 +20,7 @@ import {
   type AdministrationRfqDetailDto,
   type AdministrationStockAdjustmentDetailDto,
   type AdministrationStockIssueDetailDto,
+  type AdministrationStockReturnDetailDto,
   type AdministrationSupplierReturnDetailDto,
 } from '@ecms/contracts';
 import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
@@ -34,6 +35,7 @@ import { purchaseRequestDetail } from '../purchase-request-fixtures';
 import { quotation, quotationFile, rfqDetail } from '../rfq-fixtures';
 import { adjustmentDraft, openingDraft } from '../stock-fixtures';
 import { issueDraft } from '../stock-issue-fixtures';
+import { stockReturnDraft } from '../stock-return-fixtures';
 import { returnDraft } from '../supplier-return-fixtures';
 import {
   administrationKeys,
@@ -45,6 +47,7 @@ import {
   goodsReceiptKey,
   goodsReceiptListKey,
   issuableLinesKey,
+  issueReturnableLinesKey,
   itemCardKey,
   itemKey,
   itemListKey,
@@ -148,7 +151,8 @@ import { STOCK_ADJUSTMENT_SUBTREES, rereadStockAdjustment } from './stock-adjust
 import * as adjustmentsApi from './stock-adjustments-api';
 import { STOCK_ISSUE_SUBTREES, rereadStockIssue } from './stock-issues-queries';
 import * as issuesApi from './stock-issues-api';
-import { STOCK_RETURN_SUBTREES } from './stock-returns-queries';
+import { STOCK_RETURN_SUBTREES, rereadStockReturn } from './stock-returns-queries';
+import * as takenBackApi from './stock-returns-api';
 import { SUPPLIER_RETURN_SUBTREES, rereadSupplierReturn } from './supplier-returns-queries';
 import * as returnsApi from './supplier-returns-api';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
@@ -176,6 +180,11 @@ vi.mock('./stock-adjustments-api', async (importOriginal) => ({
 vi.mock('./stock-issues-api', async (importOriginal) => ({
   ...(await importOriginal<typeof issuesApi>()),
   getStockIssue: vi.fn(),
+}));
+
+vi.mock('./stock-returns-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof takenBackApi>()),
+  getStockReturn: vi.fn(),
 }));
 
 vi.mock('./opening-balances-api', async (importOriginal) => ({
@@ -422,6 +431,27 @@ describe('the module’s query keys', () => {
       requestStockIssuesKey('mr-2'),
     ]) {
       expect(requestStockIssuesKey('mr-1')).not.toEqual(other);
+    }
+    // What may still come back of an issue is the issue's, by its id: its own signal reaches it, and that of a
+    // return, whose posting moves it; its request's does not (P6.W4b).
+    for (const topic of ['stockIssue', 'stockReturn']) {
+      expect(reachedBy(`administration.${topic}`, issueReturnableLinesKey('si-1')), topic).toBe(
+        true,
+      );
+    }
+    for (const topic of ['materialRequest', 'supplierReturn', 'stock']) {
+      expect(reachedBy(`administration.${topic}`, issueReturnableLinesKey('si-1')), topic).toBe(
+        false,
+      );
+    }
+    for (const other of [
+      issueReturnableLinesKey('si-2'),
+      stockIssueKey('si-1'),
+      stockIssueListKey({ page: 1 }),
+      // A goods receipt's are another document's.
+      returnableLinesKey('si-1'),
+    ]) {
+      expect(issueReturnableLinesKey('si-1')).not.toEqual(other);
     }
     // A stock return's signal reaches its register and its record, and no other document's does (P6.W4a).
     const takenBack = [stockReturnListKey({ page: 1 }), stockReturnKey('rt-1')];
@@ -1218,6 +1248,31 @@ describe('the editor’s re-read after a stale save', () => {
       .mockReset()
       .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
     await expect(rereadStockIssue(new QueryClient(), 'si-1')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('does the same for a stock return, whose editor merges over it (P6.W4b)', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    const answers: ((dto: AdministrationStockReturnDetailDto) => void)[] = [];
+    vi.mocked(takenBackApi.getStockReturn)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const reading = rereadStockReturn(qc, 'rt-1').then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    qc.removeQueries({ queryKey: stockReturnKey('rt-1') });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(stockReturnDraft({ version: 3 }));
+    await expect(reading).resolves.toBe(3);
+    // Held fresh, it is asked for all the same: what is held is what was refused as stale.
+    qc.setQueryDefaults(stockReturnKey('rt-1'), { staleTime: Infinity });
+    vi.mocked(takenBackApi.getStockReturn).mockResolvedValue(stockReturnDraft({ version: 4 }));
+    await expect(rereadStockReturn(qc, 'rt-1')).resolves.toMatchObject({ version: 4 });
+    vi.mocked(takenBackApi.getStockReturn)
+      .mockReset()
+      .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
+    await expect(rereadStockReturn(new QueryClient(), 'rt-1')).rejects.toBeInstanceOf(ApiError);
   });
 
   it('finds a quotation in its RFQ’s list, the read that has it, and rejects one no longer there (P3.W2)', async () => {

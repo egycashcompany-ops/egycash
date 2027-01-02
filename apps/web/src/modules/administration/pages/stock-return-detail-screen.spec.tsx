@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
+import type * as RouterModule from 'react-router-dom';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as QueriesModule from '../api/stock-returns-queries';
 import type * as FilesModule from '../components/DocumentAttachments';
@@ -67,7 +68,10 @@ const state = vi.hoisted(() => ({
   asked: false,
 }));
 /** The buttons as the last drawing drew them. */
-const page = vi.hoisted(() => ({ buttons: [] as Record<string, unknown>[] }));
+const page = vi.hoisted(() => ({
+  buttons: [] as Record<string, unknown>[],
+  navigate: vi.fn(),
+}));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
@@ -83,6 +87,10 @@ vi.mock('react', async (importOriginal) => {
     },
   };
 });
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof RouterModule>()),
+  useNavigate: () => page.navigate,
+}));
 vi.mock('../../../shared/ui/Button', async (importOriginal) => {
   const actual = await importOriginal<typeof ButtonModule>();
   return {
@@ -297,8 +305,13 @@ describe('the return’s record', () => {
 
 describe('its acts', () => {
   it('are what the server listed and the page has a button for, and none on one that ended', () => {
-    expect(actsIn(render(stockReturnDraft(), [VIEW, CREATE]))).toEqual(['post:on', 'cancel:on']);
+    expect(actsIn(render(stockReturnDraft(), [VIEW, CREATE]))).toEqual([
+      'edit:on',
+      'post:on',
+      'cancel:on',
+    ]);
     for (const [key, variant] of [
+      ['edit', 'secondary'],
       ['post', 'primary'],
       ['cancel', 'secondary'],
     ] as const) {
@@ -324,6 +337,16 @@ describe('its acts', () => {
     expect(reasonsIn(headerOf(held))).toEqual([why]);
     expect(held).toContain(`title="${why}"`);
     expect(reasonsIn(render(stockReturnDraft(), [VIEW, CREATE]))).toEqual([]);
+  });
+
+  it('open the draft’s editor by the edit, and no dialog (P6.W4b)', () => {
+    render(stockReturnDraft(), [VIEW, CREATE]);
+    press('data-stock-return-act', 'edit');
+    expect(page.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/administration/stock-returns/rt-1/edit',
+    );
+    expect(state.open).toBeNull();
+    expect(render(stockReturnDraft(), [VIEW, CREATE])).not.toContain('role="dialog"');
   });
 
   it('open each its own dialog over the live record, and close only the one that was answered', () => {

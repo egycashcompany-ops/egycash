@@ -8,7 +8,8 @@
 // longer allows it (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads them too, so the record behind its
 // dialog shows the return as it now is. So does a save or a posting refused for what may still come back of
 // its issue, and a posting refused for an item's unit or for its store: none of them raises the version. And
-// so does an act no answer came to, which may have landed. A row of the stock not ready is asked for again as it stands, and re-reads nothing.
+// so does an act no answer came to, which may have landed. A row of the stock not ready is asked for again as
+// it stands, and re-reads nothing.
 //
 // No signal says that a file's scan has answered, so the record asks again on the module's scan wait while one
 // of its files is pending, as a request's does.

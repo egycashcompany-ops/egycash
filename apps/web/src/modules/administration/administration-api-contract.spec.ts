@@ -1028,7 +1028,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
-  it('the stock issues: list, one, those of a request, what is left of it, and a draft’s create, edit and cancel (P6.W3a, P6.W3b)', () => {
+  it('the stock issues: list, one, those of a request, what is left of it, a draft’s create, edit and cancel, and what may still come back of one (P6.W3a, P6.W3b, P6.W4b)', () => {
     const routes = read('warehouses/stock-issues/stock-issue.routes.ts');
     const served = declared(routes);
     for (const route of [
@@ -1036,17 +1036,26 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'get /:id',
       'get /of-request/:id',
       'get /issuable-lines',
+      'get /returnable-lines',
       'post /',
       'patch /:id',
       'post /:id/cancel',
     ]) {
       expect(served.has(route), route).toBe(true);
     }
+    // A literal registered after '/:id' would be read as an issue's id — and 400.
+    const registered = (path: string): number =>
+      routes.search(new RegExp(`router\\.get\\(\\s*'${path}'`, 'u'));
+    for (const literal of ['/issuable-lines', '/returnable-lines']) {
+      expect(registered(literal), literal).toBeGreaterThan(-1);
+      expect(registered(literal), literal).toBeLessThan(registered('/:id'));
+    }
     for (const call of [
       '`/administration/stock-issues${buildQuery(params)}`',
       'get<AdministrationStockIssueDetailDto>(`/administration/stock-issues/${id}`)',
       'get<AdministrationRequestStockIssueDto[]>(`/administration/stock-issues/of-request/${id}`)',
       '`/administration/stock-issues/issuable-lines${buildQuery({ materialRequestId })}`',
+      '`/administration/stock-issues/returnable-lines${buildQuery({ stockIssueId })}`',
       "post<AdministrationStockIssueDetailDto | undefined>('/administration/stock-issues', body)",
     ]) {
       expect(ISSUE_CLIENT, call).toContain(call);
@@ -1067,11 +1076,13 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(ISSUE_CLIENT).not.toMatch(/\bdel</u);
   });
 
-  it('the stock returns: list, one, a draft’s posting and its cancel, and its files (P6.W4a)', () => {
+  it('the stock returns: list, one, a draft’s create, edit, posting and cancel, and its files (P6.W4a, P6.W4b)', () => {
     const served = declared(read('warehouses/stock-returns/stock-return.routes.ts'));
     for (const route of [
       'get /',
       'get /:id',
+      'post /',
+      'patch /:id',
       'post /:id/post',
       'post /:id/cancel',
       'post /:id/attachments',
@@ -1083,6 +1094,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     for (const call of [
       '`/administration/stock-returns${buildQuery(params)}`',
       'get<AdministrationStockReturnDetailDto>(`/administration/stock-returns/${id}`)',
+      "post<AdministrationStockReturnDetailDto | undefined>('/administration/stock-returns', body)",
       'fetchBlob(`/administration/stock-returns/${id}/attachments/${attachmentId}`)',
     ]) {
       expect(TAKEN_BACK_CLIENT, call).toContain(call);
@@ -1099,8 +1111,11 @@ describe('every endpoint the module’s client calls exists on the API', () => {
         ),
       );
     }
-    expect(TAKEN_BACK_CLIENT.match(/\bpost</gu)).toHaveLength(2);
-    expect(TAKEN_BACK_CLIENT).not.toMatch(/\bpatch</u);
+    expect(TAKEN_BACK_CLIENT.match(/\bpost</gu)).toHaveLength(3);
+    expect(TAKEN_BACK_CLIENT.match(/\bpatch</gu)).toHaveLength(1);
+    expect(TAKEN_BACK_CLIENT).toMatch(
+      /patch<AdministrationStockReturnDetailDto \| undefined>\(\s*`\/administration\/stock-returns\/\$\{id\}`,\s*body,?\s*\)/u,
+    );
     // The route's fields are strict: the file, what it is and the version, and nothing else.
     expect([...TAKEN_BACK_CLIENT.matchAll(/form\.append\('([^']+)'/gu)].map((m) => m[1])).toEqual([
       'file',

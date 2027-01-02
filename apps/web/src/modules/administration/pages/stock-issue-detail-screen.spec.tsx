@@ -284,7 +284,8 @@ describe('its acts', () => {
         children: ar(`${P}.acts.${act}`),
       });
     }
-    // The server's list decides, whatever the reader's keys and the status say.
+    // The server's list decides, whatever the reader's keys and the status say; and no return is begun by
+    // who may not read one (below).
     for (const ended of [issuePosted(), issueCancelled(), issueDraft({ availableActions: [] })])
       expect(actsIn(render(ended, [VIEW, CREATE])), ended.status).toEqual([]);
   });
@@ -315,6 +316,34 @@ describe('its acts', () => {
     expect(page.navigate).toHaveBeenCalledExactlyOnceWith('/administration/stock-issues/si-1/edit');
     expect(state.open).toBeNull();
     expect(render(issueDraft(), [VIEW, CREATE])).not.toContain('role="dialog"');
+  });
+
+  it('open the form of a stock return on a posted one, for who reads returns too (P6.W4b)', () => {
+    const TAKES_BACK = ['administrationStockReturn.view', 'administrationStockReturn.create'];
+    expect(actsIn(render(issuePosted(), [VIEW, ...TAKES_BACK]))).toEqual(['return:on']);
+    expect(page.buttons.find((props) => props['data-issue-act'] === 'return')).toMatchObject({
+      variant: 'secondary',
+      children: ar(`${P}.acts.return`),
+    });
+    press('data-issue-act', 'return');
+    expect(page.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/administration/stock-returns/new?stockIssueId=si-1',
+    );
+    expect(state.open).toBeNull();
+    // The form asks for both keys, so one who may only write meets no button that leads to a closed page.
+    expect(actsIn(render(issuePosted(), [VIEW, 'administrationStockReturn.create']))).toEqual([]);
+    // Once all of it came back, or while it is a draft, the server lists none.
+    for (const none of [issuePosted({ availableActions: [] }), issueDraft()])
+      expect(actsIn(render(none, [VIEW, ...TAKES_BACK])).join()).not.toContain('return');
+    // Held, it says why under the buttons, as any act.
+    const held = render(
+      issuePosted({
+        availableActions: [act('return', 'administrationStockReturn.create', 'outOfReach')],
+      }),
+      [VIEW, ...TAKES_BACK],
+    );
+    expect(actsIn(held)).toEqual(['return:off']);
+    expect(reasonsIn(headerOf(held))).toEqual([ar(`${P}.reasons.outOfReach`)]);
   });
 
   it('open the cancel over the live record, and close only the dialog that was answered', () => {

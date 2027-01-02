@@ -1,5 +1,5 @@
 // Two acts at once around the posting of a stock issue, over real HTTP and a real database (P6 plan §7.6,
-// §12.2; P6.5; ADR-050): the same draft posted, edited and cancelled; two issues of the last that a request
+// §12.2; P6.5a; ADR-050): the same draft posted, edited and cancelled; two issues of the last that a request
 // asks for, and two of the last that a store holds; and what else is done to its request, its store and its
 // stock. The posting itself is `administration-stock-issue-postings.spec.ts`'s, over the same world; an issue
 // beside a return of the same item is `administration-stock-return-races.spec.ts`'s.

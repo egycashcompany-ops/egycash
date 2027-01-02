@@ -587,7 +587,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       MaterialRequestApproved: 'administration.materialRequest.approved',
       MaterialRequestRejected: 'administration.materialRequest.rejected',
       MaterialRequestCancelled: 'administration.materialRequest.cancelled',
-      // P6.5.
+      // P6.5a.
       MaterialRequestClosed: 'administration.materialRequest.closed',
       StockIssuePosted: 'administration.stockIssue.posted',
       // P6.4b.
@@ -676,7 +676,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       MaterialRequestUnissuedCancelled: 'administration.materialRequest.unissuedCancelled',
       // P6.3: whoever gives goods out of its store.
       MaterialRequestReadyToIssue: 'administration.materialRequest.readyToIssue',
-      // P6.5.
+      // P6.5a.
       MaterialRequestIssued: 'administration.materialRequest.issued',
     });
   });
@@ -1111,7 +1111,7 @@ describe('a supplier return’s event (P5.7b; phase-5 §10.3)', () => {
   });
 });
 
-describe('a stock issue’s event (P6.5; phase-6 §10.3)', () => {
+describe('a stock issue’s event (P6.5a; phase-6 §10.3)', () => {
   const oid = (n: number): string => n.toString(16).padStart(24, '0');
   const schema = AdministrationStockIssuePostedPayloadV1;
   const payload = {

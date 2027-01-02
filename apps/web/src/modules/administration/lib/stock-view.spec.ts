@@ -235,6 +235,7 @@ describe('a movement’s document', () => {
       ['supplierReturn', '/administration/supplier-returns/d-1'],
       ['openingBalance', '/administration/stock/opening-balances/d-1'],
       ['stockAdjustment', '/administration/stock-adjustments/d-1'],
+      ['stockIssue', null],
       ['stockReturn', null],
     ]);
   });

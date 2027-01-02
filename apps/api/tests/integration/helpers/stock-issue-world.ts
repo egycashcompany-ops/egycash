@@ -4,7 +4,7 @@
 // `administration-stock-issues.spec.ts` has the draft and what it does to its request,
 // `administration-stock-issue-reads.spec.ts` the register, what is left to issue, the issues of one request
 // and the recipient's box (P6.3), and `administration-stock-issue-postings.spec.ts` and `-races.spec.ts` its
-// posting (P6.5).
+// posting (P6.5a).
 import { Types } from 'mongoose';
 import { expect } from 'vitest';
 import type {

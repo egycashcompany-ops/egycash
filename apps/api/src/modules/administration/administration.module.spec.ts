@@ -676,7 +676,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
     const keys = administrationPermissions.filter((p) => p.resource === 'administrationStockIssue');
     expect(Object.fromEntries(keys.map((p) => [p.key, p.name]))).toEqual({
       'administrationStockIssue.view': { en: 'View stock issues', ar: 'عرض أذون الصرف' },
-      // What it opens comes in two slices: the draft, and its posting (P6.5).
+      // What it opens comes in two slices: the draft (P6.3), and its posting (P6.5a).
       'administrationStockIssue.create': {
         en: 'Record and post stock issues',
         ar: 'تسجيل أذون الصرف وترحيلها',

@@ -238,7 +238,7 @@ describe('coverage', () => {
       'administration.materialRequest.approved',
       'administration.materialRequest.rejected',
       'administration.materialRequest.cancelled',
-      // P6.5: goods that a store gave out, and the request that they completed.
+      // P6.5a: goods that a store gave out, and the request that they completed.
       'administration.materialRequest.closed',
       'administration.stockIssue.posted',
       // P6.4b: goods of a stock issue that came back to its store.

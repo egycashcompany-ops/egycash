@@ -443,7 +443,7 @@ export interface AdministrationSignatoryDto {
 // of an order and of a request, with the act that ends an order short (P5.5); a supplier return's one,
 // with its posting (P5.7b); a goods receipt's one, with its own (P5.8); a material request's four, with its
 // decision (P6.2); a stock return's one, with its posting (P6.4b); and a stock issue's one, with its own,
-// beside the close of the request that it completes (P6.5).
+// beside the close of the request that it completes (P6.5a).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
@@ -928,7 +928,7 @@ export type AdministrationStockReturnPostedPayload = z.infer<
  * requesters it bought for, of what arrived for them and of what will not. The material request's eight
  * (P6.2; phase-6 §11.1): a purchase request's seven in its own words, and one to whoever asked, when
  * somebody else ended what the store had not given out. And two with the stock issue: an approved request, to
- * whoever may give it out (P6.3), and what was given out of one, to whoever asked for it (P6.5).
+ * whoever may give it out (P6.3), and what was given out of one, to whoever asked for it (P6.5a).
  */
 export const AdministrationTemplates = {
   PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
@@ -982,7 +982,7 @@ export const AdministrationTemplates = {
   MaterialRequestUnissuedCancelled: 'administration.materialRequest.unissuedCancelled',
   // P6.3: an approved one, to whoever may give it out.
   MaterialRequestReadyToIssue: 'administration.materialRequest.readyToIssue',
-  // P6.5: what the store gave out of one, to its requester.
+  // P6.5a: what the store gave out of one, to its requester.
   MaterialRequestIssued: 'administration.materialRequest.issued',
 } as const;
 export type AdministrationTemplateKey =

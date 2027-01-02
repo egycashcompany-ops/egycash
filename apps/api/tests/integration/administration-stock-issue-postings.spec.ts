@@ -1,5 +1,5 @@
 // The posting of a stock issue, over real HTTP, real grants and a real database (P6 plan §4.2, §4.4, §7.4,
-// §7.6, §10, §12.2; P6.5; ADR-050): the goods out of their store and into somebody's hands; what its request
+// §7.6, §10, §12.2; P6.5a; ADR-050): the goods out of their store and into somebody's hands; what its request
 // says was given of it, and how that closes it; whom it is refused, and why; whom it tells; and what each
 // posting leaves: its names, its rows, its signals and its events. Two acts at once are
 // `administration-stock-issue-races.spec.ts`'s, over the same world.

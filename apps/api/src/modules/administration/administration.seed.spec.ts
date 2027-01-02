@@ -588,7 +588,7 @@ describe('the notices of a material request (P6 plan §11.1; P6.2)', () => {
       ],
     ],
     [
-      // Whoever asked, each time the store gives some of it out (P6.5).
+      // Whoever asked, each time the store gives some of it out (P6.5a).
       'MaterialRequestIssued',
       'workflow',
       [

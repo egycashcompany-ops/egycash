@@ -437,6 +437,7 @@ const EditorForm = ({
                 valueLabel={shown.recipient.label}
                 onChange={(id, label) => setForm((prev) => ({ ...prev, recipient: { id, label } }))}
                 error={recipientWord !== undefined}
+                searchLabel={t(`${P}.fields.recipient`)}
               />
             </Field>
             <Field label={t(`${STOCK}.fields.notes`)} htmlFor="issue-notes">

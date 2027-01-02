@@ -68,7 +68,8 @@ export const useRequestStockIssues = (id: string, enabled: boolean) =>
 
 /**
  * What is left to issue of a request, and what its store holds of it. No page is kept: another request's lines
- * must never show here.
+ * must never show here. A new issue is filled from it once, and no signal says that the store holds less, so
+ * what an earlier visit read is asked again at once.
  */
 export const useIssuableLines = (materialRequestId: string, enabled: boolean) =>
   useQuery({
@@ -76,6 +77,7 @@ export const useIssuableLines = (materialRequestId: string, enabled: boolean) =>
     queryFn: () => api.getIssuableLines(materialRequestId),
     enabled,
     retry: false,
+    staleTime: 0,
     refetchOnWindowFocus: true,
   });
 

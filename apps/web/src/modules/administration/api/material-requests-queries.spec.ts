@@ -29,6 +29,7 @@ import {
   rereadMaterialRequest,
   useAddMaterialRequestAttachment,
   useCancelMaterialRequest,
+  useCancelMaterialRequestRemainder,
   useCreateMaterialRequest,
   useDecideMaterialRequest,
   useMaterialRequest,
@@ -213,6 +214,11 @@ describe('an act', () => {
     ['decide', useDecideMaterialRequest, { version: 3, decision: 'rejected', comment: 'لا حاجة' }],
     ['return', useReturnMaterialRequest, { version: 3, reason: 'راجعوا الكمية' }],
     ['cancel', useCancelMaterialRequest, { version: 3, reason: 'لم يعد مطلوبًا' }],
+    [
+      'cancel-remainder',
+      useCancelMaterialRequestRemainder,
+      { version: 3, reason: 'لم يعد مطلوبًا', lines: [{ lineId: 'l-1', qty: 2 }] },
+    ],
   ] as const)(
     'goes to its own route, and may be answered nothing: %s',
     async (name, hook, body) => {

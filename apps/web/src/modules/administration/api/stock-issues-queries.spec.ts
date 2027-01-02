@@ -1,4 +1,4 @@
-// How the stock issues' hooks read and write (P6 plan §4.1, §9.4; P6.W3a to P6.W4b): the register asked for as
+// How the stock issues' hooks read and write (P6 plan §4.1, §9.4; P6.W3a to P6.W5a): the register asked for as
 // the page hands it; the record, a request's issues, what is left of it, and what may still come back of an
 // issue, by their ids, once, and again on the return to the tab, for no signal says what a store holds; and
 // each write handing the API what the screen handed it. What each re-reads after its answer is in
@@ -23,6 +23,7 @@ import {
   useCreateStockIssue,
   useIssuableLines,
   useIssueReturnableLines,
+  usePostStockIssue,
   useRequestStockIssues,
   useRereadStockIssue,
   useStockIssue,
@@ -167,13 +168,20 @@ describe('a write hands the API what the screen handed it', () => {
     await expect(press(useUpdateStockIssue, { id: 'si-1', body })).resolves.toBeUndefined();
   });
 
-  it('a draft’s cancel, and `undefined` as the two before', async () => {
-    const body = { version: 2 };
-    vi.mocked(post).mockResolvedValueOnce(issueCancelled()).mockResolvedValueOnce(undefined);
-    await expect(press(useCancelStockIssue, { id: 'si-1', body })).resolves.toEqual(
-      issueCancelled(),
-    );
-    expect(post).toHaveBeenCalledExactlyOnceWith('/administration/stock-issues/si-1/cancel', body);
-    await expect(press(useCancelStockIssue, { id: 'si-1', body })).resolves.toBeUndefined();
-  });
+  it.each([
+    ['posting', usePostStockIssue, 'post'],
+    ['cancel', useCancelStockIssue, 'cancel'],
+  ] as const)(
+    'a draft’s %s: the version it was read at, and `undefined` as the two before',
+    async (_act, hook, path) => {
+      const body = { version: 2 };
+      vi.mocked(post).mockResolvedValueOnce(issueCancelled()).mockResolvedValueOnce(undefined);
+      await expect(press(hook, { id: 'si-1', body })).resolves.toEqual(issueCancelled());
+      expect(post).toHaveBeenCalledExactlyOnceWith(
+        `/administration/stock-issues/si-1/${path}`,
+        body,
+      );
+      await expect(press(hook, { id: 'si-1', body })).resolves.toBeUndefined();
+    },
+  );
 });

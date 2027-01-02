@@ -22269,6 +22269,7 @@ const en: Record<string, string> = {
   'administration.nav.stock': 'Stock',
   'administration.home.cards.stock':
     'What each warehouse holds of each item, and every movement in and out.',
+  'administration.home.lowStock': 'Balances at or below minimum',
   'administration.stock.issuedOnPaper':
     'What was issued on paper is not taken off the balance until a stock adjustment records it.',
   'administration.stock.searchPlaceholder': 'Item code or name',
@@ -22680,6 +22681,27 @@ const en: Record<string, string> = {
     'Nobody but you can decide the step this request would wait on. Ask an administrator to give “Approve material requests” to another person at that step, or ask another focal point of your department to raise the request.',
   'administration.materialRequests.attachments.labelHint':
     'What the file is — such as the list of what is needed or the department’s letter.',
+  // The cancel of what is left to issue of one (P6.W5a): one act, named by the key it is done under.
+  'administration.materialRequests.acts.cancelRemainder.department': 'Cancel what is left to issue',
+  'administration.materialRequests.acts.cancelRemainder.keeper': 'The rest cannot be issued',
+  'administration.materialRequests.dialogs.cancelRemainder.keeperAct':
+    'Recording that the rest cannot be issued',
+  'administration.materialRequests.dialogs.cancelRemainder.body':
+    'What was issued stays. Lower a quantity to keep part of a line, or clear the box to keep it all. The request closes with it if nothing is then left to issue.',
+  'administration.materialRequests.fields.remainder.department.at': 'Rest cancelled on',
+  'administration.materialRequests.fields.remainder.department.by': 'Rest cancelled by',
+  'administration.materialRequests.fields.remainder.department.reason':
+    'Reason for cancelling the rest',
+  'administration.materialRequests.fields.remainder.keeper.at': 'Rest recorded as not issuable on',
+  'administration.materialRequests.fields.remainder.keeper.by': 'Rest recorded as not issuable by',
+  'administration.materialRequests.fields.remainder.keeper.reason':
+    'Why the rest cannot be issued',
+  'administration.materialRequests.refusals.nothingIssued':
+    'Nothing of this request has been issued — cancel the request itself.',
+  'administration.materialRequests.refusals.nothingOpen':
+    'Nothing on this request is left to issue.',
+  'administration.materialRequests.refusals.remainderDraftIssue':
+    'This would leave nothing to issue, while a draft stock issue stands on this request ({{issue}}) — have the warehouse cancel it first, or keep what it is to issue.',
   'administration.materialRequests.editor.editTitle': 'Edit material request',
   'administration.materialRequests.editor.notStarted': 'You cannot write a material request now',
   'administration.materialRequests.editor.branchOutOfReach':
@@ -22736,7 +22758,10 @@ const en: Record<string, string> = {
     'This item is now counted in {{unit}}, and this line is in the material request’s unit, so the stock issue cannot be posted — cancel this draft, and ask for the item again on a new request.',
   'administration.stockIssues.lines.unitChanged':
     'This item’s unit has changed since the material request was written, so the stock issue cannot be posted — cancel this draft, and ask for the item again on a new request.',
+  'administration.stockIssues.lines.notStocked':
+    'This item is no longer kept in stock, so it cannot be issued — edit the stock issue and leave its line empty.',
   'administration.stockIssues.acts.edit': 'Edit stock issue',
+  'administration.stockIssues.acts.post': 'Post',
   'administration.stockIssues.acts.cancel': 'Cancel stock issue',
   'administration.stockIssues.acts.return': 'Return to warehouse',
   'administration.stockIssues.reasons.outOfReach':
@@ -22750,12 +22775,24 @@ const en: Record<string, string> = {
   'administration.stockIssues.notes.otherDraftOf':
     'There is another draft for the same material request, of {{day}}.',
   'administration.stockIssues.notes.open': 'Open the stock issue',
+  'administration.stockIssues.dialogs.post.title': 'Post stock issue',
+  'administration.stockIssues.dialogs.post.body':
+    'These quantities are taken off the warehouse’s balance, as the recipient takes them. A posted stock issue is never edited; what comes back to the warehouse is recorded in a stock return.',
+  'administration.stockIssues.dialogs.post.unread':
+    'The stock issue could not be read again, so it cannot be posted now. Close this window, then press “Retry” on the page.',
+  'administration.stockIssues.dialogs.post.landed':
+    'This posting is recorded in your name — check the stock issue on this page.',
+  'administration.stockIssues.dialogs.post.overtaken':
+    'The server did not confirm your posting. Another user posted this stock issue.',
+  'administration.stockIssues.dialogs.post.notFound':
+    'Either this stock issue or its recipient could not be found. If the recipient was removed from the employee records, edit the stock issue and choose another.',
   'administration.stockIssues.dialogs.cancel.body':
     'A cancelled stock issue stays listed with no number and cannot be reopened. Neither the warehouse’s balance nor what is left to issue changes.',
   'administration.stockIssues.dialogs.cancel.landed':
     'This cancellation is recorded in your name — check the stock issue on this page.',
   'administration.stockIssues.dialogs.cancel.overtaken':
     'The server did not confirm your cancellation. Another user cancelled this stock issue.',
+  'administration.stockIssues.outcomes.posted': 'Stock issue posted',
   'administration.stockIssues.outcomes.cancelled': 'Stock issue cancelled',
   'administration.stockIssues.outcomes.gone': 'You can no longer open this stock issue.',
   'administration.stockIssues.refusals.stale':
@@ -22764,6 +22801,8 @@ const en: Record<string, string> = {
     'This stock issue changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
   'administration.stockIssues.refusals.moved':
     'This stock issue changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.stockIssues.refusals.noLines':
+    'Add at least one line before posting the stock issue.',
   'administration.stockIssues.refusals.unknownLine': 'This line is not on the material request.',
   'administration.stockIssues.refusals.duplicateLine':
     'This line is on the stock issue twice. Keep it once.',
@@ -45897,6 +45936,7 @@ const ar: Record<string, string> = {
   // المخزون (P5.W1a): أرصدة المخازن وحركتها، وأسباب التسوية التي تظهر في الحركة.
   'administration.nav.stock': 'المخزون',
   'administration.home.cards.stock': 'رصيد كل صنف في كل مخزن، وكل حركة واردة أو صادرة.',
+  'administration.home.lowStock': 'أرصدة بلغت الحد الأدنى',
   'administration.stock.issuedOnPaper':
     'لا يُخصم من الرصيد ما صُرف من المخزن بأذون ورقية حتى يُسجَّل بتسوية مخزنية.',
   'administration.stock.searchPlaceholder': 'كود الصنف أو اسمه',
@@ -46294,6 +46334,23 @@ const ar: Record<string, string> = {
     'لا يوجد غيرك من يبت في الخطوة التي سينتظرها هذا الطلب. اطلب من مسؤول النظام منح صلاحية «اعتماد طلبات الصرف» لشخص آخر في هذه الخطوة، أو اطلب من منسق آخر في إدارتك أن يقدّم الطلب.',
   'administration.materialRequests.attachments.labelHint':
     'ما هذا الملف — مثل كشف الأصناف المطلوبة أو خطاب الإدارة.',
+  // إلغاء المتبقي للصرف (P6.W5a): إجراء واحد يُسمى بالصلاحية التي تم بها.
+  'administration.materialRequests.acts.cancelRemainder.department': 'إلغاء المتبقي للصرف',
+  'administration.materialRequests.acts.cancelRemainder.keeper': 'تعذّر صرف المتبقي',
+  'administration.materialRequests.dialogs.cancelRemainder.keeperAct': 'تسجيل تعذّر صرف المتبقي',
+  'administration.materialRequests.dialogs.cancelRemainder.body':
+    'يبقى ما صُرف كما هو. خفِّض الكمية لتُبقي جزءًا من البند، أو امسح الخانة لتُبقيه كله. ويُغلق الطلب معه إذا لم يبقَ منه ما يُصرف.',
+  'administration.materialRequests.fields.remainder.department.at': 'تاريخ إلغاء المتبقي للصرف',
+  'administration.materialRequests.fields.remainder.department.by': 'ألغى المتبقي للصرف',
+  'administration.materialRequests.fields.remainder.department.reason': 'سبب إلغاء المتبقي للصرف',
+  'administration.materialRequests.fields.remainder.keeper.at': 'تاريخ تعذّر صرف المتبقي',
+  'administration.materialRequests.fields.remainder.keeper.by': 'سجّل تعذّر صرف المتبقي',
+  'administration.materialRequests.fields.remainder.keeper.reason': 'سبب تعذّر صرف المتبقي',
+  'administration.materialRequests.refusals.nothingIssued':
+    'لم يُصرف شيء من هذا الطلب — ألغِ الطلب نفسه.',
+  'administration.materialRequests.refusals.nothingOpen': 'لم يتبقَّ في هذا الطلب ما يُصرف.',
+  'administration.materialRequests.refusals.remainderDraftIssue':
+    'لن يبقى بهذا الإلغاء ما يُصرف، وعلى هذا الطلب مسودة إذن صرف ({{issue}}) — يلزم أن يلغيها المخزن أولًا، أو أبقِ الكميات المدرجة في المسودة.',
   'administration.materialRequests.editor.editTitle': 'تعديل طلب الصرف',
   'administration.materialRequests.editor.notStarted': 'لا يمكنك كتابة طلب صرف الآن',
   'administration.materialRequests.editor.branchOutOfReach':
@@ -46346,7 +46403,10 @@ const ar: Record<string, string> = {
     'أصبحت وحدة هذا الصنف {{unit}}، وكمية هذا البند بوحدة طلب الصرف، فلا يمكن ترحيل الإذن — ألغِ هذه المسودة، ويُطلب الصنف من جديد بطلب صرف آخر.',
   'administration.stockIssues.lines.unitChanged':
     'تغيَّرت وحدة هذا الصنف بعد كتابة طلب الصرف، فلا يمكن ترحيل الإذن — ألغِ هذه المسودة، ويُطلب الصنف من جديد بطلب صرف آخر.',
+  'administration.stockIssues.lines.notStocked':
+    'لم يعد هذا الصنف مخزنيًا، فلا يمكن صرفه — عدّل إذن الصرف واترك بنده فارغًا.',
   'administration.stockIssues.acts.edit': 'تعديل إذن الصرف',
+  'administration.stockIssues.acts.post': 'ترحيل',
   'administration.stockIssues.acts.cancel': 'إلغاء إذن الصرف',
   'administration.stockIssues.acts.return': 'مرتجع إلى المخزن',
   'administration.stockIssues.reasons.outOfReach':
@@ -46359,12 +46419,24 @@ const ar: Record<string, string> = {
   'administration.stockIssues.notes.otherDraftOf':
     'توجد مسودة أخرى لطلب الصرف نفسه، بتاريخ {{day}}.',
   'administration.stockIssues.notes.open': 'فتح إذن الصرف',
+  'administration.stockIssues.dialogs.post.title': 'ترحيل إذن الصرف',
+  'administration.stockIssues.dialogs.post.body':
+    'تُخصم كميات هذه البنود من رصيد المخزن لأنها تُسلَّم إلى المستلم، ولا يمكن تعديل إذن الصرف بعد ترحيله أبدًا — وما يعود منها إلى المخزن يُسجَّل بمرتجع صرف.',
+  'administration.stockIssues.dialogs.post.unread':
+    'تعذّرت قراءة إذن الصرف من جديد، فلا يمكن ترحيله الآن. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة.',
+  'administration.stockIssues.dialogs.post.landed':
+    'هذا الترحيل مسجَّل باسمك — راجع إذن الصرف في هذه الصفحة.',
+  'administration.stockIssues.dialogs.post.overtaken':
+    'لم يؤكد الخادم ترحيلك هذا الإذن، وقد رحَّله مستخدم آخر.',
+  'administration.stockIssues.dialogs.post.notFound':
+    'تعذّر العثور على إذن الصرف هذا أو على مستلمه. إن كان المستلم قد حُذف من سجلات الموظفين، فعدّل الإذن واختر مستلمًا آخر.',
   'administration.stockIssues.dialogs.cancel.body':
     'يبقى إذن الصرف الملغى ظاهرًا في السجل بلا رقم، ولا يمكن إعادة فتحه، ولا يتغير به رصيد المخزن ولا المتبقي للصرف.',
   'administration.stockIssues.dialogs.cancel.landed':
     'هذا الإلغاء مسجَّل باسمك — راجع إذن الصرف في هذه الصفحة.',
   'administration.stockIssues.dialogs.cancel.overtaken':
     'لم يؤكد الخادم إلغاءك هذا الإذن، وقد ألغاه مستخدم آخر.',
+  'administration.stockIssues.outcomes.posted': 'رُحِّل إذن الصرف',
   'administration.stockIssues.outcomes.cancelled': 'أُلغي إذن الصرف',
   'administration.stockIssues.outcomes.gone': 'لم يعد بإمكانك فتح إذن الصرف هذا.',
   'administration.stockIssues.refusals.stale':
@@ -46373,6 +46445,7 @@ const ar: Record<string, string> = {
     'تغيّر إذن الصرف بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
   'administration.stockIssues.refusals.moved':
     'تغيّر إذن الصرف بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
+  'administration.stockIssues.refusals.noLines': 'أضف بندًا واحدًا على الأقل قبل ترحيل إذن الصرف.',
   'administration.stockIssues.refusals.unknownLine': 'هذا البند ليس في طلب الصرف.',
   'administration.stockIssues.refusals.duplicateLine':
     'هذا البند مكرر في إذن الصرف. أبقِه مرة واحدة.',

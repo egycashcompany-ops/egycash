@@ -1,12 +1,13 @@
-// One stock issue's record, proven against what it renders (P6 plan §6.6, §9.4; P6.W3a): its number, or the
-// words of one without, as the title under the register; the acts the server lists that it has a button for;
-// what a draft is warned of, each only while it is true; its request, the department that asked, its store,
-// who takes the goods and their own department, who wrote it and how it ended; its lines, with what is left of
-// each and what the store holds of it on a draft alone, and what came back of them once something did. A record
-// outlives a re-read that failed, says so with a retry, and goes once one is refused.
+// One stock issue's record, proven against what it renders (P6 plan §6.6, §9.4; P6.W3a to P6.W5a): its
+// number, or the words of one without, as the title under the register; the acts the server lists that it
+// has a button for; what a draft is warned of, each only while it is true; its request, the department that
+// asked, its store, who takes the goods and their own department, who wrote it and how it ended; its lines,
+// with what is left of each and what the store holds of it on a draft alone, and what came back of them
+// once something did. A record outlives a re-read that failed, says so with a retry, and goes once one is
+// refused.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
-// by one that keeps which dialog is open in `state.open`, and the buttons and the dialog are watched: a case
+// by one that keeps which dialog is open in `state.open`, and the buttons and the dialogs are watched: a case
 // runs what a press would run, and draws the page again over what it left.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -33,7 +34,10 @@ import * as issuesApi from '../api/stock-issues-api';
 import { useStockIssue } from '../api/stock-issues-queries';
 import { isolatedLabel } from '../components/DocumentAttachments';
 import { RecordErrorState } from '../components/RecordErrorState';
-import { CancelStockIssueDialog } from '../components/StockIssueActionDialogs';
+import {
+  CancelStockIssueDialog,
+  PostStockIssueDialog,
+} from '../components/StockIssueActionDialogs';
 import { formatYmd } from '../lib/purchase-request-view';
 import { STOCK_ADJUSTMENT_STATUS_TONE } from '../lib/stock-adjustment-view';
 import { act } from '../purchase-request-fixtures';
@@ -89,7 +93,11 @@ vi.mock('../../../shared/ui/Button', async (importOriginal) => {
 });
 vi.mock('../components/StockIssueActionDialogs', async (importOriginal) => {
   const actual = await importOriginal<typeof DialogsModule>();
-  return { ...actual, CancelStockIssueDialog: vi.fn(actual.CancelStockIssueDialog) };
+  return {
+    ...actual,
+    CancelStockIssueDialog: vi.fn(actual.CancelStockIssueDialog),
+    PostStockIssueDialog: vi.fn(actual.PostStockIssueDialog),
+  };
 });
 vi.mock('../components/RecordErrorState', async (importOriginal) => {
   const actual = await importOriginal<typeof ErrorModule>();
@@ -277,10 +285,19 @@ describe('the issue’s record', () => {
 
 describe('its acts', () => {
   it('are what the server listed and the page has a button for, and none on one that ended', () => {
-    expect(actsIn(render(issueDraft(), [VIEW, CREATE]))).toEqual(['edit:on', 'cancel:on']);
-    for (const act of ['edit', 'cancel']) {
+    expect(actsIn(render(issueDraft(), [VIEW, CREATE]))).toEqual([
+      'edit:on',
+      'post:on',
+      'cancel:on',
+    ]);
+    // What moves the stock is the one that stands out.
+    for (const [act, variant] of [
+      ['edit', 'secondary'],
+      ['post', 'primary'],
+      ['cancel', 'secondary'],
+    ]) {
       expect(page.buttons.find((props) => props['data-issue-act'] === act)).toMatchObject({
-        variant: 'secondary',
+        variant,
         children: ar(`${P}.acts.${act}`),
       });
     }
@@ -300,13 +317,13 @@ describe('its acts', () => {
     expect(reasonsIn(headerOf(held))).toEqual([why]);
     expect(held).toContain(`title="${why}"`);
     expect(reasonsIn(render(issueDraft(), [VIEW, CREATE]))).toEqual([]);
-    // Once its request takes no issue the cancel is what it is left with, and the edit says why.
+    // Once its request takes no issue the cancel is what it is left with, and the others say why, once.
     const ended = ['edit', 'post'].map((key) => act(key, CREATE, 'notIssuable'));
     const left = render(
       issueDraft({ issuable: false, availableActions: [...ended, act('cancel', CREATE)] }),
       [VIEW, CREATE],
     );
-    expect(actsIn(left)).toEqual(['edit:off', 'cancel:on']);
+    expect(actsIn(left)).toEqual(['edit:off', 'post:off', 'cancel:on']);
     expect(reasonsIn(headerOf(left))).toEqual([ar(`${P}.reasons.notIssuable`)]);
   });
 
@@ -346,35 +363,46 @@ describe('its acts', () => {
     expect(reasonsIn(headerOf(held))).toEqual([ar(`${P}.reasons.outOfReach`)]);
   });
 
-  it('open the cancel over the live record, and close only the dialog that was answered', () => {
+  it('open each its own dialog over the live record, and close only the one that was answered', () => {
     const issue = issueDraft({ version: 7 });
-    const dialog = vi.mocked(CancelStockIssueDialog);
-    render(issue, [VIEW, CREATE]);
-    expect(dialog.mock.lastCall?.[0]).toMatchObject({ open: false, issue });
-    press('data-issue-act', 'cancel');
-    expect(state.open).toBe('cancel');
-    expect(render(issue, [VIEW, CREATE])).toContain('role="dialog"');
-    expect(dialog.mock.lastCall?.[0]).toMatchObject({ open: true, issue });
-    const close = dialog.mock.lastCall?.[0].onClose;
-    close?.();
-    expect(state.open).toBeNull();
-    // An answer that comes once it was closed leaves alone the one opened since.
-    state.open = 'another';
-    close?.();
-    expect(state.open).toBe('another');
+    for (const [key, dialog, other] of [
+      ['post', PostStockIssueDialog, CancelStockIssueDialog],
+      ['cancel', CancelStockIssueDialog, PostStockIssueDialog],
+    ] as const) {
+      state.open = null;
+      render(issue, [VIEW, CREATE]);
+      expect(vi.mocked(dialog).mock.lastCall?.[0], key).toMatchObject({ open: false, issue });
+      press('data-issue-act', key);
+      expect(state.open).toBe(key);
+      expect(render(issue, [VIEW, CREATE]), key).toContain('role="dialog"');
+      expect(vi.mocked(dialog).mock.lastCall?.[0], key).toMatchObject({ open: true, issue });
+      expect(vi.mocked(other).mock.lastCall?.[0].open, key).toBe(false);
+      const close = vi.mocked(dialog).mock.lastCall?.[0].onClose;
+      close?.();
+      expect(state.open, key).toBeNull();
+      // An answer that comes once it was closed leaves alone the one opened since.
+      state.open = 'another';
+      close?.();
+      expect(state.open, key).toBe('another');
+    }
   });
 
   it('are told how the record was last read: failed, being read, or waiting for the connection', () => {
-    const told = (): unknown => {
-      const { unread, rereading } = vi.mocked(CancelStockIssueDialog).mock.lastCall?.[0] ?? {};
-      return { unread, rereading };
-    };
+    const told = (): unknown[] =>
+      [PostStockIssueDialog, CancelStockIssueDialog].map((dialog) => {
+        const { unread, rereading } = vi.mocked(dialog).mock.lastCall?.[0] ?? {};
+        return { unread, rereading };
+      });
+    const both = (unread: boolean, rereading: boolean): unknown[] => [
+      { unread, rereading },
+      { unread, rereading },
+    ];
     render(issueDraft());
-    expect(told()).toEqual({ unread: false, rereading: false });
+    expect(told()).toEqual(both(false, false));
     render(issueDraft(), [VIEW], { failure: new ApiError(ErrorCodes.INTERNAL, 'x', 503) });
-    expect(told()).toEqual({ unread: true, rereading: false });
+    expect(told()).toEqual(both(true, false));
     render(issueDraft(), [VIEW], { rereading: true });
-    expect(told()).toEqual({ unread: false, rereading: true });
+    expect(told()).toEqual(both(false, true));
     // The connection dropped with the answer: the re-read is held until it is back, and read nothing.
     vi.mocked(useStockIssue).mockReturnValueOnce({
       data: issueDraft(),
@@ -385,7 +413,7 @@ describe('its acts', () => {
       refetch: vi.fn(),
     } as unknown as ReturnType<typeof useStockIssue>);
     render(issueDraft());
-    expect(told()).toEqual({ unread: false, rereading: true });
+    expect(told()).toEqual(both(false, true));
   });
 });
 

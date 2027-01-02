@@ -1,12 +1,16 @@
-// The cancel of a part (OD-26 A, OD-28 A; P4 plan §7.7, §9.4; P4.W3): of what is still to come of a
-// purchase order, and of what no order holds yet of a purchase request. One dialog, handed each
-// document's lines, words and refusals, after the decision's cut quantities
-// (`PurchaseRequestActionDialogs.tsx`).
+// The cancel of a part (OD-26 A, OD-28 A; P4 plan §7.7, §9.4; P4.W3; P6 plan §7.5; P6.W5a): of what is still
+// to come of a purchase order, of what no order holds yet of a purchase request, and of what is left to
+// issue of a material request. One dialog, handed each document's lines, words and refusals, after the
+// decision's cut quantities (`PurchaseRequestActionDialogs.tsx`).
 //
 // AN ORDER'S BOXES OPEN EMPTY, since all that is still to come is for the act that ends the order: its
 // cancel, or its short-close once goods came on it (P5.W5b). The dialog says which, by what the record
-// lists, and never sends it. A REQUEST'S OPEN FILLED with all that is left to buy, the act asked for most
-// often: whoever keeps a part lowers a box, or clears it.
+// lists, and never sends it. A REQUEST'S OPEN FILLED with all that is left to buy or to issue, the act asked
+// for most often: whoever keeps a part lowers a box, or clears it.
+//
+// A MATERIAL REQUEST'S HAS TWO NAMES, by the key the server listed it under: its department cancels what it
+// wants no more, and its store says what it cannot give. What it does is one, and so is what it asks. The
+// name stays while the dialog does, though the record read again lists the act no more.
 //
 // AN UNTOUCHED BOX FOLLOWS THE RECORD when a refusal has read it again, and one typed in stays as typed,
 // with what is left said under it where it asks for more.
@@ -23,8 +27,9 @@
 // dialog says why there is nothing to cancel.
 //
 // AN RFQ THAT HOLDS A CHOSEN LINE is named in the refusal, and links to its record for whoever may open
-// it. Neither the refusal nor the record says which line it holds.
-import { useEffect, useState, type ReactNode } from 'react';
+// it. Neither the refusal nor the record says which line it holds. A stock issue in draft is named by who
+// wrote it and the day, and holds a material request only where nothing would be left of it.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   type AdministrationAvailableActionDto,
   type CancelAdministrationPurchaseOrderRemainder,
@@ -35,8 +40,15 @@ import { useAppSelector } from '../../../store';
 import { formatNumber, localized } from '../../../shared/lib/format';
 import { Field, Input } from '../../../shared/ui/form';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
+import { useCancelMaterialRequestRemainder } from '../api/material-requests-queries';
 import { useCancelPurchaseOrderRemainder } from '../api/purchase-orders-queries';
 import { useCancelPurchaseRequestRemainder } from '../api/purchase-requests-queries';
+import {
+  leftToIssue,
+  materialRemainderGoneKey,
+  remainderActKey,
+  remainderDoorOf,
+} from '../lib/material-request-view';
 import { endingActOf, purchaseOrderReasonKey } from '../lib/purchase-order-view';
 import { actOf, remainderGoneFor } from '../lib/purchase-request-view';
 import {
@@ -63,6 +75,7 @@ import {
 } from '../lib/remainder-form';
 import { AdministrationDialogFrame, usePress } from './AdministrationDialogFrame';
 import { ReasonField } from './DecideFields';
+import { type MaterialRequestActDialogProps } from './MaterialRequestActionDialogs';
 import { LineFacts, OrderLineStore, orderLineFacts } from './OrderLineFacts';
 import { isolatedLabel } from './PurchaseRequestAttachments';
 import {
@@ -90,6 +103,7 @@ import { warehousePickerLabel } from './WarehousePicker';
 
 const P = 'administration.purchaseOrders';
 const REQUEST = 'administration.purchaseRequests';
+const MATERIAL = 'administration.materialRequests';
 
 /** A line of the dialog: what is left of it, and what it says. */
 interface RemainderRow extends RemainderLine {
@@ -105,7 +119,7 @@ interface RemainderRow extends RemainderLine {
   boxOf: string;
 }
 
-/** What the dialog reads of either record. */
+/** What the dialog reads of each record. */
 interface RemainderRecord {
   number: string | null;
   version: number;
@@ -152,6 +166,8 @@ const RemainderDialog = ({
   notice?: ReactNode;
   words: {
     title: string;
+    /** What a refusal told over another page names, where the title says a state and no act. */
+    act?: string;
     body: string;
     reason: string;
     stale: string;
@@ -174,7 +190,7 @@ const RemainderDialog = ({
   const [ticked, setTicked] = useState(false);
   const [failure, setFailure, stillThere] = useRefusedPress<RefusedRemainder>(
     open,
-    { act: words.title, of: record.number },
+    { act: words.act ?? words.title, of: record.number },
     (refused) =>
       sentencesOf(refused, () => false)
         .map(({ text }) => text)
@@ -509,6 +525,78 @@ export const CancelPurchaseRequestRemainderDialog = ({
         stale: t(`${REQUEST}.refusals.stale`),
         staleUnread: t(`${REQUEST}.refusals.staleUnread`),
         gone: t(`${REQUEST}.refusals.${remainderGoneFor(request)}`),
+        outcome: t(`${REQUEST}.outcomes.remainderCancelled`),
+        landed: t(`${REQUEST}.dialogs.cancelRemainder.landed`),
+      }}
+      send={(body) => cancel.mutateAsync({ id: request.id, body })}
+      onDone={(answered) =>
+        sayRequestOutcome(t, t(`${REQUEST}.outcomes.remainderCancelled`), answered)
+      }
+      unread={unread}
+      rereading={rereading}
+    />
+  );
+};
+
+// ── Of a material request ───────────────────────────────────────────────────
+
+export const CancelMaterialRequestRemainderDialog = ({
+  open,
+  onClose,
+  request,
+  unread,
+  rereading,
+}: MaterialRequestActDialogProps): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const cancel = useCancelMaterialRequestRemainder();
+  const quantity = (qty: number): string => formatNumber(qty, locale);
+  const listed = actOf(request, 'cancelRemainder')?.permission;
+  /** Under which of the two keys it was last listed. */
+  const last = useRef(listed);
+  if (listed !== undefined) last.current = listed;
+  const door = remainderDoorOf(last.current ?? '');
+  const rows = request.lines.map((line): RemainderRow => {
+    const itemName = localized(line.itemName, locale);
+    const left = leftToIssue(line);
+    return {
+      lineId: line.lineId,
+      left,
+      cancelled: line.cancelledQty,
+      itemName,
+      itemCode: line.itemCode,
+      facts: [
+        `${t(`${REQUEST}.lines.qty`)}: ${quantity(line.qty)}`,
+        ...(line.unitName === null
+          ? []
+          : [`${t(`${REQUEST}.lines.unit`)}: ${localized(line.unitName, locale)}`]),
+        ...(line.cancelledQty === 0
+          ? []
+          : [`${t(`${REQUEST}.lines.cut`)}: ${quantity(line.cancelledQty)}`]),
+        `${t(`${MATERIAL}.lines.issued`)}: ${quantity(line.issuedQty)}`,
+        `${t(`${MATERIAL}.lines.left`)}: ${quantity(left)}`,
+      ],
+      boxOf: itemName,
+    };
+  });
+  return (
+    <RemainderDialog
+      open={open}
+      onClose={onClose}
+      of="material"
+      record={request}
+      rows={rows}
+      all
+      leavesNothing={() => null}
+      issued={false}
+      words={{
+        title: t(remainderActKey(door)),
+        ...(door === 'keeper' ? { act: t(`${MATERIAL}.dialogs.cancelRemainder.keeperAct`) } : {}),
+        body: t(`${MATERIAL}.dialogs.cancelRemainder.body`),
+        reason: t(`${MATERIAL}.fields.remainder.${door}.reason`),
+        stale: t(`${REQUEST}.refusals.stale`),
+        staleUnread: t(`${REQUEST}.refusals.staleUnread`),
+        gone: t(materialRemainderGoneKey(request)),
         outcome: t(`${REQUEST}.outcomes.remainderCancelled`),
         landed: t(`${REQUEST}.dialogs.cancelRemainder.landed`),
       }}

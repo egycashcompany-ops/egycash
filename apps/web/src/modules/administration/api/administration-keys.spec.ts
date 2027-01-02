@@ -103,6 +103,7 @@ import {
 import { GOODS_RECEIPT_SUBTREES, rereadGoodsReceipt } from './goods-receipts-queries';
 import * as receiptsApi from './goods-receipts-api';
 import {
+  MATERIAL_REQUEST_REMAINDER_SUBTREES,
   MATERIAL_REQUEST_SAVE_SUBTREES,
   MATERIAL_REQUEST_SUBTREES,
 } from './material-requests-queries';
@@ -582,6 +583,11 @@ describe('the module’s query keys', () => {
     expect(MATERIAL_REQUEST_SUBTREES).toEqual([
       administrationKeys.materialRequests,
       ['executive', 'decisions'],
+    ]);
+    // The cancel of what is left of it says what an issue in draft may still give (P6.W5a).
+    expect(MATERIAL_REQUEST_REMAINDER_SUBTREES).toEqual([
+      ...MATERIAL_REQUEST_SUBTREES,
+      administrationKeys.stockIssues,
     ]);
     // Its save reads the items' names and units, and is refused for a store retired since (P6.W2).
     expect(MATERIAL_REQUEST_SAVE_SUBTREES).toEqual([

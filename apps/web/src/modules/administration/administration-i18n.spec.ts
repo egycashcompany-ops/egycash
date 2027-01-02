@@ -15,6 +15,7 @@ import {
   ADMINISTRATION_AWARDED_LINE_ORDER_STATES,
   ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS,
   ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES,
+  ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_DOORS,
   ADMINISTRATION_OPENING_BALANCE_ACTIONS,
   ADMINISTRATION_POLICY_MAX_BANDS,
   ADMINISTRATION_POSTING_STATUSES,
@@ -316,14 +317,24 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     ),
   },
   { name: 'a material request refusal’s detail', keys: MATERIAL_REFUSAL_KEYS },
+  // The cancel of what is left of one, by whose act it is: its button and its dialog, and its stamp (P6.W5a).
+  {
+    name: 'the cancel of what is left of a material request',
+    keys: ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_DOORS.flatMap((door) => [
+      `administration.materialRequests.acts.cancelRemainder.${door}`,
+      ...['at', 'by', 'reason'].map(
+        (part) => `administration.materialRequests.fields.remainder.${door}.${part}`,
+      ),
+    ]),
+  },
   // A stock issue's acts that its record draws and why the API holds one, what an empty register of them
-  // says, what its cancel says when it is refused, and what became of one no answer came to (P6.W3a).
+  // says, what its acts say when they are refused, and what became of one no answer came to (P6.W3a, P6.W5a).
   {
     name: 'stock issue act',
     keys: STOCK_ISSUE_RECORD_ACTS.map((act) => `administration.stockIssues.acts.${act}`),
   },
   {
-    // The edit needs a request that still takes an issue; what is said of an order joins the act it holds.
+    // The edit and the posting need a request that still takes an issue.
     name: 'stock issue act reason',
     keys: ['outOfReach', 'notIssuable'].map(
       (reason) => `administration.stockIssues.reasons.${reason}`,
@@ -336,12 +347,17 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     ),
   },
   {
-    name: 'a stock issue’s cancel refused, or answered by none',
+    name: 'a stock issue’s act refused, or answered by none',
     keys: [
       'refusals.stale',
       'refusals.staleUnread',
-      'dialogs.cancel.landed',
-      'dialogs.cancel.overtaken',
+      'refusals.moved',
+      'dialogs.post.title',
+      'dialogs.post.unread',
+      'dialogs.post.notFound',
+      ...['post', 'cancel'].flatMap((act) =>
+        ['landed', 'overtaken'].map((word) => `dialogs.${act}.${word}`),
+      ),
     ].map((word) => `administration.stockIssues.${word}`),
   },
   { name: 'a stock issue refusal’s detail', keys: ISSUE_REFUSAL_KEYS },
@@ -928,6 +944,8 @@ describe('a toast’s title is read whole on a phone', () => {
       'supplierReturns.updated',
       // P6.W3a.
       'stockIssues.outcomes.cancelled',
+      // P6.W5a. The cancel of what is left of a material request says what a purchase request's does.
+      'stockIssues.outcomes.posted',
       // P6.W3b.
       'stockIssues.updated',
       // P6.W4a.
@@ -1565,6 +1583,37 @@ describe('the stock’s words that would mislead by another', () => {
     expect(translate('ar', 'administration.stockIssues.fields.department')).toBe('الإدارة الطالبة');
   });
 
+  it('name, of an issue and of a request ended with some of it ungiven, each act by whoever does it (P6.W5a)', () => {
+    const said = (key: string): string[] =>
+      LOCALES.map((locale) => translate(locale, `administration.${key}`));
+    // A department wants no more of it, or its store cannot give it: the two must not change places.
+    expect(said('materialRequests.acts.cancelRemainder.department')).toEqual([
+      'Cancel what is left to issue',
+      'إلغاء المتبقي للصرف',
+    ]);
+    expect(said('materialRequests.acts.cancelRemainder.keeper')).toEqual([
+      'The rest cannot be issued',
+      'تعذّر صرف المتبقي',
+    ]);
+    // It names a state, so «not done» is said of its recording.
+    expect(said('materialRequests.dialogs.cancelRemainder.keeperAct')).toEqual([
+      'Recording that the rest cannot be issued',
+      'تسجيل تعذّر صرف المتبقي',
+    ]);
+    // What the posting does to the balance, and by what goods come back.
+    expect(translate('ar', 'administration.stockIssues.dialogs.post.body')).toMatch(
+      /تُخصم.*من رصيد المخزن.*بمرتجع صرف/u,
+    );
+    expect(translate('en', 'administration.stockIssues.dialogs.post.body')).toMatch(
+      /taken off.*stock return/u,
+    );
+    // The home's count says what the stock's filter calls these balances.
+    expect(said('home.lowStock')).toEqual([
+      'Balances at or below minimum',
+      'أرصدة بلغت الحد الأدنى',
+    ]);
+  });
+
   it('name the two returns apart, and each of a stock return’s people and departments (P6.W4a)', () => {
     const said = (key: string): string[] =>
       LOCALES.map((locale) => translate(locale, `administration.${key}`));
@@ -1627,6 +1676,7 @@ describe('the stock’s words that would mislead by another', () => {
         'goodsReceipts.notes.sameNoteClosed',
         'goodsReceipts.notes.sameNoteDraftClosed',
         'supplierReturns.reasons.outOfReach',
+        'stockIssues.reasons.outOfReach',
         'stockReturns.reasons.outOfReach',
       ]) {
         const words = translate(locale, `administration.${key}`);

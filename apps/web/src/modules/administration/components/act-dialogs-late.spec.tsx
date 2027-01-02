@@ -11,7 +11,7 @@ import { ErrorCodes } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { receiptDraft } from '../goods-receipt-fixtures';
 import { materialPending } from '../material-request-fixtures';
-import { purchaseRequestDetail } from '../purchase-request-fixtures';
+import { act as listed, purchaseRequestDetail } from '../purchase-request-fixtures';
 import { orderDetail } from '../purchase-order-fixtures';
 import { quotation as quotationOf, rfqComparison, rfqDetail, rfqDraft } from '../rfq-fixtures';
 import { ar, renderScreen } from '../screen-fixtures';
@@ -22,6 +22,7 @@ import { returnDraft } from '../supplier-return-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { AwardDialog } from './AwardDialog';
 import {
+  CancelMaterialRequestRemainderDialog,
   CancelPurchaseOrderRemainderDialog,
   CancelPurchaseRequestRemainderDialog,
 } from './CancelRemainderDialog';
@@ -60,7 +61,7 @@ import {
   ReturnStockAdjustmentDialog,
   SubmitStockAdjustmentDialog,
 } from './StockAdjustmentActionDialogs';
-import { CancelStockIssueDialog } from './StockIssueActionDialogs';
+import { CancelStockIssueDialog, PostStockIssueDialog } from './StockIssueActionDialogs';
 import { CancelStockReturnDialog, PostStockReturnDialog } from './StockReturnActionDialogs';
 import { SubmitPurchaseOrderDialog } from './SubmitPurchaseOrderDialog';
 import {
@@ -163,6 +164,11 @@ const DIALOGS = [
     'withdraw',
     <CancelMaterialRequestDialog {...read} request={material} act="withdraw" />,
   ],
+  [
+    'materialRequests',
+    'cancel the rest',
+    <CancelMaterialRequestRemainderDialog {...read} request={material} />,
+  ],
   ['rfqs', 'issue', <IssueRfqDialog {...read} rfq={rfq} />],
   ['rfqs', 'close the bidding', <CloseRfqBiddingDialog {...read} rfq={rfq} />],
   ['rfqs', 'cancel', <CancelRfqDialog {...read} rfq={rfq} />],
@@ -204,6 +210,7 @@ const DIALOGS = [
     'cancel a return',
     <CancelSupplierReturnDialog {...read} supplierReturn={supplierReturn} />,
   ],
+  ['stockIssues', 'post an issue', <PostStockIssueDialog {...read} issue={stockIssue} />],
   ['stockIssues', 'cancel an issue', <CancelStockIssueDialog {...read} issue={stockIssue} />],
   [
     'stockReturns',
@@ -243,6 +250,7 @@ const NOTHING_TYPED: readonly string[] = [
   'cancel a receipt',
   'post a return',
   'cancel a return',
+  'post an issue',
   'cancel an issue',
   'post a stock return',
   'cancel a stock return',
@@ -269,7 +277,7 @@ describe('a refusal that comes after its dialog was closed', () => {
       quotation,
       receipt,
       supplierReturn,
-      stockIssue,
+      issue: stockIssue,
       stockReturn,
       record: order,
       comparison: rfqComparison(),
@@ -280,6 +288,25 @@ describe('a refusal that comes after its dialog was closed', () => {
     boxes.set = [];
     putBack?.();
     expect(boxes.set).toEqual(NOTHING_TYPED.includes(act) ? [] : [TYPED]);
+  });
+
+  it('names the keeper’s cancel of the rest as what they do: its own title says how the request stands', () => {
+    const kept = materialPending({
+      availableActions: [listed('cancelRemainder', 'administrationStockIssue.create')],
+    });
+    renderScreen({
+      element: <CancelMaterialRequestRemainderDialog {...read} request={kept} />,
+      route: '/',
+      path: '/',
+      keys: [],
+    });
+    expect(vi.mocked(AdministrationDialogFrame).mock.lastCall?.[0].title).toBe(
+      ar('administration.materialRequests.acts.cancelRemainder.keeper'),
+    );
+    expect(vi.mocked(useRefusedPress).mock.lastCall?.[1]).toEqual({
+      act: ar('administration.materialRequests.dialogs.cancelRemainder.keeperAct'),
+      of: kept.number,
+    });
   });
 
   it('names a draft RFQ by its subject, which has no number, and one with neither by its act alone', () => {

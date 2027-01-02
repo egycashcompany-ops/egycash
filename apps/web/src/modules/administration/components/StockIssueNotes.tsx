@@ -1,12 +1,12 @@
 // What is said in amber above a draft stock issue, each only while it is true (P6 plan §6.6, §9.4; P6.W3a):
-// that nothing is issued on its request any more, and another draft of the same request. Written after the
-// goods receipt's (`GoodsReceiptNotes.tsx`).
+// that nothing is issued on its request any more, and another draft of the same request. The second stands in
+// the posting's dialog again (P6.W5a). Written after the goods receipt's (`GoodsReceiptNotes.tsx`).
 //
 // THEY WARN, AND REFUSE NOTHING, so none holds a button: what the server holds says so itself. Both are of a
 // draft: the server holds each back once the issue has ended, and the page draws them for a draft alone.
 //
-// ON A FORM A LINK OPENS IN A TAB OF ITS OWN (`apart`), so that nothing typed there is left (P6.W3b); on the
-// record it stays in the same one.
+// ON A FORM A LINK OPENS IN A TAB OF ITS OWN (`apart`), so that nothing typed there is left (P6.W3b), and so in
+// the posting's dialog; on the record it stays in the same one.
 import { Link } from 'react-router-dom';
 import { type AdministrationStockIssueDetailDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';

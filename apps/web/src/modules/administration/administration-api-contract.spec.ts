@@ -957,7 +957,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     },
   );
 
-  it('the material requests: list, what awaits a decision, one, the stores one may ask, a draft written and edited, each act and a draft’s files (P6.W1a, P6.W1b, P6.W2)', () => {
+  it('the material requests: list, what awaits a decision, one, the stores one may ask, a draft written and edited, each act and a draft’s files (P6.W1a, P6.W1b, P6.W2, P6.W5a)', () => {
     const routes = read('warehouses/material-requests/material-request.routes.ts');
     const served = declared(routes);
     for (const route of [
@@ -971,6 +971,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'post /:id/decide',
       'post /:id/return',
       'post /:id/cancel',
+      'post /:id/cancel-remainder',
       'post /:id/attachments',
       'get /:id/attachments/:attachmentId',
       'delete /:id/attachments/:attachmentId',
@@ -1012,7 +1013,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(MATERIAL_CLIENT).toMatch(
       /del<AdministrationMaterialRequestDetailDto \| undefined>\(\s*`\/administration\/material-requests\/\$\{id\}\/attachments\/\$\{attachmentId\}\$\{buildQuery\(\{ version \}\)\}`/u,
     );
-    for (const name of ['submit', 'decide', 'return', 'cancel']) {
+    for (const name of ['submit', 'decide', 'return', 'cancel', 'cancel-remainder']) {
       expect(MATERIAL_CLIENT, name).toContain(`=> act(id, '${name}', body);`);
     }
     // The create, and the acts' one call; the edit is the one PATCH.
@@ -1028,7 +1029,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
-  it('the stock issues: list, one, those of a request, what is left of it, a draft’s create, edit and cancel, and what may still come back of one (P6.W3a, P6.W3b, P6.W4b)', () => {
+  it('the stock issues: list, one, those of a request, what is left of it, a draft’s create, edit, posting and cancel, and what may still come back of one (P6.W3a to P6.W5a)', () => {
     const routes = read('warehouses/stock-issues/stock-issue.routes.ts');
     const served = declared(routes);
     for (const route of [
@@ -1039,6 +1040,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'get /returnable-lines',
       'post /',
       'patch /:id',
+      'post /:id/post',
       'post /:id/cancel',
     ]) {
       expect(served.has(route), route).toBe(true);
@@ -1066,10 +1068,15 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
     expect(
       ISSUE_CLIENT.match(/\b(?:post|patch)<AdministrationStockIssueDetailDto \| undefined>\(/gu),
-    ).toHaveLength(3);
-    expect(ISSUE_CLIENT).toMatch(
-      /post<AdministrationStockIssueDetailDto \| undefined>\(\s*`\/administration\/stock-issues\/\$\{id\}\/cancel`,\s*body,?\s*\)/u,
-    );
+    ).toHaveLength(4);
+    for (const act of ['post', 'cancel']) {
+      expect(ISSUE_CLIENT, act).toMatch(
+        new RegExp(
+          `post<AdministrationStockIssueDetailDto \\| undefined>\\(\\s*\`/administration/stock-issues/\\$\\{id\\}/${act}\`,\\s*body,?\\s*\\)`,
+          'u',
+        ),
+      );
+    }
     expect(ISSUE_CLIENT).toMatch(
       /patch<AdministrationStockIssueDetailDto \| undefined>\(\s*`\/administration\/stock-issues\/\$\{id\}`,\s*body,?\s*\)/u,
     );

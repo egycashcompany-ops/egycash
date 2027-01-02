@@ -5,7 +5,8 @@
 // rounds; a returned draft's notice; each act the server listed, and the dialog its button opens; the issues
 // written of it (P6.W3a), which `request-issues.spec.tsx` proves by themselves; and a record that outlives a
 // re-read which failed, says so with a retry, and goes once one is refused. What an act's dialog asks and
-// sends is `material-request-action-dialogs.spec.tsx`'s.
+// sends is `material-request-action-dialogs.spec.tsx`'s, and `cancel-remainder-dialog.spec.tsx`'s of the cancel
+// of what is left (P6.W5a).
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page: what each part was handed is read,
 // and a case runs what a press would run. React's `useState` is replaced by one that keeps which dialog is
@@ -20,11 +21,13 @@ import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as QueriesModule from '../api/material-requests-queries';
 import type * as IssuesModule from '../api/stock-issues-queries';
+import type * as RemainderModule from '../components/CancelRemainderDialog';
 import type * as FilesModule from '../components/DocumentAttachments';
 import type * as DialogsModule from '../components/MaterialRequestActionDialogs';
 import type * as ErrorModule from '../components/RecordErrorState';
 import {
   ADMINISTRATION_MATERIAL_REQUEST_ACTIONS,
+  ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_DOORS,
   ADMINISTRATION_MATERIAL_REQUEST_STATUSES,
   ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB,
   ADMINISTRATION_REQUEST_ATTACHMENT_MIMES,
@@ -42,6 +45,7 @@ import { materialRequestKey, requestStockIssuesKey } from '../api/administration
 import * as requestsApi from '../api/material-requests-api';
 import { useMaterialRequest } from '../api/material-requests-queries';
 import { useRequestStockIssues } from '../api/stock-issues-queries';
+import { CancelMaterialRequestRemainderDialog } from '../components/CancelRemainderDialog';
 import { DocumentAttachments } from '../components/DocumentAttachments';
 import {
   CancelMaterialRequestDialog,
@@ -125,6 +129,13 @@ vi.mock('../components/MaterialRequestActionDialogs', async (importOriginal) => 
     DecideMaterialRequestDialog: vi.fn(actual.DecideMaterialRequestDialog),
     ReturnMaterialRequestDialog: vi.fn(actual.ReturnMaterialRequestDialog),
     SubmitMaterialRequestDialog: vi.fn(actual.SubmitMaterialRequestDialog),
+  };
+});
+vi.mock('../components/CancelRemainderDialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof RemainderModule>();
+  return {
+    ...actual,
+    CancelMaterialRequestRemainderDialog: vi.fn(actual.CancelMaterialRequestRemainderDialog),
   };
 });
 vi.mock('../components/RecordErrorState', async (importOriginal) => {
@@ -397,6 +408,38 @@ describe('what it says of the request', () => {
       ...before,
       [f('closedAt'), day(at)],
     ]);
+  });
+
+  it('says under whose name what was left was cancelled, by whom and why, before the day it closed (P6.W5a)', () => {
+    const at = '2027-01-05T11:00:00.000Z';
+    const closedAt = '2027-01-06T12:00:00.000Z';
+    const before = stamps(render());
+    const cancelled = (over: Partial<Detail>): [string, string][] =>
+      stamps(
+        render(
+          materialDetail({
+            remainderCancelledAt: at,
+            remainderCancelledByUserId: 'u-manager',
+            remainderCancelReason: 'نفد من السوق',
+            ...over,
+          }),
+        ),
+      );
+    for (const door of ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_DOORS) {
+      const word = (part: string): string => ar(`${P}.fields.remainder.${door}.${part}`);
+      const said = [
+        [word('at'), day(at)],
+        [word('by'), 'كريم فؤاد'],
+        [word('reason'), 'نفد من السوق'],
+      ];
+      // It may still be issued where a part was cancelled, and it closes with the last of it.
+      expect(cancelled({ remainderCancelledAs: door }), door).toEqual([...before, ...said]);
+      expect(
+        cancelled({ remainderCancelledAs: door, status: 'closed', closedAt }),
+        `${door}, closed`,
+      ).toEqual([...before, ...said, [f('closedAt'), day(closedAt)]]);
+    }
+    expect(cancelled({ remainderCancelledByUserId: 'u-gone' })[before.length + 1]?.[1]).toBe('—');
   });
 
   it('gives a rejection the words of the step that rejected it, and a dash once its chain is gone', () => {
@@ -695,6 +738,7 @@ describe('its acts', () => {
     decide: DecideMaterialRequestDialog,
     return: ReturnMaterialRequestDialog,
     cancel: CancelMaterialRequestDialog,
+    cancelRemainder: CancelMaterialRequestRemainderDialog,
   } as const;
   /** The acts drawn in one place: the header, or the approval panel. */
   const actsIn = (html: string): string[] =>
@@ -723,6 +767,7 @@ describe('its acts', () => {
         'decide:on',
         'return:on',
         'cancel:on',
+        'cancelRemainder:on',
         'issue:on',
       ]);
       expect(actsIn(render(materialDetail({ status, availableActions: [] }))), status).toEqual([]);
@@ -787,6 +832,24 @@ describe('its acts', () => {
     expect(
       reasonsIn(render(materialPending({ availableActions: [act('decide', APPROVE)] }))),
     ).toEqual([]);
+  });
+
+  it('name the cancel of what is left by whose act it is: the key it is listed under (P6.W5a)', () => {
+    const named = (permission: string, reason?: string): string => {
+      const availableActions = [act('cancelRemainder', permission, reason)];
+      const html = render(materialDetail({ availableActions }), [VIEW, CANCEL, ISSUE]);
+      expect(actsIn(headerOf(html))).toEqual([`cancelRemainder:${reason ? 'off' : 'on'}`]);
+      expect(buttonOf('cancelRemainder')).toMatchObject({ variant: 'secondary' });
+      expect(reasonsIn(headerOf(html))).toEqual(reason ? [ar(`${ANY}.reasons.${reason}`)] : []);
+      return String(buttonOf('cancelRemainder').children);
+    };
+    const department = ar(`${P}.acts.cancelRemainder.department`);
+    const keeper = ar(`${P}.acts.cancelRemainder.keeper`);
+    expect(department).not.toBe(keeper);
+    expect(named(CANCEL)).toBe(department);
+    expect(named(ISSUE)).toBe(keeper);
+    // Before the store gave any of it, its keeper sees the act held, and why.
+    expect(named(ISSUE, 'nothingIssued')).toBe(keeper);
   });
 
   it('open a new stock issue on this request by the issue, and no dialog (P6.W3b)', () => {
@@ -857,7 +920,7 @@ describe('its acts', () => {
         const props = vi.mocked(watched as typeof SubmitMaterialRequestDialog).mock.lastCall?.[0];
         return { unread: props?.unread, rereading: props?.rereading };
       });
-    const all = (read: unknown): unknown[] => Array.from({ length: 5 }, () => read);
+    const all = (read: unknown): unknown[] => Array.from({ length: 6 }, () => read);
     render(materialPending());
     expect(told()).toEqual(all({ unread: false, rereading: false }));
     render(materialPending(), [VIEW], { failure: new ApiError(ErrorCodes.INTERNAL, 'x', 503) });

@@ -1,8 +1,14 @@
-// What the server refuses of a stock issue's save, in words (P6 plan §4.4, §6.6; P6.W3b): each detail the API
-// sends of one, beside the box it names; what is left of a line, which its words carry; and the alert, which
-// says each once, on a line of its own, and a line's by its item.
+// What the server refuses of a stock issue's save and of its posting, in words (P6 plan §4.4, §6.6; P6.W3b,
+// P6.W5a): each detail the API sends of one, beside the box it names; what is left of a line, or on hand of
+// its item, which its words carry; and the alert, which says each once, on a line of its own, and a line's by
+// its item.
 import { describe, expect, it } from 'vitest';
-import { ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS, ErrorCodes } from '@ecms/contracts';
+import {
+  ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS,
+  ADMINISTRATION_STOCK_ISSUE_POST_PROBLEMS,
+  ErrorCodes,
+  type AdministrationStockLegProblem,
+} from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
@@ -18,8 +24,11 @@ import {
 } from './stock-issue-refusals';
 
 const P = 'administration.stockIssues';
+const STOCK = 'administration.stockAdjustments';
 const {
   ADMINISTRATION_EMPLOYEE_EXITED: EXITED,
+  ADMINISTRATION_INSUFFICIENT_STOCK: SHORT,
+  ADMINISTRATION_ITEM_UNIT_CHANGED: UNIT_CHANGED,
   ADMINISTRATION_TRANSITION_BLOCKED: BLOCKED,
   VALIDATION_FAILED: INVALID,
 } = ErrorCodes;
@@ -38,9 +47,16 @@ const refused = (code: string, ...details: [field: string, code: string, said?: 
     })),
   );
 
-const on = (line: number, part: 'mrLineId' | 'qty') => ({ line, part });
+const on = (line: number, part: 'itemId' | 'mrLineId' | 'qty') => ({ line, part });
+/** What the ledger refuses of a line that is given out (the API's `issue` row in `stock-posting.ts`). */
+const LEG_PROBLEMS = [
+  'insufficientStock',
+  'notStocked',
+  'unitChanged',
+] as const satisfies readonly AdministrationStockLegProblem[];
 /** Each detail as the API sends it, and what it becomes. */
 const ROWS = [
+  [BLOCKED, 'lines', 'noLines', undefined, `${P}.refusals.noLines`, null],
   [BLOCKED, 'materialRequestId', 'notIssuable', undefined, `${P}.reasons.notIssuable`, null],
   [
     BLOCKED,
@@ -60,6 +76,19 @@ const ROWS = [
   ],
   [BLOCKED, 'lines.0.qty', 'qtyTooLarge', '4', `${P}.lines.overLeft`, on(0, 'qty')],
   [BLOCKED, 'lines.3.qty', 'qtyTooLarge', '0', `${P}.lines.leftNone`, on(3, 'qty')],
+  // The ledger's own: what the store holds of the line's item, and the unit it is counted in now.
+  [SHORT, 'lines.0.qty', 'insufficientStock', '4', `${STOCK}.lines.short`, on(0, 'qty')],
+  [SHORT, 'lines.1.qty', 'insufficientStock', '0', `${STOCK}.lines.shortNone`, on(1, 'qty')],
+  [
+    UNIT_CHANGED,
+    'lines.2.itemId',
+    'unitChanged',
+    undefined,
+    `${P}.lines.unitChanged`,
+    on(2, 'itemId'),
+  ],
+  // An item that no store keeps now is refused as that, and not as a shortage.
+  [BLOCKED, 'lines.1.itemId', 'notStocked', undefined, `${P}.lines.notStocked`, on(1, 'itemId')],
   [
     EXITED,
     'recipientEmployeeId',
@@ -97,9 +126,13 @@ describe('a stock issue’s refusal', () => {
     expect(ISSUE_REFUSAL_KEYS).toContain(key);
   });
 
-  it('words every problem the contracts name for its draft, and lists no word beside', () => {
+  it('words every problem the contracts name for its draft and its posting, and lists no word beside', () => {
     const worded = ROWS.map(([, , problem]): string => problem);
-    for (const problem of ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS)
+    for (const problem of [
+      ...ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS,
+      ...ADMINISTRATION_STOCK_ISSUE_POST_PROBLEMS,
+      ...LEG_PROBLEMS,
+    ])
       expect(worded, problem).toContain(problem);
     expect([...ISSUE_REFUSAL_KEYS].sort()).toEqual(ROWS.map(([, , , , key]) => key).sort());
   });
@@ -114,6 +147,15 @@ describe('a stock issue’s refusal', () => {
       // What is left is its message: with no figure there is nothing to say.
       refused(BLOCKED, ['lines.0.qty', 'qtyTooLarge', 'four']),
       refused(EXITED, ['keeperEmployeeId', 'exited']),
+      // Each code's own place and problem, and a shortage with its figure.
+      refused(SHORT, ['lines.0.qty', 'qtyTooLarge', '4']),
+      refused(SHORT, ['lines.0.itemId', 'insufficientStock', '4']),
+      refused(SHORT, ['lines.0.qty', 'insufficientStock']),
+      refused(UNIT_CHANGED, ['lines.0.qty', 'unitChanged']),
+      refused(BLOCKED, ['lines.0.itemId', 'unitChanged']),
+      refused(BLOCKED, ['lines.0.itemId', 'qtyTooLarge', '4']),
+      refused(BLOCKED, ['lines.0.qty', 'notStocked']),
+      refused(BLOCKED, ['lines.0.qty', 'noLines']),
       refused(INVALID, ['materialRequestId', 'notIssuable']),
       new Error('lost'),
     ])

@@ -1,28 +1,49 @@
-// A stock issue's acts on its record that are dialogs (P6 plan §6.6, §9.4): the cancel of a draft (P6.W3a),
-// after the goods receipt's (`GoodsReceiptActionDialogs.tsx`), and on what every document's acts share
-// (`act-dialogs.ts`). Each is opened by a button the record drew from the server's `availableActions` and
-// handed the LIVE record, so a press after a re-read carries the version it now has.
+// A stock issue's two acts that are dialogs on its record (P6 plan §6.6, §9.4): the posting (P6.W5a) and the
+// cancel (P6.W3a). Written after the stock return's (`StockReturnActionDialogs.tsx`) and the goods receipt's
+// (`GoodsReceiptActionDialogs.tsx`), and on what every document's acts share (`act-dialogs.ts`): each is opened
+// by a button the record drew from the server's `availableActions` and handed the LIVE record, so a press
+// after a re-read carries the version it now has.
+//
+// THE POSTING TAKES STOCK OFF, and no act puts it back: what comes back is another document's. So its dialog
+// says that first, then from which store, on which request and to whom, and how much, line by line. No cost is
+// named (OD-37 A).
+//   • WHEN IT IS SENT, SENT AGAIN, WAITED FOR AND HELD is every posting's rule (`use-posting.ts`). One held and
+//     still listed says its own reason; one listed no more, that the issue moved on.
+//   • WHAT IT WOULD BE REFUSED FOR is marked under each line, as on the record, and holds no press: the server
+//     has the last figures, and says them by the item. Another draft of the request is told of, for it may
+//     give out the same goods.
+//   • THE RECIPIENT is read again in the employees' records: where they stand there no more, the server finds
+//     nothing, and the dialog says of whom.
 //
 // THE CANCEL asks for no reason: a draft moved nothing, and the server takes none. It stays open to a draft
 // whose request takes no issue any more: it is what such a draft is left with.
 //
-// It is pressed on a draft, which has no number: a refusal told after its dialog closed names the issue by its
-// request. One request may have several drafts, and the request's number is still what its reader knows it by.
+// Both are pressed on a draft, which has no number: a refusal told after its dialog closed names the issue by
+// its request. One request may have several drafts, and the request's number is still what its reader knows it
+// by.
 //
 // A WRITE MAY ANSWER 204 with no body, to a caller who may write issues and not read them: the outcome is said
 // and, under it, that the issue is out of reach.
-import { type AdministrationStockIssueDetailDto, type Locale } from '@ecms/contracts';
+import { ErrorCodes, type AdministrationStockIssueDetailDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
+import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
-import { formatNumber } from '../../../shared/lib/format';
+import { formatNumber, localized } from '../../../shared/lib/format';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { useCancelStockIssue } from '../api/stock-issues-queries';
+import { useCancelStockIssue, usePostStockIssue } from '../api/stock-issues-queries';
 import { type ReceiptLineMark } from '../lib/goods-receipt-view';
+import { quantitiesByUnit } from '../lib/opening-balance-view';
+import { actOf } from '../lib/purchase-request-view';
 import { maybeStored } from '../lib/refusals';
+import { issueRefusalAlert } from '../lib/stock-issue-refusals';
+import { overLeftMark, shortMarks } from '../lib/stock-issue-view';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { isolatedLabel } from './DocumentAttachments';
+import { Fact } from './DocumentFacts';
+import { StockIssueNotes } from './StockIssueNotes';
+import { StockMoves } from './StockMoves';
 import {
   alertOf,
   awaitsReread,
@@ -31,8 +52,12 @@ import {
   useClosedWhenLanded,
   useRefusedPress,
 } from './act-dialogs';
+import { usePosting } from './use-posting';
 
 const P = 'administration.stockIssues';
+/** What every stock document says alike is said in the adjustment's words, and a posting in the opening's. */
+const STOCK = 'administration.stockAdjustments';
+const POSTING = 'administration.openingBalances.dialogs.post';
 /** A sentence of a dialog, over what it is about. */
 const SENTENCE = 'text-sm text-slate-600 dark:text-slate-300';
 
@@ -49,10 +74,10 @@ export interface StockIssueActDialogProps {
   rereading: boolean;
 }
 
-/** A refused press: what refused it, and the record it was made on. */
+/** A refused press: what refused it, and the record it was made on, whose lines the refusal numbers. */
 interface RefusedPress {
   error: unknown;
-  issue: Pick<AdministrationStockIssueDetailDto, 'version'>;
+  issue: Pick<AdministrationStockIssueDetailDto, 'lines' | 'version'>;
 }
 
 /** Says a write's outcome and, on a 204 (`answered` undefined), that the issue is out of reach now. */
@@ -89,6 +114,99 @@ export const StockIssueLineMark = ({
   );
 };
 
+// ── The posting ─────────────────────────────────────────────────────────────
+
+export const PostStockIssueDialog = ({
+  open,
+  onClose,
+  issue,
+  unread,
+  rereading,
+}: StockIssueActDialogProps): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const posting = usePostStockIssue();
+  /** All that was named, each line by its item. */
+  const say = ({ error, issue: { lines } }: RefusedPress): string =>
+    error instanceof ApiError && error.code === ErrorCodes.NOT_FOUND
+      ? t(`${P}.dialogs.post.notFound`)
+      : issueRefusalAlert(error, locale, t, {
+          itemName: (index) => {
+            const line = lines[index];
+            return line === undefined ? undefined : isolatedLabel(localized(line.itemName, locale));
+          },
+        });
+  const frame = usePosting<RefusedPress>({ open, onClose, unread, rereading }, issue, {
+    words: P,
+    name: nameOfStockIssue(issue),
+    saysReason: true,
+    refused: (error) => ({ error, issue }),
+    madeOn: (refused) => refused.issue,
+    say,
+    send: posting.mutateAsync,
+    sayOutcome: (outcome, answered) => sayStockIssueOutcome(t, outcome, answered),
+  });
+
+  const { lines, recipient, warehouse } = issue;
+  const short = shortMarks(lines);
+  return (
+    <AdministrationDialogFrame {...frame}>
+      <p className={SENTENCE}>
+        {t(lines.length === 0 ? `${P}.noLines` : `${P}.dialogs.post.body`)}
+      </p>
+      {/* That the request takes no issue is what holds the press, and is said under it once. */}
+      <StockIssueNotes apart issuable={null} otherDrafts={issue.otherDrafts} />
+      <dl className="grid gap-x-6 sm:grid-cols-2" data-issue-post-sum="">
+        <Fact
+          label={t(`${STOCK}.fields.warehouse`)}
+          value={localized(warehouse.name, locale)}
+          auto
+        />
+        <Fact label={t(`${STOCK}.fields.warehouseCode`)} value={warehouse.code} mono />
+        <Fact label={t(`${P}.fields.request`)} value={issue.materialRequestNumber} mono wide />
+        <Fact label={t(`${P}.fields.recipient`)} value={issue.recipientName} auto />
+        <Fact
+          label={t('administration.purchaseRequests.fields.employeeCode')}
+          value={recipient.employeeCode}
+          mono
+        />
+        {lines.length > 0 && (
+          <>
+            <Fact label={t(`${POSTING}.items`)} value={formatNumber(lines.length, locale)} />
+            <Fact
+              label={t(`${POSTING}.totals`)}
+              value={quantitiesByUnit(lines)
+                .map(({ qty, unitName }) =>
+                  isolatedLabel(
+                    unitName === null
+                      ? formatNumber(qty, locale)
+                      : `${formatNumber(qty, locale)} ${localized(unitName, locale)}`,
+                  ),
+                )
+                .join(' · ')}
+              wide
+            />
+          </>
+        )}
+      </dl>
+      {lines.length > 0 && (
+        <StockMoves
+          of="issue"
+          lines={lines}
+          markOf={(line) => (
+            <>
+              <StockIssueLineMark mark={overLeftMark(line, issue.issuable)} />
+              <StockIssueLineMark mark={short.get(line.lineId)} />
+            </>
+          )}
+        />
+      )}
+    </AdministrationDialogFrame>
+  );
+};
+
+// ── The cancel ──────────────────────────────────────────────────────────────
+
 export const CancelStockIssueDialog = ({
   open,
   onClose,
@@ -112,12 +230,13 @@ export const CancelStockIssueDialog = ({
   const mine = issue.cancelledByUserId === readerId;
   const landed =
     failure !== null && issue.status === 'cancelled' && (mine || maybeStored(failure.error));
+  const listed = actOf(issue, 'cancel');
   useClosedWhenActGone(
     open,
     landed ? null : failure,
     issue,
     'cancel',
-    t(`${P}.refusals.moved`),
+    listed?.reason ? t(`${P}.reasons.${listed.reason}`) : t(`${P}.refusals.moved`),
     onClose,
   );
   useClosedWhenLanded(

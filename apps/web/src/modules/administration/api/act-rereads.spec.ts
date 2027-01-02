@@ -79,6 +79,8 @@ const RETURNS = [
 ];
 /** What waits on management may be a request at the company's rung; nothing of it moves the stock. */
 const MATERIALS = [administrationKeys.materialRequests, ['executive', 'decisions']];
+/** The cancel of what is left of one moves what a stock issue in draft may still give of it. */
+const MATERIALS_ENDED = [...MATERIALS, administrationKeys.stockIssues];
 /** Its saves send their writer back to the item box as well, or to the store's. */
 const MATERIALS_SAVED = [...MATERIALS, administrationKeys.items, administrationKeys.warehouses];
 /** An issue's posting moves the stock and its request's quantities; a return says what may come back of it. */
@@ -294,6 +296,12 @@ const ACTS: Case[] = [
     MATERIALS,
   ],
   [
+    'cancel the rest of a material request',
+    materials.useCancelMaterialRequestRemainder,
+    materialsApi.cancelMaterialRequestRemainder,
+    MATERIALS_ENDED,
+  ],
+  [
     'add a file to a material request',
     materials.useAddMaterialRequestAttachment,
     materialsApi.addMaterialRequestAttachment,
@@ -307,6 +315,7 @@ const ACTS: Case[] = [
   ],
   ['write a stock issue', issues.useCreateStockIssue, issuesApi.createStockIssue, ISSUES],
   ['edit a stock issue', issues.useUpdateStockIssue, issuesApi.updateStockIssue, ISSUES],
+  ['post a stock issue', issues.usePostStockIssue, issuesApi.postStockIssue, ISSUES],
   ['cancel a stock issue', issues.useCancelStockIssue, issuesApi.cancelStockIssue, ISSUES],
   [
     'write a stock return',
@@ -387,9 +396,9 @@ describe('an act on a request of either kind, an RFQ, an adjustment, an opening,
   );
 });
 
-describe('a material request’s write refused (P6.W1a, P6.W1b, P6.W2)', () => {
+describe('a material request’s write refused (P6.W1a, P6.W1b, P6.W2, P6.W5a)', () => {
   // What its saves and its submission may be refused for with no version moved, an item or its store since;
-  // and what its cancel may: something of it was issued.
+  // and what its cancel may, of it all or of what is left: what was issued of it, or a draft that would be.
   const {
     ADMINISTRATION_ITEM_UNIT_CHANGED: UNIT,
     ADMINISTRATION_REFERENCE_INACTIVE: RETIRED,
@@ -403,7 +412,9 @@ describe('a material request’s write refused (P6.W1a, P6.W1b, P6.W2)', () => {
         : [];
   it.each(
     ACTS.flatMap(([name, useAct, send, all]) =>
-      all === MATERIALS || all === MATERIALS_SAVED ? [{ name, useAct, send, all }] : [],
+      ([MATERIALS, MATERIALS_ENDED, MATERIALS_SAVED] as unknown[]).includes(all)
+        ? [{ name, useAct, send, all }]
+        : [],
     ),
   )(
     're-reads the request where the refusal says that it moved on, and nothing otherwise: $name',
@@ -423,6 +434,42 @@ describe('a material request’s write refused (P6.W1a, P6.W1b, P6.W2)', () => {
         ErrorCodes.ADMINISTRATION_APPROVAL_CHAIN_MISSING,
         ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES,
       ])
+        expect(await refused(code), code).toEqual([]);
+    },
+  );
+});
+
+describe('a stock issue’s write refused (P6.W3a, P6.W3b, P6.W5a)', () => {
+  const {
+    ADMINISTRATION_EMPLOYEE_EXITED: EXITED,
+    ADMINISTRATION_INSUFFICIENT_STOCK: SHORT,
+    ADMINISTRATION_INVALID_TRANSITION: ENDED,
+    ADMINISTRATION_ITEM_UNIT_CHANGED: UNIT,
+    ADMINISTRATION_STOCK_ROW_NOT_READY: NOT_READY,
+    ADMINISTRATION_TRANSITION_BLOCKED: BLOCKED,
+    ADMINISTRATION_WAREHOUSE_INACTIVE: RETIRED,
+    VALIDATION_FAILED,
+  } = ErrorCodes;
+  // Others may have taken of the same request, or of the same store, with no version moved.
+  const judgedFor = (name: string): string[] =>
+    name.startsWith('post')
+      ? [BLOCKED, SHORT, UNIT, RETIRED]
+      : /^(?:write|edit)/u.test(name)
+        ? [BLOCKED]
+        : [];
+  it.each(
+    ACTS.flatMap(([name, useAct, send, all]) => (all === ISSUES ? [{ name, useAct, send }] : [])),
+  )(
+    're-reads the issue where the refusal says that it moved on, and what judged a save or a posting: $name',
+    async ({ name, useAct, send }) => {
+      const refused = (code: string): Promise<unknown[]> =>
+        after(useAct, send, new ApiError(code, 'x', 422));
+      expect(await refused(ENDED)).toEqual(ISSUES);
+      for (const code of [BLOCKED, SHORT, UNIT, RETIRED])
+        expect(await refused(code), code).toEqual(judgedFor(name).includes(code) ? ISSUES : []);
+      // A row of the stock not ready is asked for again as it stands; and whoever takes the goods may have
+      // left, or be out of reach: another is named, and what is left to issue is as it was.
+      for (const code of [NOT_READY, EXITED, VALIDATION_FAILED, ErrorCodes.NOT_FOUND])
         expect(await refused(code), code).toEqual([]);
     },
   );

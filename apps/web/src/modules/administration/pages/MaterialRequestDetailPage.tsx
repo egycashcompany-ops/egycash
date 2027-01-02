@@ -1,4 +1,4 @@
-// One material request's record (P6 plan §9.4; P6.W1a to P6.W3b): what a department asks of a
+// One material request's record (P6 plan §9.4; P6.W1a to P6.W5a): what a department asks of a
 // store, by which lines; what was lowered of each, and, once it is approved, what the store gave and has still
 // to give, and by which issues; its files; its approval chain with the rounds before it; and how it stands.
 // Written after the purchase request's record, with each step it has been through set out as on a stock
@@ -8,6 +8,10 @@
 // never worked out here from the status or the reader's keys. A decision and a return stand in the approval
 // panel while it offers them, and otherwise come up to the header. Each is a dialog, handed the live record, but
 // the edit, which opens the editor, and the issue, which opens a new stock issue's on this request (P6.W3b).
+//
+// THE CANCEL OF WHAT IS LEFT HAS TWO NAMES (P6 plan §7.5): its department's, and its store's that cannot give
+// the rest. The button's comes with the key the act is listed under, and the record says under which of them
+// it was last done.
 //
 // THE RECORD IS OPENED UNDER `.view` OR `.approve`: whoever decides requests opens what they decide, so the
 // register's crumb is a link for a `.view` holder alone. It is mounted afresh for each `:id`, so a dialog left
@@ -49,6 +53,7 @@ import {
   useRemoveMaterialRequestAttachment,
 } from '../api/material-requests-queries';
 import { useRequestStockIssues } from '../api/stock-issues-queries';
+import { CancelMaterialRequestRemainderDialog } from '../components/CancelRemainderDialog';
 import {
   DocumentAttachments,
   type DocumentAttachmentsProps,
@@ -69,6 +74,8 @@ import {
   MATERIAL_RECORD_ACTS,
   issueStatusKey,
   leftToIssue,
+  remainderActKey,
+  remainderDoorOf,
   showsIssue,
 } from '../lib/material-request-view';
 import {
@@ -83,6 +90,7 @@ import { readRefused } from '../lib/refusals';
 const P = 'administration.materialRequests';
 /** What any request is called by: a purchase request's own words, which name neither kind. */
 const ANY = 'administration.purchaseRequests';
+const ANY_FIELDS = 'administration.purchaseRequests.fields';
 
 /** A second part of one card's facts, after a rule. */
 const NEXT_FACTS =
@@ -163,6 +171,7 @@ const RequestCard = ({
   const approvedBy = usePersonName(request.approvedByUserId);
   const rejectedBy = usePersonName(request.rejectedByUserId);
   const returnedBy = usePersonName(request.returnedByUserId);
+  const remainderCancelledBy = usePersonName(request.remainderCancelledByUserId);
   const cancelledBy = usePersonName(request.cancelledByUserId);
   const rejection = request.approvalTrail?.steps.find(({ outcome }) => outcome === 'rejected');
 
@@ -176,6 +185,8 @@ const RequestCard = ({
     by?: string | null;
     byKey?: string;
     why?: [string, string | null];
+    /** Whose words they are, where they are not any request's. */
+    words?: string;
   }[] = [
     // Only the requester submits (P6 plan §4.1), and the request holds their name as HR had it then.
     {
@@ -198,6 +209,15 @@ const RequestCard = ({
       by: returnedBy,
       byKey: 'returnedBy',
       why: ['returnReason', request.returnReason],
+    },
+    // The last cancel of what was left; the audit log has each.
+    {
+      at: request.remainderCancelledAt,
+      key: 'at',
+      by: remainderCancelledBy,
+      byKey: 'by',
+      why: ['reason', request.remainderCancelReason],
+      words: `${P}.fields.remainder.${request.remainderCancelledAs ?? 'department'}`,
     },
     {
       at: request.cancelledAt,
@@ -251,14 +271,12 @@ const RequestCard = ({
         </dl>
         {taken.length > 0 && (
           <dl className={NEXT_FACTS} data-material-stamps="">
-            {taken.map(({ key, at, by = null, byKey, why }) => (
+            {taken.map(({ key, at, by = null, byKey, why, words = ANY_FIELDS }) => (
               <Fragment key={key}>
-                <Fact label={t(`${ANY}.fields.${key}`)} value={formatDate(at, locale)} />
-                {byKey !== undefined && (
-                  <Fact label={t(`${ANY}.fields.${byKey}`)} value={by} auto />
-                )}
+                <Fact label={t(`${words}.${key}`)} value={formatDate(at, locale)} />
+                {byKey !== undefined && <Fact label={t(`${words}.${byKey}`)} value={by} auto />}
                 {why !== undefined && (
-                  <Fact label={t(`${ANY}.fields.${why[0]}`)} value={why[1]} auto wide />
+                  <Fact label={t(`${words}.${why[0]}`)} value={why[1]} auto wide />
                 )}
               </Fragment>
             ))}
@@ -443,7 +461,11 @@ const MaterialRequestRecord = ({ id }: { id: string }): JSX.Element => {
           } else setOpen(key);
         }}
       >
-        {t(`${ANY}.acts.${key}`)}
+        {t(
+          key === 'cancelRemainder'
+            ? remainderActKey(remainderDoorOf(act.permission))
+            : `${ANY}.acts.${key}`,
+        )}
       </Button>
     );
   };
@@ -581,6 +603,13 @@ const MaterialRequestRecord = ({ id }: { id: string }): JSX.Element => {
         unread={unread}
         rereading={rereading}
         act={open === 'withdraw' ? 'withdraw' : 'cancel'}
+      />
+      <CancelMaterialRequestRemainderDialog
+        open={open === 'cancelRemainder'}
+        onClose={close('cancelRemainder')}
+        request={request}
+        unread={unread}
+        rereading={rereading}
       />
     </PageContainer>
   );

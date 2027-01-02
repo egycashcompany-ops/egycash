@@ -23,6 +23,7 @@ import {
   ErrorCodes,
   type AdministrationMaterialRequestDetailDto,
   type CancelAdministrationMaterialRequest,
+  type CancelAdministrationRequestRemainder,
   type CreateAdministrationMaterialRequest,
   type DecideAdministrationMaterialRequest,
   type ReturnAdministrationMaterialRequest,
@@ -139,6 +140,12 @@ export const MATERIAL_REQUEST_SAVE_SUBTREES = [
   administrationKeys.warehouses,
 ] as const;
 
+/** What the cancel of what is left moves beside: what a stock issue in draft may still give of it. */
+export const MATERIAL_REQUEST_REMAINDER_SUBTREES = [
+  ...MATERIAL_REQUEST_SUBTREES,
+  administrationKeys.stockIssues,
+] as const;
+
 /** The stores a request may ask, read whole, for the API pages none: a new one's, or a draft's. */
 export const useRequestableWarehouses = (materialRequestId?: string) =>
   useQuery({
@@ -191,6 +198,14 @@ export const useCancelMaterialRequest = () =>
     ({ id, body }: { id: string; body: CancelAdministrationMaterialRequest }) =>
       api.cancelMaterialRequest(id, body),
     MATERIAL_REQUEST_SUBTREES,
+    MATERIAL_REQUEST_CANCEL_REREADS,
+  );
+
+export const useCancelMaterialRequestRemainder = () =>
+  useAdministrationAct(
+    ({ id, body }: { id: string; body: CancelAdministrationRequestRemainder }) =>
+      api.cancelMaterialRequestRemainder(id, body),
+    MATERIAL_REQUEST_REMAINDER_SUBTREES,
     MATERIAL_REQUEST_CANCEL_REREADS,
   );
 

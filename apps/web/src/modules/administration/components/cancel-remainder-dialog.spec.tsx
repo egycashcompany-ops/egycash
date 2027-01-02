@@ -1,22 +1,25 @@
-// The cancel of a part, proven against what its dialog renders (OD-26 A, OD-28 A; P4 plan §7.7, §9.4;
-// P4.W3): a line for each of the document's, with its figures and what is left; a box where there is
-// something to cancel, empty on an order and filled on a request; what would leave nothing to come on an
-// order held, and said, with the act that ends it: its cancel, or its short-close where the record lists
-// that one (P5.W5b); the requests that have closed already, on an order alone; the tick that nothing
-// arrived asked of an issued order; the lines sent, each with its quantity; a refusal beside its box while
-// the box holds what was sent, or in the alert; a press that a box or the lines themselves keep from being
-// sent, shown to the reader; and a press that was never confirmed waiting for the record, and closed as
-// done where that shows what it sent, since pressed again it would cancel as much once more.
+// The cancel of a part, proven against what its dialog renders (OD-26 A, OD-28 A; P4 plan §7.7, §9.4; P6
+// plan §7.5; P4.W3, P6.W5a): a line for each of the document's, with its figures and what is left; a box
+// where there is something to cancel, empty on an order and filled on a request; what would leave nothing
+// to come on an order held, and said, with the act that ends it: its cancel, or its short-close where the
+// record lists that one (P5.W5b); the requests that have closed already, on an order alone; the tick that
+// nothing arrived asked of an issued order; the lines sent, each with its quantity; a refusal beside its
+// box while the box holds what was sent, or in the alert; a press that a box or the lines themselves keep
+// from being sent, shown to the reader; and a press that was never confirmed waiting for the record, and
+// closed as done where that shows what it sent, since pressed again it would cancel as much once more. A
+// material request's has a name for its department and one for its store, and keeps the one it opened
+// under.
 //
 // The suite runs in node with no DOM, so nothing is typed in a page. React's `useState` is replaced by
 // one that keeps the dialog's six states in `state.held`, by their place in it, so a case sets what the
-// reader typed, runs the save as the confirm would, and draws the dialog again over what it left.
-// `useEffect` keeps what each drawing would run.
+// reader typed, runs the save as the confirm would, and draws the dialog again over what it left. The one ref
+// a material request's dialog keeps is held likewise. `useEffect` keeps what each drawing would run.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as ActDialogs from './act-dialogs';
 import {
   ErrorCodes,
+  type AdministrationMaterialRequestDetailDto,
   type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseRequestDetailDto,
 } from '@ecms/contracts';
@@ -25,13 +28,16 @@ import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatNumber } from '../../../shared/lib/format';
 import { toast } from '../../../shared/ui/toast/toast-store';
+import { materialDetail, materialLine, materialUntouched } from '../material-request-fixtures';
 import { act, purchaseRequestDetail, requestLine } from '../purchase-request-fixtures';
 import { orderDetail, orderLine, orderSource } from '../purchase-order-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
+import * as materialApi from '../api/material-requests-api';
 import * as ordersApi from '../api/purchase-orders-api';
 import * as requestsApi from '../api/purchase-requests-api';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import {
+  CancelMaterialRequestRemainderDialog,
   CancelPurchaseOrderRemainderDialog,
   CancelPurchaseRequestRemainderDialog,
 } from './CancelRemainderDialog';
@@ -49,6 +55,10 @@ const state = vi.hoisted(() => ({
   effects: [] as (() => unknown)[],
   /** How many of the last drawing's effects are the dialog's own. */
   before: 0,
+  /** Whether a drawing's first ref is the one kept: the key a material request's act was listed under. */
+  keeps: false,
+  refs: 0,
+  door: null as { current: unknown } | null,
 }));
 const [TYPED, REASON, TICKED, FAILURE, SENDING] = [0, 1, 2, 3, 5] as const;
 vi.mock('react', async (importOriginal) => {
@@ -56,6 +66,10 @@ vi.mock('react', async (importOriginal) => {
   return {
     ...actual,
     useEffect: (effect: () => unknown) => void state.effects.push(effect),
+    useRef: (initial: unknown) =>
+      state.keeps && state.refs++ === 0
+        ? (state.door ??= { current: initial })
+        : actual.useRef(initial),
     useState: (initial: unknown) => {
       const at = state.asked++;
       if (at > 5 || at === 4) return actual.useState(initial);
@@ -78,6 +92,10 @@ vi.mock('./act-dialogs', async (importOriginal) => {
   const actual = await importOriginal<typeof ActDialogs>();
   return { ...actual, goToBox: vi.fn() };
 });
+vi.mock('../api/material-requests-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof materialApi>()),
+  cancelMaterialRequestRemainder: vi.fn(),
+}));
 vi.mock('../api/purchase-orders-api', async (importOriginal) => ({
   ...(await importOriginal<typeof ordersApi>()),
   cancelPurchaseOrderRemainder: vi.fn(),
@@ -90,13 +108,18 @@ vi.mock('../api/purchase-requests-api', async (importOriginal) => ({
 const P = 'administration.purchaseOrders';
 const TO_COME = 'administration.goodsReceipts.lines.toComeIs';
 const REQUEST = 'administration.purchaseRequests';
+const MATERIAL = 'administration.materialRequests';
 /** One key for the cancel, the short-close and the cancel of a part. */
 const O_CLOSE = 'administrationPurchaseOrder.close';
 const R_CANCEL = 'administrationPurchaseRequest.cancel';
 const RFQ_VIEW = 'administrationRfq.view';
+/** The two keys a material request's is listed under: its department's, and its store's. */
+const M_CANCEL = 'administrationMaterialRequest.cancel';
+const M_ISSUE = 'administrationStockIssue.create';
 const frame = vi.mocked(AdministrationDialogFrame);
 const ofOrder = vi.mocked(ordersApi.cancelPurchaseOrderRemainder);
 const ofRequest = vi.mocked(requestsApi.cancelPurchaseRequestRemainder);
+const ofMaterial = vi.mocked(materialApi.cancelMaterialRequestRemainder);
 const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
 const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
 const told = vi.spyOn(toast, 'info').mockImplementation(() => 'toast');
@@ -158,6 +181,16 @@ const REQUESTED = purchaseRequestDetail({
   availableActions: [act('cancelRemainder', R_CANCEL)],
 });
 
+// An approved material request: five of ten reams are still to issue, and all of its pens were given.
+const [M_PAPER, M_PENS] = [materialLine().lineId, materialUntouched().lineId] as const;
+const MATERIALS = materialDetail({
+  version: 5,
+  lines: [materialLine(), materialUntouched({ issuedQty: 5 })],
+  availableActions: [act('cancelRemainder', M_CANCEL)],
+});
+/** The same, for whoever keeps its store. */
+const KEPT = { ...MATERIALS, availableActions: [act('cancelRemainder', M_ISSUE)] };
+
 interface Drawn {
   unread?: boolean;
   rereading?: boolean;
@@ -166,6 +199,7 @@ interface Drawn {
 }
 const draw = (element: JSX.Element, keys: string[]): string => {
   state.asked = 0;
+  state.refs = 0;
   state.effects = [];
   return renderScreen({ element, route: '/', path: '/', keys });
 };
@@ -197,6 +231,22 @@ const drawnRequest = (
     />,
     keys,
   );
+const drawnMaterial = (
+  request: AdministrationMaterialRequestDetailDto = MATERIALS,
+  { unread = false, rereading = false, open = true }: Drawn = {},
+): string => {
+  state.keeps = true;
+  return draw(
+    <CancelMaterialRequestRemainderDialog
+      open={open}
+      onClose={onClose}
+      request={request}
+      unread={unread}
+      rereading={rereading}
+    />,
+    [M_CANCEL],
+  );
+};
 const press = async (): Promise<void> => {
   await frame.mock.lastCall?.[0].onSave();
 };
@@ -231,6 +281,8 @@ const lost = new ApiError(ErrorCodes.INTERNAL, 'server english', 503);
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => {
   state.held = [];
+  state.keeps = false;
+  state.door = null;
 });
 
 describe('the cancel of a part of an order', () => {
@@ -557,6 +609,183 @@ describe('the cancel of what is left to buy of a request', () => {
     expect(text(alertBox(plain) ?? '')).toBe(words);
     expect(plain).not.toContain(link);
     expect(drawnRequest(REQUESTED, { keys: [R_CANCEL, RFQ_VIEW] })).toContain(link);
+  });
+});
+
+describe('the cancel of what is left to issue of a material request (P6.W5a)', () => {
+  it('is named for whoever does it, its department or its store, as its button and its stamp are', () => {
+    for (const [request, door] of [
+      [MATERIALS, 'department'],
+      [KEPT, 'keeper'],
+    ] as const) {
+      state.door = null;
+      const html = drawnMaterial(request);
+      const title = ar(`${MATERIAL}.acts.cancelRemainder.${door}`);
+      expect(frame.mock.lastCall?.[0]).toMatchObject({
+        title,
+        saveLabel: title,
+        saveVariant: 'danger',
+        dismissLabel: ar('common.close'),
+        size: 'lg',
+      });
+      expect(html).toContain(ar(`${MATERIAL}.fields.remainder.${door}.reason`));
+      // What it does is one.
+      expect(html).toContain(ar(`${MATERIAL}.dialogs.cancelRemainder.body`));
+    }
+    expect(text(drawnMaterial(MATERIALS, { open: false }))).toBe('');
+  });
+
+  it('keeps its name while it is open, though the record read again lists it no more', () => {
+    drawnMaterial(KEPT);
+    drawnMaterial({ ...KEPT, version: 6, availableActions: [] });
+    expect(frame.mock.lastCall?.[0].title).toBe(ar(`${MATERIAL}.acts.cancelRemainder.keeper`));
+    // Listed under the other key, it is the other's.
+    drawnMaterial(MATERIALS);
+    expect(frame.mock.lastCall?.[0].title).toBe(ar(`${MATERIAL}.acts.cancelRemainder.department`));
+  });
+
+  it('opens with all that is left chosen, each line with what was given of it, and may cancel it all', () => {
+    const html = drawnMaterial();
+    const paper = rowOf(html, M_PAPER);
+    for (const said of [
+      `${ar(`${REQUEST}.lines.qty`)}: ${n(10)}`,
+      `${ar(`${REQUEST}.lines.unit`)}: رزمة`,
+      `${ar(`${REQUEST}.lines.cut`)}: ${n(1)}`,
+      `${ar(`${MATERIAL}.lines.issued`)}: ${n(4)}`,
+      `${ar(`${MATERIAL}.lines.left`)}: ${n(5)}`,
+    ]) {
+      expect(text(paper), said).toContain(said);
+    }
+    expect(boxOf(paper)).toContain('value="5"');
+    const pens = rowOf(html, M_PENS);
+    expect(pens).not.toContain('<input');
+    expect(text(pens)).toContain(`${ar(`${MATERIAL}.lines.left`)}: ${n(0)}`);
+    // Nothing of it was lowered, so nothing is said of that.
+    expect(text(pens)).not.toContain(ar(`${REQUEST}.lines.cut`));
+    // Nothing is held for leaving nothing: the request closes with it.
+    for (const other of ['issued', 'closed-requests'])
+      expect(html).not.toContain(`data-order-${other}`);
+    expect(html).not.toContain('data-remainder-nothing');
+    expect(frame.mock.lastCall?.[0].saveDisabled).toBe(false);
+  });
+
+  it('sends what the boxes hold with the version on the page, and says it is out of reach on a 204', async () => {
+    state.held = [{}, ' لم نعد نحتاجها '];
+    ofMaterial.mockResolvedValueOnce(MATERIALS);
+    drawnMaterial();
+    await press();
+    expect(ofMaterial).toHaveBeenLastCalledWith('mr-1', {
+      version: 5,
+      reason: 'لم نعد نحتاجها',
+      lines: [{ lineId: M_PAPER, qty: 5 }],
+    });
+    expect(success).toHaveBeenLastCalledWith(ar(`${REQUEST}.outcomes.remainderCancelled`));
+    // A keeper who issues and may not read the requests.
+    ofMaterial.mockResolvedValueOnce(undefined);
+    state.held = [{ [M_PAPER]: '2' }, 'لا يوجد منه بالمخزن'];
+    drawnMaterial(KEPT);
+    await press();
+    expect(ofMaterial.mock.lastCall?.[1].lines).toEqual([{ lineId: M_PAPER, qty: 2 }]);
+    expect(success).toHaveBeenLastCalledWith(
+      ar(`${REQUEST}.outcomes.remainderCancelled`),
+      ar(`${REQUEST}.outcomes.gone`),
+    );
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for no more than is left, and says how much that is, with no word of an order', async () => {
+    state.held = [{ [M_PAPER]: '6' }, 'سبب'];
+    expect(text(rowOf(drawnMaterial(), M_PAPER))).toContain(
+      translate('ar', `${P}.refusals.leftOnLine`, { qty: n(5) }),
+    );
+    await press();
+    expect(ofMaterial).not.toHaveBeenCalled();
+    expect(goToBox).toHaveBeenCalledExactlyOnceWith(`[data-remainder-line="${M_PAPER}"]`);
+  });
+
+  it('names the stock issue in draft that holds it, and stays for another press', async () => {
+    ofMaterial.mockRejectedValue(
+      refused([{ field: 'issues', code: 'draft', message: 'Nader Hosny, 2027-01-10' }]),
+    );
+    state.held = [{}, 'سبب'];
+    drawnMaterial();
+    await press();
+    expect(text(alertBox(drawnMaterial()) ?? '')).toBe(
+      translate('ar', `${MATERIAL}.refusals.remainderDraftIssue`, {
+        issue: '\u2068Nader Hosny, 2027-01-10\u2069',
+      }),
+    );
+    expect(frame.mock.lastCall?.[0]).toMatchObject({ busy: false, saveDisabled: false });
+  });
+
+  it('closes once it is listed no more, saying that nothing is left, or that the request moved', async () => {
+    ofMaterial.mockRejectedValue(stale);
+    state.held = [{}, 'سبب'];
+    drawnMaterial();
+    await press();
+    expect(alertBox(drawnMaterial({ ...MATERIALS, version: 6 }))).toBe(
+      ar(`${REQUEST}.refusals.stale`),
+    );
+    expect(alertBox(drawnMaterial(MATERIALS, { unread: true }))).toBe(
+      ar(`${REQUEST}.refusals.staleUnread`),
+    );
+    const gone = { ...MATERIALS, version: 6, availableActions: [] };
+    const given = MATERIALS.lines.map((line) => ({
+      ...line,
+      issuedQty: line.qty - line.cancelledQty,
+    }));
+    for (const [request, why] of [
+      // The issue that gave out the last of it closed it.
+      [{ ...gone, status: 'closed' as const, lines: given }, `${MATERIAL}.refusals.nothingOpen`],
+      [gone, `${REQUEST}.refusals.moved`],
+    ] as const) {
+      onClose.mockClear();
+      drawnMaterial(request);
+      expect(settle(), why).toBe(1);
+      expect(failed.mock.lastCall?.[1]).toBe(ar(why));
+    }
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  it('holds its confirm with nothing left to cancel, and says so', () => {
+    state.held = [{}, 'سبب'];
+    const html = drawnMaterial({
+      ...MATERIALS,
+      lines: MATERIALS.lines.map((line) => ({ ...line, issuedQty: line.qty - line.cancelledQty })),
+    });
+    expect(html).not.toContain('<input');
+    expect(html.split('data-remainder-nothing=""')[1]).toContain(
+      ar(`${MATERIAL}.refusals.nothingOpen`),
+    );
+    expect(frame.mock.lastCall?.[0].saveDisabled).toBe(true);
+  });
+
+  it('closes as done where the record shows what a lost press sent, in this reader’s name', async () => {
+    ofMaterial.mockRejectedValue(lost);
+    state.held = [{}, 'سبب'];
+    drawnMaterial();
+    await press();
+    drawnMaterial(MATERIALS, { rereading: true });
+    expect(frame.mock.lastCall?.[0].busy).toBe(true);
+    drawnMaterial({
+      ...MATERIALS,
+      version: 6,
+      status: 'closed',
+      remainderCancelledAt: '2027-01-12T09:00:00.000Z',
+      remainderCancelledByUserId: 'u-1',
+      lines: MATERIALS.lines.map((line) =>
+        line.lineId === M_PAPER ? { ...line, cancelledQty: 6 } : line,
+      ),
+      availableActions: [],
+    });
+    expect(settle()).toBe(1);
+    expect(told.mock.calls).toEqual([
+      [
+        ar(`${REQUEST}.outcomes.remainderCancelled`),
+        ar(`${REQUEST}.dialogs.cancelRemainder.landed`),
+      ],
+    ]);
+    expect(failed).not.toHaveBeenCalled();
   });
 });
 

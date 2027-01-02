@@ -8,6 +8,7 @@ import {
   ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
   ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS,
   ADMINISTRATION_ITEM_UNIT_LOCKS,
+  ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_PROBLEMS,
   ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS,
   ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS,
@@ -1342,11 +1343,48 @@ describe('a refused cancel of a part, and where its words belong (P4.W3)', () =>
     );
   });
 
-  it('words every problem the contracts name for either document', () => {
+  it('says of a material request’s line what is left of it, and names neither buying nor an order (P6.W5a)', () => {
+    const MATERIAL = 'administration.materialRequests.refusals';
+    const lines = refused(BLOCKED, [
+      { field: 'lines.0.qty', code: 'qtyTooLarge', message: '4' },
+      { field: 'lines.1.qty', code: 'qtyTooLarge', message: '0' },
+      { field: 'lines.2.lineId', code: 'unknownLine' },
+    ]);
+    expect(remainderRefusalWords(lines, 'material')).toEqual([
+      { key: `${ORDER}.leftOnLine`, place: at(0, 'qty'), left: 4 },
+      { key: `${ORDER}.leftOnLineNone`, place: at(1, 'qty') },
+      { key: `${REQUEST}.unknownLine`, place: at(2, 'lineId') },
+    ]);
+    expect(remainderLeftWord('material', 4).key).toBe(`${ORDER}.leftOnLine`);
+    // Of its lines together, in its own words.
+    for (const code of ['nothingIssued', 'nothingOpen']) {
+      expect(
+        remainderRefusalWords(refused(BLOCKED, [{ field: 'lines', code }]), 'material'),
+      ).toEqual([{ key: `${MATERIAL}.${code}`, place: null }]);
+    }
+  });
+
+  it('names the stock issue in draft that holds a material request by who wrote it and the day (P6.W5a)', () => {
+    const nowhere = { shown: () => true, itemName: () => undefined };
+    const held = refused(BLOCKED, [
+      { field: 'issues', code: 'draft', message: 'Nader Hosny, 2027-01-10' },
+    ]);
+    // In its own direction, whatever stands around it.
+    expect(remainderRefusalSentences(held, 'material', 'ar', t, nowhere)).toEqual([
+      {
+        text: t('administration.materialRequests.refusals.remainderDraftIssue', {
+          issue: '\u2068Nader Hosny, 2027-01-10\u2069',
+        }),
+      },
+    ]);
+  });
+
+  it('words every problem the contracts name for any of the documents', () => {
     const sent = (code: string) => {
       if (code === 'qtyTooLarge') return { field: 'lines.0.qty', code, message: '1' };
       if (code.endsWith('Line')) return { field: 'lines.0.lineId', code };
       if (code === 'cited') return { field: `rfqs.${RFQ_ID}`, code, message: 'RFQ-2026-000003' };
+      if (code === 'draft') return { field: 'issues', code, message: 'Nader Hosny, 2027-01-10' };
       return { field: 'lines', code };
     };
     for (const code of ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS) {
@@ -1355,6 +1393,11 @@ describe('a refused cancel of a part, and where its words belong (P4.W3)', () =>
     for (const code of ADMINISTRATION_PURCHASE_REQUEST_REMAINDER_PROBLEMS) {
       const words = remainderRefusalWords(refused(BLOCKED, [sent(code)]), 'request');
       // The dialog names each line once, so nothing it sends meets this one.
+      expect(words, code).toHaveLength(code === 'duplicateLine' ? 0 : 1);
+      for (const { key } of words) expect(REMAINDER_REFUSAL_KEYS).toContain(key);
+    }
+    for (const code of ADMINISTRATION_MATERIAL_REQUEST_REMAINDER_PROBLEMS) {
+      const words = remainderRefusalWords(refused(BLOCKED, [sent(code)]), 'material');
       expect(words, code).toHaveLength(code === 'duplicateLine' ? 0 : 1);
       for (const { key } of words) expect(REMAINDER_REFUSAL_KEYS).toContain(key);
     }
@@ -1437,6 +1480,11 @@ describe('a refused cancel of a part, and where its words belong (P4.W3)', () =>
       ['order', refused(BLOCKED, [{ field: 'lines.0.qty', code: 'qtyTooLarge' }])],
       ['order', refused(BLOCKED, [{ field: 'lines.0.qty', code: 'somethingNew', message: '1' }])],
       ['order', refused(BLOCKED, [{ field: 'status', code: 'issued' }])],
+      // Each document's own: what another is held by says nothing of this one.
+      ['material', refused(BLOCKED, [{ field: 'lines', code: 'nothingLeft' }])],
+      ['material', refused(BLOCKED, [{ field: `rfqs.${RFQ_ID}`, code: 'cited', message: 'x' }])],
+      ['material', refused(BLOCKED, [{ field: 'issues', code: 'posted', message: 'x' }])],
+      ['request', refused(BLOCKED, [{ field: 'issues', code: 'draft', message: 'x' }])],
     ] as const) {
       expect(remainderRefusalWords(error, of)).toEqual([]);
       expect(remainderRefusalSentences(error, of, 'ar', t, nowhere)).toEqual([

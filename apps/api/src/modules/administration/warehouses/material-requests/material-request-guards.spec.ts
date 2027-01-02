@@ -143,10 +143,17 @@ describe('a write’s statuses come from a guard set (specs 8 and 13)', () => {
       'status: { $in: statusesWhere(MR_CANCELLABLE) },',
       'lines: { $not: { $elemMatch: { issuedQty: { $gt: 0 } } } },',
       '$set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 }',
+      'session: session ?? null',
     ]);
-    expect(service).toContain(
-      'await repository.cancelWrite(id, input.version, set, ctx.userId, scope)',
-    );
+    // The version is the one the caller's own was held to. What was written is asked after before it is
+    // kept: a stock issue in draft takes it back, and a request that had moved is told that instead.
+    inOrder(body(service, 'private async cancelSubmitted'), [
+      'unitOfWork(async (session) => {',
+      'repository.cancelWrite(id, before.__v, set, ctx.userId, scope, session)',
+      'if (written === null) throw await this.cancelMiss(id, scope);',
+      'draftIssuesRefusal(await draftIssuesOf(id, session))',
+      'return written;',
+    ]);
   });
 
   it('a decision and a return write on the version they were judged at and the round as it was read', () => {
@@ -335,7 +342,8 @@ describe('every write is version-checked, and answers in one order (spec 10; P6 
     ]);
     // Decided once, outside any transaction, and through the adapter alone.
     expect(service.match(/\bdecideOnChain\(/g)).toHaveLength(1);
-    expect(service.match(/\bunitOfWork\(/g)).toHaveLength(1);
+    // The submission and the cancel past draft open the only two.
+    expect(service.match(/\bunitOfWork\(/g)).toHaveLength(2);
     expect(service).not.toMatch(/\bapprovalService\b|platform\/approvals/);
   });
 
@@ -385,7 +393,7 @@ describe('every write is version-checked, and answers in one order (spec 10; P6 
       'repository.ensureCollection()',
       "runAdministrationHook('materialRequest.cancel.beforeWrite')",
       'this.cancelDraft(',
-      'repository.cancelWrite(',
+      'this.cancelSubmitted(',
       'auditMaterialRequestCancelled(',
       // A draft's tells nobody and is no event.
       'if (wasDraft) return after;',

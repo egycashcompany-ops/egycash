@@ -73,6 +73,7 @@ import { findsBranchOf, grantsOver } from '../../shared/branch-scope';
 import { addDaysYmd, cairoDayStart } from '../../shared/cairo-day';
 import { nextNumber } from '../../shared/counter.model';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
+import { draftRefOf } from '../../shared/draft-refs';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
 import { refuseIf } from '../../shared/refusals';
 import { postingPairRefusal } from '../../shared/separation-of-duties';
@@ -93,7 +94,6 @@ import { notifyBuyerReceived } from './goods-receipt-notices';
 import { goodsReceiptPaper } from './goods-receipt-paper';
 import { goodsReceiptReturnsOf } from './goods-receipt-returns';
 import {
-  draftRefOf,
   goodsReceiptActions,
   invalidTransition,
   linesFrom,

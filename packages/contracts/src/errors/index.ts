@@ -985,9 +985,10 @@ export const ErrorCodes = {
   /**
    * 422 — a warehouse is given a keeper whom HR answers as having left (IT's rule: a positive
    * `exited` only; an id the directory cannot read passes), or a purchase or a material request is
-   * raised, or an RFQ or a purchase order drafted, by an employee HR answers as having left; nothing was
-   * written. A warehouse whose keeper left later keeps them until the keeper is changed. One detail,
-   * `code` 'exited': `field` 'responsibleEmployeeId' on a warehouse, 'requester' on the four documents.
+   * raised, or an RFQ or a purchase order drafted, by an employee HR answers as having left, or a stock
+   * issue names one as its recipient; nothing was written. A warehouse whose keeper left later keeps them
+   * until the keeper is changed. One detail, `code` 'exited': `field` 'responsibleEmployeeId' on a
+   * warehouse, 'recipientEmployeeId' on a stock issue, 'requester' on the four documents.
    */
   ADMINISTRATION_EMPLOYEE_EXITED: 'ADMINISTRATION_EMPLOYEE_EXITED',
   /**
@@ -997,8 +998,8 @@ export const ErrorCodes = {
    * 'openDocument'. A purchase order that has not ended holds the warehouses it is delivered to
    * (P4.4), a stock adjustment that has not ended the one it puts right (P5.3), a draft opening balance
    * the one it opens (P5.4), a draft goods receipt the one it brings goods to (P5.6), a draft supplier
-   * return the one it takes them from (P5.7), and a material request that has not ended the one it asks
-   * (P6.1).
+   * return the one it takes them from (P5.7), a material request that has not ended the one it asks
+   * (P6.1), and a draft stock issue the one it takes goods out of (P6.3).
    */
   ADMINISTRATION_DEACTIVATION_BLOCKED: 'ADMINISTRATION_DEACTIVATION_BLOCKED',
   /**
@@ -1082,8 +1083,10 @@ export const ErrorCodes = {
    * `ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS`, as listed there; its submission answers 'otherBranch'
    * again, and one of `ADMINISTRATION_MATERIAL_REQUEST_SUBMIT_PROBLEMS`; a decision's cuts, one of
    * `ADMINISTRATION_MATERIAL_REQUEST_DECISION_PROBLEMS`, a purchase request's; and its cancel, one of
-   * `ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS`: 'approvalSteps' with 'decided' or
-   * 'lines.<i>.issuedQty' with 'issued'.
+   * `ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS`: 'approvalSteps' with 'decided',
+   * 'lines.<i>.issuedQty' with 'issued', or 'issues' with 'draft' (`message` who wrote the stock issue and
+   * the day). On a stock issue's create or draft edit, one of `ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS`,
+   * as listed there.
    * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',

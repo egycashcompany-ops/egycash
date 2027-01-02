@@ -13,6 +13,7 @@ import {
   type AdministrationCatalogItemDto,
   type AdministrationGoodsReceiptDetailDto,
   type AdministrationGoodsReceiptDto,
+  type AdministrationIssuableLinesDto,
   type AdministrationItemCardDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
@@ -56,6 +57,8 @@ import {
   type AdministrationStockAdjustmentDetailDto,
   type AdministrationStockAdjustmentDto,
   type AdministrationStockBalanceDto,
+  type AdministrationStockIssueDetailDto,
+  type AdministrationStockIssueDto,
   type AdministrationStockMovementDto,
   type AdministrationSupplierDetailDto,
   type AdministrationSupplierDto,
@@ -130,6 +133,9 @@ import type { AdministrationOpeningBalanceDoc } from './warehouses/opening-balan
 import type { OpeningBalanceRecord } from './warehouses/opening-balances/opening-balance.service';
 import type { AdministrationStockAdjustmentDoc } from './warehouses/stock-adjustments/stock-adjustment.model';
 import type { StockAdjustmentRecord } from './warehouses/stock-adjustments/stock-adjustment.service';
+import type { IssuableRequest } from './warehouses/stock-issues/stock-issue-issuable';
+import type { AdministrationStockIssueDoc } from './warehouses/stock-issues/stock-issue.model';
+import type { StockIssueRecord } from './warehouses/stock-issues/stock-issue.service';
 import type { AdministrationSupplierReturnDoc } from './warehouses/supplier-returns/supplier-return.model';
 import type { SupplierReturnRecord } from './warehouses/supplier-returns/supplier-return.service';
 // `import type`: the ledger's index loads the lists' controller, which loads this file, and so do the reports.
@@ -428,16 +434,12 @@ const toAttachmentDto = (
   scanStatus: scanStates.get(String(entry.fileId)) ?? null,
 });
 
-/** What a request keeps of its requester beside their name, as HR had it when it was last saved. */
-const requesterCopyOf = ({
-  requester,
-}: {
-  requester: AdministrationRequesterSnap;
-}): AdministrationPersonCopyDto => ({
-  employeeCode: requester.employeeCode ?? null,
-  jobTitle: requester.jobTitle ?? null,
-  departmentId: idOrNull(requester.departmentId),
-  departmentName: requester.departmentName ?? null,
+/** What a document keeps of a person beside their name, as HR had it when the document copied them. */
+const personCopyOf = (person: AdministrationRequesterSnap): AdministrationPersonCopyDto => ({
+  employeeCode: person.employeeCode ?? null,
+  jobTitle: person.jobTitle ?? null,
+  departmentId: idOrNull(person.departmentId),
+  departmentName: person.departmentName ?? null,
 });
 
 /** The rounds a return archived, as stored. */
@@ -471,7 +473,7 @@ export const toAdministrationPurchaseRequestDetailDto = (
   justification: doc.justification,
   notes: doc.notes,
   businessDate: dayOrNull(doc.businessDate),
-  requester: requesterCopyOf(doc),
+  requester: personCopyOf(doc.requester),
   lines: doc.lines.map((line) => ({
     lineId: String(line._id),
     itemId: String(line.itemId),
@@ -1605,7 +1607,7 @@ export const toAdministrationMaterialRequestDetailDto = (
   ...toAdministrationMaterialRequestDto(doc),
   notes: doc.notes,
   businessDate: dayOrNull(doc.businessDate),
-  requester: requesterCopyOf(doc),
+  requester: personCopyOf(doc.requester),
   lines: doc.lines.map((line) => ({
     lineId: String(line._id),
     itemId: String(line.itemId),
@@ -1635,4 +1637,107 @@ export const toAdministrationMaterialRequestDetailDto = (
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
   availableActions: actions,
+});
+
+// ── Stock issues (P6 plan §6.6) ─────────────────────────────────────────────
+
+/** A row of the issues' register, its store as the issue last copied it. */
+export const toAdministrationStockIssueDto = (
+  doc: AdministrationStockIssueDoc,
+): AdministrationStockIssueDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  warehouse: {
+    warehouseId: String(doc.warehouseId),
+    code: doc.warehouse.code,
+    name: doc.warehouse.name,
+    branchName: doc.warehouse.branchName ?? null,
+  },
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  materialRequestId: String(doc.materialRequestId),
+  materialRequestNumber: doc.materialRequestNumber,
+  departmentId: String(doc.department.departmentId),
+  departmentName: doc.department.departmentName ?? null,
+  recipientEmployeeId: String(doc.recipientEmployeeId),
+  recipientName: doc.recipientName,
+  lineCount: doc.lines.length,
+  postedAt: isoOrNull(doc.postedAt),
+  createdByUserId: idOrNull(doc.createdBy),
+  createdAt: iso(doc.createdAt),
+  version: doc.__v,
+});
+
+/**
+ * The record: the row, its recipient as HR had them, its lines, each of a draft with what is left of the
+ * request's line now, what the store holds of its item, where this reader may edit it, and the unit its item
+ * is counted in now, where the line's is another; whether its request takes it, the other drafts of that
+ * request, every act's stamp, and `actions`, the server's answer for this reader of what they may do now.
+ */
+export const toAdministrationStockIssueDetailDto = (
+  doc: AdministrationStockIssueDoc,
+  { issuable, left, onHand, units, otherDrafts }: StockIssueRecord,
+  actions: AdministrationAvailableActionDto[],
+): AdministrationStockIssueDetailDto => ({
+  ...toAdministrationStockIssueDto(doc),
+  businessDate: dayOrNull(doc.businessDate),
+  notes: doc.notes,
+  recipient: personCopyOf(doc.recipient),
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    mrLineId: String(line.mrLineId),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    qty: line.qty,
+    notes: line.notes,
+    // A line that the request no longer has, or an item with no row in the store, is none.
+    leftQty: left === null ? null : (left.get(String(line.mrLineId)) ?? 0),
+    onHandQty: onHand === null ? null : (onHand.get(String(line.itemId)) ?? 0),
+    unitNow: unitSince(line, units),
+  })),
+  issuable,
+  otherDrafts,
+  postedByUserId: idOrNull(doc.postedByUserId),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  availableActions: actions,
+});
+
+/** What an issue of one request starts from, its store and each line as the request names them. */
+export const toAdministrationIssuableLinesDto = ({
+  request,
+  requester,
+  lines,
+  drafts,
+}: IssuableRequest): AdministrationIssuableLinesDto => ({
+  materialRequestId: String(request._id),
+  materialRequestNumber: request.number,
+  departmentName: request.requester.departmentName ?? null,
+  warehouse: {
+    warehouseId: String(request.warehouseId),
+    code: request.warehouse.code,
+    name: request.warehouse.name,
+    branchName: request.branch.name,
+  },
+  branchId: String(request.branchId),
+  requester,
+  lines: lines.map(({ line, leftQty, onHandQty }) => ({
+    mrLineId: String(line._id),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    qty: line.qty,
+    issuedQty: line.issuedQty,
+    cancelledQty: line.cancelledQty,
+    leftQty,
+    onHandQty,
+    notes: line.notes,
+  })),
+  drafts,
 });

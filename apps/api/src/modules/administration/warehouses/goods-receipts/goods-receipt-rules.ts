@@ -12,7 +12,6 @@ import {
   type AdministrationAvailableActionDto,
   type AdministrationGoodsReceiptAction,
   type AdministrationGoodsReceiptDraftProblem,
-  type AdministrationGoodsReceiptDraftRefDto,
   type AdministrationGoodsReceiptLine,
   type AdministrationGoodsReceiptNoteDto,
   type AdministrationGoodsReceiptPostProblem,
@@ -24,12 +23,11 @@ import {
   type AdministrationStockDocumentPrintProblem,
   type AdministrationSupplierReturnDraftProblem,
   type ApiErrorDetail,
-  type DirectoryProfileDto,
-  type LocalizedString,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { AppError, InternalError } from '../../../../shared/errors';
 import { cairoYmd } from '../../shared/cairo-day';
+import { draftRefOf, draftSaid, writerOf, type Writers } from '../../shared/draft-refs';
 import { availableActions } from '../../shared/lifecycle';
 // `import type`: the two indexes and the model load the database, and nothing here asks it.
 import type {
@@ -282,25 +280,6 @@ export const printRefusal = (): AppError => {
   });
 };
 
-/** Whoever wrote receipts, as the directory names them now. Nobody whose account is gone is among them. */
-type Writers = ReadonlyMap<string, Pick<DirectoryProfileDto, 'displayName'>>;
-
-/** Whoever began a receipt, by name: null once their account is gone. */
-const writerOf = (
-  { createdBy }: Pick<GoodsReceiptRef, 'createdBy'>,
-  writers: Writers,
-): LocalizedString | null => writers.get(String(createdBy))?.displayName ?? null;
-
-/** Another draft as a record names it: it has no number, so whoever wrote it and the day say which. */
-export const draftRefOf = (
-  ref: GoodsReceiptRef,
-  writers: Writers,
-): AdministrationGoodsReceiptDraftRefDto => ({
-  id: String(ref._id),
-  writtenBy: writerOf(ref, writers),
-  day: cairoYmd(ref.createdAt),
-});
-
 /**
  * Another receipt under the same note's number. The warning is the whole company's; what is told of one
  * that the reader may not open is its number and its status, and nothing of who, when or where.
@@ -340,14 +319,7 @@ export const standingOnOrder = (
     posted: latest?.number ?? null,
     drafts: refs
       .filter(({ status }) => POSTING_CONTENT_EDITABLE[status])
-      .map((ref) => {
-        const name = writerOf(ref, writers);
-        return {
-          warehouseCode: ref.warehouse.code,
-          writtenBy: [name?.ar, name?.en].find((text) => text !== undefined && text !== '') ?? '—',
-          day: cairoYmd(ref.createdAt),
-        };
-      }),
+      .map((ref) => ({ warehouseCode: ref.warehouse.code, ...draftSaid(ref, writers) })),
   };
 };
 

@@ -179,6 +179,23 @@ const CLASSIFICATION: Record<string, NameCopy> = {
     by: { path: 'postedByUserId', kind: 'user' },
     why: 'who posted the supplier return',
   },
+  // A stock issue's three (P6 plan §6.5): who received the goods, and the store's keeper and whoever posted
+  // it, as its paper prints them.
+  'administration_stock_issues.recipientName': {
+    action: 'scrub',
+    by: { path: 'recipientEmployeeId', kind: 'employee' },
+    why: 'who received the goods, as the stock issue recorded them',
+  },
+  'administration_stock_issues.keeperName': {
+    action: 'scrub',
+    by: { path: 'keeperEmployeeId', kind: 'employee' },
+    why: 'who kept the store when the stock issue was posted',
+  },
+  'administration_stock_issues.postedByName': {
+    action: 'scrub',
+    by: { path: 'postedByUserId', kind: 'user' },
+    why: 'who posted the stock issue',
+  },
 
   // ── Copies carried on the ACCOUNT rather than the employee, and still this person ──
   // The purge removes their account too, so without this the name would outlive both records it
@@ -317,6 +334,10 @@ const CLASSIFICATION: Record<string, NameCopy> = {
     why: 'an uploaded file’s name',
   },
   'administration_supplier_returns.signedCopy.fileName': {
+    action: 'leave',
+    why: 'an uploaded file’s name',
+  },
+  'administration_stock_issues.signedCopy.fileName': {
     action: 'leave',
     why: 'an uploaded file’s name',
   },

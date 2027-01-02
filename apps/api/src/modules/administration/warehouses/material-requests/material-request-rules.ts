@@ -1,23 +1,28 @@
 // A material request's pure rules (P6 plan §4.4): which store it may be written on, what its lines may
-// name, whether it may be submitted, who may cancel it, and what its record offers each reader. What every
-// request asks the same way is in `shared/` (P6.0). No database and no clock: the service reads the facts,
-// and these decide.
+// name, whether it may be submitted, who may cancel it, what a stock issue may take of it, and what its
+// record offers each reader. What every request asks the same way is in `shared/` (P6.0). No database and no
+// clock: the service reads the facts, and these decide.
 import {
   ErrorCodes,
   MR_APPROVAL_PENDING,
+  MR_ISSUABLE,
   type AdministrationAvailableActionDto,
   type AdministrationMaterialRequestActionReason,
   type AdministrationMaterialRequestCancelProblem,
   type AdministrationMaterialRequestDraftProblem,
   type AdministrationMaterialRequestStatus,
   type AdministrationMaterialRequestSubmitProblem,
+  type AdministrationStockIssueDraftProblem,
+  type ApiErrorDetail,
 } from '@ecms/contracts';
 import { AppError } from '../../../../shared/errors';
 import { judgeChainAct, type ViewerPlace } from '../../shared/chain-acts';
 import { availableActions, type ActJudgement } from '../../shared/lifecycle';
+import { leftOf, type RequestLineCounters } from '../../shared/line-cuts';
 import { isRequester, stockLinesRefusal, type SentStockLine } from '../../shared/refusals';
 import { type ChainAct, type PairFacts } from '../../shared/separation-of-duties';
 import { beforeDecision, cancelRulesOf } from '../../shared/withdrawal';
+import { type MaterialRequestDraftIssue } from './material-request-issues';
 import {
   MATERIAL_REQUEST_ACTS,
   MATERIAL_REQUEST_ACT_KEYS,
@@ -114,6 +119,91 @@ export const issuedRefusal = (lines: readonly { issuedQty: number }[]): AppError
     : new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, { details });
 };
 
+/**
+ * 422 `ADMINISTRATION_TRANSITION_BLOCKED`, `issues` · `draft`, one detail each by whoever wrote it and the day,
+ * or null: a request is not ended over a stock issue that somebody may still hand out. Asked of an approved
+ * request alone, for nothing is issued of any other.
+ */
+export const draftIssuesRefusal = (
+  drafts: readonly MaterialRequestDraftIssue[],
+): AppError | null => {
+  const code: AdministrationMaterialRequestCancelProblem = 'draft';
+  return drafts.length === 0
+    ? null
+    : new AppError(
+        ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+        422,
+        'a stock issue of this material request is in draft',
+        {
+          details: drafts.map(({ writtenBy, day }) => ({
+            field: 'issues',
+            code,
+            message: `${writtenBy} · ${day}`,
+          })),
+        },
+      );
+};
+
+// ── What a stock issue may take of it (P6 plan §4.4, §7.4) ──────────────────
+
+/** A request as an issue is judged by it: where it stands, and what each line asks, had and lost. */
+interface IssuingRequest {
+  status: AdministrationMaterialRequestStatus;
+  lines: readonly (RequestLineCounters & { _id: unknown; issuedQty: number })[];
+}
+
+/** What is left to issue of each line, by its id: nothing at all of a request that is not to be issued. */
+export const leftToIssueOf = ({ status, lines }: IssuingRequest): Map<string, number> =>
+  new Map(
+    lines.map((line) => [
+      String(line._id),
+      MR_ISSUABLE[status] ? leftOf(line, ({ issuedQty }) => issuedQty) : 0,
+    ]),
+  );
+
+/**
+ * Why a request does not give out what an issue names, as the details of the issue's one refusal, or none: it
+ * is not to be issued now; else every line that is not the request's, is named twice, or takes more than is
+ * left of it, at its place in the issue. A line that is not the request's, or is named again, is not asked its
+ * quantity. What the store holds is not asked: the posting does (§7.6).
+ */
+export const issuingProblems = (
+  request: IssuingRequest,
+  lines: readonly { mrLineId: string; qty: number }[],
+): ApiErrorDetail[] => {
+  const problem = (
+    field: string,
+    code: AdministrationStockIssueDraftProblem,
+    message: string,
+  ): ApiErrorDetail[] => [{ field, code, message }];
+  if (!MR_ISSUABLE[request.status]) {
+    return problem(
+      'materialRequestId',
+      'notIssuable',
+      'goods are issued of an approved material request alone',
+    );
+  }
+  const left = leftToIssueOf(request);
+  const seen = new Set<string>();
+  return lines.flatMap(({ mrLineId, qty }, i) => {
+    const id = mrLineId.toLowerCase();
+    const at = `lines.${String(i)}`;
+    const issuable = left.get(id);
+    if (issuable === undefined) {
+      return problem(`${at}.mrLineId`, 'unknownLine', 'the material request has no such line');
+    }
+    if (seen.has(id)) {
+      return problem(
+        `${at}.mrLineId`,
+        'duplicateLine',
+        'a line of the request stands once on an issue',
+      );
+    }
+    seen.add(id);
+    return qty > issuable ? problem(`${at}.qty`, 'qtyTooLarge', String(issuable)) : [];
+  });
+};
+
 // ── What the record offers (P6 plan §4.4) ───────────────────────────────────
 
 /** Everything the record's acts are judged on, for one reader. */
@@ -133,6 +223,10 @@ export interface ActionFacts extends PairFacts {
    * opens through `.approve` too, so having opened it says nothing of `.view`.
    */
   viewReads: boolean;
+  /** Whether the reader's key, as the top bar narrows it, writes in the branch of its store (`grantsOver`). */
+  reachesStore: (key: string) => boolean;
+  /** Whether a stock issue of it is in draft. */
+  draftIssue: boolean;
   /** The reader's place on the current round, as the engine gives it; null while it holds no pin. */
   trail: ViewerPlace | null;
 }
@@ -179,15 +273,22 @@ export const materialRequestActions = (facts: ActionFacts): AdministrationAvaila
         // Once something was issued, the act is the cancel of what is left.
         if (issued || !facts.holds(permission)) return null;
         // The key's cover is its authority; `.view`'s scope is what loads the request.
-        return facts.viewReads && facts.covers(permission)
-          ? enabled(permission)
-          : disabled(permission, 'outOfReach');
+        if (!facts.viewReads || !facts.covers(permission)) {
+          return disabled(permission, 'outOfReach');
+        }
+        return facts.draftIssue ? disabled(permission, 'draftIssue') : enabled(permission);
       case 'withdraw':
         if (!requester || !facts.holds(permission)) return null;
         if (!facts.viewReads) return disabled(permission, 'outOfReach');
         return MR_APPROVAL_PENDING[facts.status] && !beforeDecision(facts)
           ? disabled(permission, 'decided')
           : enabled(permission);
+      case 'issue':
+        // It opens the form of a stock issue, so it asks that form's own key, and the store's branch of it.
+        if (!facts.holds(permission)) return null;
+        return facts.reachesStore(permission)
+          ? enabled(permission)
+          : disabled(permission, 'outOfReach');
     }
   });
 };

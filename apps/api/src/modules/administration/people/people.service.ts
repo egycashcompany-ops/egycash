@@ -1,8 +1,8 @@
 // WHO THE MODULE MAY NAME (design §7.8) — the company's employees, as the module's screens print
 // them, under the module's own keys. In Phase 1 that is a warehouse's keeper, «أمين المخزن»
 // (OD-10 keeper (i)); from P2.2 a purchase request's requester, who is always the caller (OD-16 A,
-// design §7.3) and so is read as the caller's own employee (`self`), never picked; the recipients of
-// later documents join with their phases. Every person the module names comes through this door.
+// design §7.3) and so is read as the caller's own employee (`self`), never picked; and from P6.3 a stock
+// issue's recipient, whom the keeper picks. Every person the module names comes through this door.
 //
 // Never through HR: no `employee.view`, which is the whole HR file, and no import of HR. The
 // module asks the platform directory, which is the org chart answering a question, and publishes
@@ -10,20 +10,22 @@
 // is HR's and is read fresh — a keeper's name included, so no name copy of a person sits on a
 // warehouse for HR's permanent delete to chase.
 //
-// Two reads, both scoped to the keys that open them (IT's `/it/people` shape, not its unscoped
-// hand-over box: a warehouse's keeper works in its branch):
+// Two reads, both asked `for` one document and scoped to the keys of that document alone (IT's
+// `/it/people` shape, not its unscoped hand-over box: a warehouse's keeper works in its branch), so that a
+// key held for one document never widens the box of another:
 //   • the PICKER — the people who work here today, for the text typed: a new reference never names
 //     a leaver;
 //   • ONE PERSON by id, whatever their status — a form holding a stored keeper still shows who it
 //     is, a leaver marked as one.
-// Beside them, the warehouse feature's two system reads: the keeper a write names, whom the write
-// then holds to the picker's own reach (`peopleScopesOf`, then `get`) before the rule that refuses
-// a leaver judges them, and the keepers a page of warehouses names. And the documents' three: the
+// Beside them, two system reads: the person a write names, whom the write then holds to the picker's own
+// reach (`peopleScopesOf`, then `get`) before the rule that refuses a leaver judges them, and the keepers a
+// page of warehouses names. And the documents' three: the
 // caller's own employee and the snapshot a document copies of a person (P2.2; design §2.1, D-22), and
 // the name of a store's keeper, for the paper of a document that moves its stock (P5). A copied name is
 // the one fact the module STORES of somebody, frozen once the document leaves draft, so a reprint
 // reproduces the signed paper; HR's permanent delete rewrites it (§6.4 of the P2 plan).
 import {
+  type AdministrationPeopleDocument,
   type AdministrationPersonDto,
   type AdministrationWarehouseKeeperDto,
   type ListAdministrationPeopleQuery,
@@ -49,26 +51,37 @@ import {
 import { toAdministrationKeeperDto, toAdministrationPersonDto } from '../administration.mappers';
 
 /**
- * The keys that open the people reads: whoever names a warehouse's keeper — on a create or an edit
- * (§7.8). A purchase request adds none: its requester is the caller, read through `self`, so no
- * picker names a person (OD-16 A). The list grows only with a document whose form picks one.
+ * The keys of each document whose form picks a person: a warehouse's keeper is named on its create or its
+ * edit (§7.8), a stock issue's recipient by whoever writes issues (P6 plan §4.1). A purchase request adds
+ * none: its requester is the caller, read through `self`, so no picker names a person (OD-16 A). The table
+ * grows only with a document whose form picks one.
  */
+const PEOPLE_KEYS: Record<AdministrationPeopleDocument, readonly [string, ...string[]]> = {
+  warehouse: ['administrationWarehouse.create', 'administrationWarehouse.edit'],
+  stockIssue: ['administrationStockIssue.create'],
+};
+
+/** The gate of the people reads: the keys of every document together. Which of them answers, `for` says. */
 export const ADMINISTRATION_PEOPLE_GRANTS: readonly [string, ...string[]] = [
-  'administrationWarehouse.create',
-  'administrationWarehouse.edit',
+  ...PEOPLE_KEYS.warehouse,
+  ...PEOPLE_KEYS.stockIssue,
 ];
 
 /**
- * Where the picker reaches for this caller: one selector per gate key they hold, each exactly as
- * its register applies it, OR-ed by the directory (`anyOfScopes`). Never the widest key standing
- * for the others: a create key over A and an edit key over B reach both. Here, not in the
- * controller, because a write that names a person is held to this same reach — what the picker
- * would not offer, the body cannot name either.
+ * Where the picker of one document reaches for this caller: one selector per key of that document they
+ * hold, each exactly as its register applies it, OR-ed by the directory (`anyOfScopes`). Never the widest
+ * key standing for the others: a create key over A and an edit key over B reach both. Empty for whoever
+ * holds none of them, whatever other key of the gate they hold. Here, not in the controller, because a
+ * write that names a person is held to this same reach — what the picker would not offer, the body cannot
+ * name either.
  */
-export const peopleScopesOf = (ctx: AuthContext): ScopeSelector[] =>
-  ADMINISTRATION_PEOPLE_GRANTS.filter((key) => hasPermission(ctx, key)).map((key) =>
-    scopeSelector(ctx, key),
-  );
+export const peopleScopesOf = (
+  ctx: AuthContext,
+  document: AdministrationPeopleDocument,
+): ScopeSelector[] =>
+  PEOPLE_KEYS[document]
+    .filter((key) => hasPermission(ctx, key))
+    .map((key) => scopeSelector(ctx, key));
 
 /**
  * What a document prints beside a person's name (design §2.1, `PersonSnap`): the employee code,
@@ -109,7 +122,7 @@ class AdministrationPeopleService {
    * another's. EMPTY scopes read nobody, never everybody.
    */
   async list(
-    query: ListAdministrationPeopleQuery,
+    query: Omit<ListAdministrationPeopleQuery, 'for'>,
     scopes: readonly ScopeSelector[],
   ): Promise<Paginated<AdministrationPersonDto>> {
     const page = await searchDirectoryEmployees({
@@ -134,6 +147,16 @@ class AdministrationPeopleService {
     employeeId: string,
     scopes: readonly ScopeSelector[],
   ): Promise<AdministrationPersonDto> {
+    const person = await this.within(employeeId, scopes);
+    if (person === null) throw new NotFoundError('employee not found');
+    return person;
+  }
+
+  /** The same, for a form that suggests somebody: null where the reader could not find them. */
+  async within(
+    employeeId: string,
+    scopes: readonly ScopeSelector[],
+  ): Promise<AdministrationPersonDto | null> {
     const page = await searchDirectoryEmployees({
       employeeIds: [employeeId],
       status: 'all',
@@ -142,8 +165,7 @@ class AdministrationPeopleService {
       pageSize: 1,
     });
     const person = page.items[0];
-    if (person === undefined) throw new NotFoundError('employee not found');
-    return toAdministrationPersonDto(person);
+    return person === undefined ? null : toAdministrationPersonDto(person);
   }
 
   /**

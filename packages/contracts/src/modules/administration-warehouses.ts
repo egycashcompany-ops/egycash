@@ -750,21 +750,23 @@ export type AdministrationStockDocumentSignedCopyDto = AdministrationQuotationFi
  * Why an act that the record lists is not enabled: the act's key does not reach the store's branch, or, on
  * an opening balance, is held for less than the whole company (OD-69 A), whichever branch that is; a
  * separation-of-duties pair keeps the reader off it (OD-21 B); they stand on no rung the document waits
- * on, and no override of theirs reaches it; or, on a draft goods receipt's edit and its posting, its order
- * takes no more goods. One list for the four documents; each reason joins with the act it holds back.
+ * on, and no override of theirs reaches it; on a draft goods receipt's edit and its posting, its order
+ * takes no more goods; or, on a draft stock issue's edit, its request is not to be issued now. One list for
+ * the documents of the stores; each reason joins with the act it holds back.
  */
 export const ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS = [
   'outOfReach',
   'separationOfDuties',
   'notYourStep',
   'notReceivable',
+  'notIssuable',
 ] as const;
 export type AdministrationStockDocumentActionReason =
   (typeof ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS)[number];
 
 /**
- * A goods receipt, a supplier return or an opening balance posted, and a draft of one cancelled: the
- * version it was read at, and nothing else (phase-5 §7.2). The number, its date and the instant are the
+ * A goods receipt, a supplier return or an opening balance posted, and a draft of one, or of a stock issue,
+ * cancelled: the version it was read at, and nothing else (phase-5 §7.2). The number, its date and the instant are the
  * server's, and a draft has told nobody, so its cancel gives no reason.
  */
 export const PostAdministrationStockDocumentSchema = z
@@ -2249,14 +2251,16 @@ export const ADMINISTRATION_MATERIAL_REQUEST_ACTIONS = [
   'return',
   'cancel',
   'withdraw',
+  'issue',
 ] as const;
 export type AdministrationMaterialRequestAction =
   (typeof ADMINISTRATION_MATERIAL_REQUEST_ACTIONS)[number];
 
 /**
  * Why a listed act is not enabled: its key does not reach the request; the reader did not ask for it; they
- * asked for it or submitted it, so they decide none of it; the rung it waits on is not theirs; or the
- * round was decided on, so it is no longer theirs to withdraw.
+ * asked for it or submitted it, so they decide none of it; the rung it waits on is not theirs; the round
+ * was decided on, so it is no longer theirs to withdraw; or, of a cancel alone, a stock issue of it is in
+ * draft.
  */
 export const ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS = [
   'outOfReach',
@@ -2264,6 +2268,7 @@ export const ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS = [
   'separationOfDuties',
   'notYourStep',
   'decided',
+  'draftIssue',
 ] as const;
 export type AdministrationMaterialRequestActionReason =
   (typeof ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS)[number];
@@ -2307,10 +2312,15 @@ export type AdministrationMaterialRequestDecisionProblem = AdministrationRequest
 
 /**
  * Why a cancel is refused although its caller may cancel (the same code's detail `code`): 'approvalSteps'
- * with 'decided', the requester's own withdrawal once the round has its first entry; or
- * 'lines.<i>.issuedQty' with 'issued', something of the line having been given out.
+ * with 'decided', the requester's own withdrawal once the round has its first entry;
+ * 'lines.<i>.issuedQty' with 'issued', something of the line having been given out; or 'issues' with
+ * 'draft', one detail for each stock issue of it that is in draft, `message` who wrote it and the day.
  */
-export const ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS = ['decided', 'issued'] as const;
+export const ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS = [
+  'decided',
+  'issued',
+  'draft',
+] as const;
 export type AdministrationMaterialRequestCancelProblem =
   (typeof ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS)[number];
 
@@ -2538,4 +2548,231 @@ export interface AdministrationMaterialRequestDetailDto extends AdministrationMa
   cancelledByUserId: string | null;
   cancelReason: string | null;
   availableActions: AdministrationAvailableActionDto[];
+}
+
+// ── The stock issue, «إذن صرف» (phase-6 §6.2, §7.3) ──
+//
+// What a store gives out of one approved material request, into one person's hands. Its store, its
+// department, its items and their units are the request's own, so the client names lines of the request,
+// quantities and the recipient alone. It is a draft and no more until P6.5 posts it.
+
+/** The acts an issue's record may offer (phase-6 §4.4): each joins with the slice that ships it. */
+export const ADMINISTRATION_STOCK_ISSUE_ACTIONS = ['edit', 'cancel'] as const;
+export type AdministrationStockIssueAction = (typeof ADMINISTRATION_STOCK_ISSUE_ACTIONS)[number];
+
+/**
+ * Why a draft issue is not saved (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on its create and its
+ * edit): 'materialRequestId' with 'notIssuable', a request that is not approved, or is no more;
+ * 'lines.<i>.mrLineId' with 'unknownLine', a line the request does not have, or 'duplicateLine', one sent
+ * twice; and 'lines.<i>.qty' with 'qtyTooLarge', `message` what is left to issue. `<i>` is the line's place
+ * in the body.
+ */
+export const ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS = [
+  'notIssuable',
+  'unknownLine',
+  'duplicateLine',
+  'qtyTooLarge',
+] as const;
+export type AdministrationStockIssueDraftProblem =
+  (typeof ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS)[number];
+
+/**
+ * How much of one line of the request goes out. A line of the request stands once on an issue, so an edit
+ * keeps its line by `mrLineId`. What the store holds of the item is not asked before the posting.
+ */
+export const AdministrationStockIssueLineSchema = z
+  .object({
+    mrLineId: objectId(),
+    qty: zod3Number().check(integer()).min(1).max(1_000_000),
+    notes: lineNotes.optional(),
+  })
+  .strict();
+export type AdministrationStockIssueLine = z.infer<typeof AdministrationStockIssueLineSchema>;
+
+/**
+ * A draft, for good on the request it names, for the person who will receive the goods: anybody the writer's
+ * own key reaches, whatever their department. No store, branch, department, item, unit, number or status:
+ * each is the server's. It may hold no line yet.
+ */
+export const CreateAdministrationStockIssueSchema = z
+  .object({
+    materialRequestId: objectId(),
+    recipientEmployeeId: objectId(),
+    notes: notes.nullable().optional(),
+    lines: z.array(AdministrationStockIssueLineSchema).max(ADMINISTRATION_MAX_DOCUMENT_LINES),
+  })
+  .strict();
+export type CreateAdministrationStockIssue = z.infer<typeof CreateAdministrationStockIssueSchema>;
+
+/**
+ * A draft's edit: a field left out is kept, `null` clears the notes, and `lines` replaces the whole list.
+ * The request never changes: a body that names one is refused rather than dropped.
+ */
+export const UpdateAdministrationStockIssueSchema = z
+  .object({
+    recipientEmployeeId: objectId().optional(),
+    notes: notes.nullable().optional(),
+    lines: z
+      .array(AdministrationStockIssueLineSchema)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+      .optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
+  .strict();
+export type UpdateAdministrationStockIssue = z.infer<typeof UpdateAdministrationStockIssueSchema>;
+
+/**
+ * The register's query, newest first: `status` and `departmentIds` are comma lists, a department being every
+ * copy of it over the branches, as in the requests' register. `from` and `to` are Cairo days of the posting,
+ * both included, so a draft is in no list filtered by them, and `search` is the start of the issue's number
+ * or of its request's, without regard to case.
+ */
+export const ListAdministrationStockIssuesQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    status: listQuery(z.enum(ADMINISTRATION_POSTING_STATUSES)),
+    warehouseId: objectId().optional(),
+    materialRequestId: objectId().optional(),
+    departmentIds: listQuery(objectId(), 200),
+    recipientEmployeeId: objectId().optional(),
+    itemId: objectId().optional(),
+    from: cairoDay.optional(),
+    to: cairoDay.optional(),
+    search: administrationSearch(200),
+  })
+  .strict();
+export type ListAdministrationStockIssuesQuery = z.infer<
+  typeof ListAdministrationStockIssuesQuerySchema
+>;
+
+/** What an issue of one request starts from (phase-6 §4.1). */
+export const AdministrationIssuableLinesQuerySchema = z
+  .object({ materialRequestId: objectId() })
+  .strict();
+export type AdministrationIssuableLinesQuery = z.infer<
+  typeof AdministrationIssuableLinesQuerySchema
+>;
+
+/** A row of the register. */
+export interface AdministrationStockIssueDto {
+  id: string;
+  /** Null until it is posted. */
+  number: string | null;
+  status: AdministrationPostingStatus;
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  branchId: string;
+  branchName: LocalizedString;
+  materialRequestId: string;
+  materialRequestNumber: string;
+  /** The department that asked, as its request names it. */
+  departmentId: string;
+  departmentName: LocalizedString | null;
+  recipientEmployeeId: string;
+  recipientName: string;
+  lineCount: number;
+  postedAt: string | null;
+  createdByUserId: string | null;
+  createdAt: string;
+  version: number;
+}
+
+/** A line, its item and the unit as the request's line names them. */
+export interface AdministrationStockIssueLineDto {
+  lineId: string;
+  mrLineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  qty: number;
+  notes: string | null;
+  /**
+   * What is left to issue of the request's line now: no draft holds any of it back, this one among them.
+   * Null once the issue has ended.
+   */
+  leftQty: number | null;
+  /** What the store holds of the item now. Null once the issue has ended, and for whoever may not edit it. */
+  onHandQty: number | null;
+  /**
+   * The unit its item is counted in now, where that is no longer the line's own: such a line cannot be
+   * posted, and the request is made again. Null where they agree, and once the issue has ended.
+   */
+  unitNow: AdministrationLineUnitDto | null;
+}
+
+/** Another draft issue of the same request: whoever wrote it and the day say which, as of a receipt's. */
+export type AdministrationStockIssueDraftRefDto = AdministrationGoodsReceiptDraftRefDto;
+
+/** The record (phase-6 §6.6). */
+export interface AdministrationStockIssueDetailDto extends AdministrationStockIssueDto {
+  /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is posted. */
+  businessDate: string | null;
+  notes: string | null;
+  /** What is printed beside the recipient's name, as HR had it when the draft was last saved. */
+  recipient: AdministrationPersonCopyDto;
+  lines: AdministrationStockIssueLineDto[];
+  /** Whether its request may be issued now. Null once the issue has ended. */
+  issuable: boolean | null;
+  /** The other drafts of the request, oldest first; empty once the issue has ended. */
+  otherDrafts: AdministrationStockIssueDraftRefDto[];
+  postedByUserId: string | null;
+  cancelledAt: string | null;
+  cancelledByUserId: string | null;
+  availableActions: AdministrationAvailableActionDto[];
+}
+
+/** A line of the request with something left to issue. */
+export interface AdministrationIssuableLineDto {
+  mrLineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  qty: number;
+  issuedQty: number;
+  cancelledQty: number;
+  /** `qty` less the other two. A draft issue holds none of it. */
+  leftQty: number;
+  /** What the store holds of the item now. */
+  onHandQty: number;
+  notes: string | null;
+}
+
+/** What an issue of one request starts from; no line when nothing is left, or when it may not be issued. */
+export interface AdministrationIssuableLinesDto {
+  materialRequestId: string;
+  /** Null on a request that was never submitted, of which nothing is issued. */
+  materialRequestNumber: string | null;
+  departmentName: LocalizedString | null;
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  branchId: string;
+  /** Whom the recipient's box starts with. Null once they have left, or where the reader's key does not reach. */
+  requester: { employeeId: string; name: string } | null;
+  lines: AdministrationIssuableLineDto[];
+  /** The request's drafts, oldest first. */
+  drafts: AdministrationStockIssueDraftRefDto[];
+}
+
+/**
+ * An issue as its request's own page lists it, a draft's or a posted one's: whoever reads the request is owed
+ * what became of it. One that the reader may not open is told all the same, without its `id`.
+ */
+export interface AdministrationRequestStockIssueDto {
+  /** Whether the reader may open it: their key of issues reaches its store. */
+  opens: boolean;
+  /** Null where `opens` is false. */
+  id: string | null;
+  /** Null while it is a draft. */
+  number: string | null;
+  status: AdministrationPostingStatus;
+  /** Null once the account is gone. */
+  writtenBy: LocalizedString | null;
+  /** The Cairo day it was posted, or a draft's was begun, YYYY-MM-DD. */
+  day: string;
+  recipientName: string;
+  lines: { mrLineId: string; qty: number }[];
 }

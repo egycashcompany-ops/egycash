@@ -81,7 +81,8 @@ export const parseAdministrationMasterCode = (
 
 /**
  * Each document that takes a yearly number: the purchase request (P2), the RFQ (P3), the order (P4),
- * the documents that move stock, each with its slice of P5, and the material request (P6.1).
+ * the documents that move stock, each with its slice of P5, the material request (P6.1) and the stock
+ * issue (P6.3).
  */
 export const ADMINISTRATION_DOCUMENT_KINDS = [
   'purchaseRequest',
@@ -92,6 +93,7 @@ export const ADMINISTRATION_DOCUMENT_KINDS = [
   'goodsReceipt',
   'supplierReturn',
   'materialRequest',
+  'stockIssue',
 ] as const;
 export type AdministrationDocumentKind = (typeof ADMINISTRATION_DOCUMENT_KINDS)[number];
 
@@ -105,6 +107,7 @@ export const ADMINISTRATION_DOCUMENT_PREFIXES = {
   goodsReceipt: 'GRN',
   supplierReturn: 'SRN',
   materialRequest: 'MR',
+  stockIssue: 'ISS',
 } as const satisfies Record<AdministrationDocumentKind, string>;
 
 /**
@@ -201,19 +204,34 @@ export const ADMINISTRATION_PERSON_STATUSES = [
 export type AdministrationPersonStatus = (typeof ADMINISTRATION_PERSON_STATUSES)[number];
 
 /**
+ * The document whose box asks for a person: a warehouse's keeper, or a stock issue's recipient (P6.3). Each
+ * is answered within the reach of that document's own keys alone, and to nobody who holds none of them.
+ */
+export const ADMINISTRATION_PEOPLE_DOCUMENTS = ['warehouse', 'stockIssue'] as const;
+export type AdministrationPeopleDocument = (typeof ADMINISTRATION_PEOPLE_DOCUMENTS)[number];
+
+const peopleFor = z.enum(ADMINISTRATION_PEOPLE_DOCUMENTS).default('warehouse');
+
+/**
  * The picker's search: the code or the name, matched the way HR's own register matches them, within
- * the reach of the keys that open it. Only the people who work here today are offered — a new
- * reference never names a leaver — so the query has no status. `branchId` narrows to one branch.
+ * the reach of the keys of the document it is asked `for`. Only the people who work here today are
+ * offered — a new reference never names a leaver — so the query has no status. `branchId` narrows to
+ * one branch.
  */
 export const ListAdministrationPeopleQuerySchema = PaginationQuerySchema.extend({
   search: administrationSearch(100),
   branchId: objectId().optional(),
   sortBy: z.enum(['name', 'code']).default('name'),
   sortDir: z.enum(['asc', 'desc']).default('asc'),
+  for: peopleFor,
 }).strict();
 export type ListAdministrationPeopleQuery = z.infer<typeof ListAdministrationPeopleQuerySchema>;
 
 export const AdministrationPersonIdParamSchema = z.object({ employeeId: objectId() }).strict();
+
+/** One person's read: `for` the same document as the picker's, whose box shows whom it already holds. */
+export const AdministrationPersonQuerySchema = z.object({ for: peopleFor }).strict();
+export type AdministrationPersonQuery = z.infer<typeof AdministrationPersonQuerySchema>;
 
 /** One person, as the module's screens print them (§7.8): these seven facts and nothing else. */
 export interface AdministrationPersonDto {
@@ -893,6 +911,8 @@ export const AdministrationTemplates = {
   MaterialRequestReturned: 'administration.materialRequest.returned',
   MaterialRequestCancelled: 'administration.materialRequest.cancelled',
   MaterialRequestUnissuedCancelled: 'administration.materialRequest.unissuedCancelled',
+  // P6.3: an approved one, to whoever may give it out.
+  MaterialRequestReadyToIssue: 'administration.materialRequest.readyToIssue',
 } as const;
 export type AdministrationTemplateKey =
   (typeof AdministrationTemplates)[keyof typeof AdministrationTemplates];

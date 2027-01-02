@@ -69,7 +69,7 @@ const markup = (
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchOnMount: false } },
   });
-  for (const [search, page] of people) qc.setQueryData(peopleSearchKey(search), page);
+  for (const [search, page] of people) qc.setQueryData(peopleSearchKey('warehouse', search), page);
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
     preloadedState: {
@@ -333,6 +333,7 @@ const person = (over: Partial<AdministrationPersonDto>): AdministrationPersonDto
 });
 const keeper = (value = '', error = false): ReactElement => (
   <EmployeePicker
+    of="warehouse"
     value={value}
     valueLabel={value === '' ? '' : 'سامح عادل منير (9910052)'}
     onChange={() => undefined}

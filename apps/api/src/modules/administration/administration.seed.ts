@@ -6,7 +6,8 @@
 //      code of its own already given, and this Cairo year's series of each numbered document, the
 //      purchase request's (OD-58 A, P2.2), the RFQ's (P3.3), the purchase order's (P4.4), the stock
 //      adjustment's (P5.3a), the opening balance's (P5.4), the goods receipt's (P5.6), the supplier
-//      return's (P5.7) and the material request's (P6.1), raised to its highest number;
+//      return's (P5.7), the material request's (P6.1) and the stock issue's (P6.3), raised to its
+//      highest number;
 //   3. its file categories: the suppliers' papers (OD-11 A), the requests' files (OD-76 A, P2.6),
 //      the suppliers' quotations (P3.4), the signed papers (P3.6), the evidence of what puts stock
 //      right (P5.3a) and what comes with a delivery (P5.6), before any upload asks for one;
@@ -49,6 +50,7 @@ import {
 import { ensureMaterialRequestNumberCounter } from './warehouses/material-requests/index';
 import { ensureOpeningBalanceNumberCounter } from './warehouses/opening-balances/index';
 import { ensureStockAdjustmentNumberCounter } from './warehouses/stock-adjustments/index';
+import { ensureStockIssueNumberCounter } from './warehouses/stock-issues/index';
 import { ensureSupplierReturnNumberCounter } from './warehouses/supplier-returns/index';
 
 /**
@@ -541,9 +543,10 @@ const ensureStockAdjustmentTemplates = async (): Promise<void> => {
 };
 
 /**
- * The material request's eight notices (P6 plan §11.1; P6.2), a purchase request's in its own words: the
- * number is their one variable, and no store, item, quantity or reason goes with it. What asks for a
- * decision is an approver's notice (`approval`); what became of the request is its own course (`workflow`).
+ * The material request's notices (P6 plan §11.1; P6.2), a purchase request's eight in its own words, and the
+ * keepers' (P6.3), who give out what was approved: the number is their one variable, and no store, item,
+ * quantity or reason goes with it. What asks for a decision is an approver's notice (`approval`); what became
+ * of the request is its own course (`workflow`).
  */
 const ensureMaterialRequestTemplates = async (): Promise<void> => {
   await notificationTemplateService.ensure({
@@ -596,6 +599,19 @@ const ensureMaterialRequestTemplates = async (): Promise<void> => {
     body: {
       ar: 'تم اعتماد طلب الصرف {{number}}.',
       en: 'Material request {{number}} was approved.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.MaterialRequestReadyToIssue,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'طلب صرف بانتظار الصرف', en: 'Material request to issue' },
+    body: {
+      ar: 'اعتُمد طلب الصرف {{number}}، وهو بانتظار الصرف من المخزن.',
+      en: 'Material request {{number}} was approved and is waiting to be issued from the warehouse.',
     },
     channels: ['inApp', 'email'],
     variables: ['number'],
@@ -737,6 +753,14 @@ export const seedAdministration = async (): Promise<void> => {
     logger.warn(
       { module: 'administration', err },
       'the material-request number counter was not ensured',
+    );
+  }
+  try {
+    await ensureStockIssueNumberCounter();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the stock-issue number counter was not ensured',
     );
   }
   try {

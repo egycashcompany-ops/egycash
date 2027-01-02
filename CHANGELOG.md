@@ -11,6 +11,22 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: stock issues, as drafts.** P6.3 of Phase 6
+  ([plan](docs/12-planning/administration-module-phase-6.md) §4.1, §7.5): what a warehouse gives out of an approved
+  material request, «إذن صرف». It has no screen yet, and none of the module's ready-made roles holds it before Phase 6
+  is complete.
+  - An issue answers one approved request, and takes its warehouse, its department and its items from it. Whoever
+    writes it chooses who takes the goods, anybody at work in the branches that their own permission covers, and how
+    much of each line goes out, up to what is left of it.
+  - A draft moves no stock and keeps nothing for itself: another draft may name the same goods. Whoever may record
+    issues in the warehouse's branch edits it or cancels it. Its posting, which takes the goods out, comes with a later
+    part.
+  - Whoever writes one sees what is left of the request, what the warehouse holds, and the drafts already written on
+    that request. Whoever reads a request sees what was issued of it, without opening the issues.
+  - A request is not cancelled while an issue of it is in draft: the refusal says who began the draft, and on what day.
+  - Whoever may record issues in the branch of a request is told once the request is approved.
+  - Two new permissions: «عرض أذون الصرف» and «تسجيل أذون الصرف وترحيلها».
+  - A warehouse with an issue in draft cannot be retired.
 - **Administrative Affairs: material requests, written.** P6.W2 of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). A department's focal point writes «طلب صرف» on
   screen: a new one from the list, and a draft from its page. No ready-made role holds the keys before Phase 6 is

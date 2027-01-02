@@ -1,6 +1,7 @@
-// Who the keeper box finds (design §7.8, OD-10 A; IT's `it-employee-picker.spec.ts` shape): the
-// people who work here today, through the module's OWN endpoint under its own keys — never HR's
-// list under `employee.view`, never IT's — and opened by exactly the keys that endpoint admits.
+// Who the people box finds (design §7.8, OD-10 A; IT's `it-employee-picker.spec.ts` shape): the people
+// who work here today, through the module's OWN endpoint under the keys of the document it is asked for —
+// never HR's list under `employee.view`, never IT's — and opened by exactly the keys that endpoint admits
+// for that document.
 //
 // The first half is proven against the request that actually leaves the browser; the second is
 // source-level, because that is the shape of the rule: a box that quietly starts asking another
@@ -9,8 +10,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ADMINISTRATION_PEOPLE_DOCUMENTS } from '@ecms/contracts';
 import type * as PeopleApiModule from './api/people-api';
-import { ADMINISTRATION_PEOPLE_GRANTS, pickerLabel } from './components/EmployeePicker';
+import { PEOPLE_KEYS, pickerLabel } from './components/EmployeePicker';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -22,7 +24,7 @@ const code = (rel: string): string =>
     .filter((line) => !line.trim().startsWith('//'))
     .join('\n');
 
-describe('the keeper search — the module’s own endpoint, the employed only', () => {
+describe('the people’s search — the module’s own endpoint, the employed only', () => {
   let api: typeof PeopleApiModule;
   const asked: URL[] = [];
 
@@ -49,30 +51,41 @@ describe('the keeper search — the module’s own endpoint, the employed only',
     vi.unstubAllGlobals();
   });
 
-  it('asks `/administration/people` for what was typed and a page of eight — and no status', async () => {
-    await api.searchPeople('سامح');
+  it('asks `/administration/people` for its document, what was typed and a page of eight — and no status', async () => {
+    await api.searchPeople('stockIssue', 'سامح');
 
     expect(asked).toHaveLength(1);
+    // Whose keys bound the answer: a storekeeper's for a recipient reach no keeper's people, nor back.
+    expect(asked[0]?.searchParams.get('for')).toBe('stockIssue');
     // The module's endpoint under its own keys: HR's `/hr/employees` would demand `employee.view`,
     // the whole HR file, of a storekeeper who only needs a name.
     expect(asked[0]?.pathname).toMatch(/\/administration\/people$/u);
     expect(asked[0]?.searchParams.get('search')).toBe('سامح');
     expect(asked[0]?.searchParams.get('pageSize')).toBe('8');
-    // The endpoint offers the employed only and takes no status: a keeper is never a leaver.
-    expect([...(asked[0]?.searchParams.keys() ?? [])].sort()).toEqual(['pageSize', 'search']);
+    // The endpoint offers the employed only and takes no status: nobody named anew has left.
+    expect([...(asked[0]?.searchParams.keys() ?? [])].sort()).toEqual([
+      'for',
+      'pageSize',
+      'search',
+    ]);
   });
 });
 
 describe('who may open the box', () => {
-  it('is exactly who the endpoint admits — the warehouse write keys, as the server lists them', () => {
+  it('is exactly who the endpoint admits for the document — its keys, as the server lists them', () => {
     const server = readFileSync(
       resolve(HERE, '../../../../api/src/modules/administration/people/people.service.ts'),
       'utf8',
     );
-    const block = /ADMINISTRATION_PEOPLE_GRANTS[^=]*= \[([^\]]*)\]/u.exec(server)?.[1] ?? '';
-    const keys = [...block.matchAll(/'([^']+)'/gu)].map((m) => m[1]);
-    expect(keys.length).toBeGreaterThan(0);
-    expect([...ADMINISTRATION_PEOPLE_GRANTS].sort()).toEqual([...keys].sort());
+    const table = /const PEOPLE_KEYS[^=]*= \{([^}]*)\}/u.exec(server)?.[1] ?? '';
+    const keys = Object.fromEntries(
+      [...table.matchAll(/(\w+): \[([^\]]*)\]/gu)].map(([, of = '', list = '']) => [
+        of,
+        [...list.matchAll(/'([^']+)'/gu)].map((m) => m[1]),
+      ]),
+    );
+    expect(Object.keys(keys).sort()).toEqual([...ADMINISTRATION_PEOPLE_DOCUMENTS].sort());
+    expect(PEOPLE_KEYS).toEqual(keys);
   });
 
   it('says so to anybody else rather than searching into a 403', () => {
@@ -84,9 +97,9 @@ describe('who may open the box', () => {
     expect(picker).toContain('t(texts.noAccess)');
     expect(picker).toContain('useSearch(search, allowed && typed)');
     const keeper = code('components/EmployeePicker.tsx');
-    expect(keeper).toContain('const allowed = ADMINISTRATION_PEOPLE_GRANTS.some(');
+    expect(keeper).toContain('const allowed = PEOPLE_KEYS[of].some(');
     expect(keeper).toContain('allowed={allowed}');
-    expect(keeper).toContain('useSearch={usePeopleSearch}');
+    expect(keeper).toContain('useSearch={SEARCHES[of]}');
     expect(keeper).toContain("noAccess: 'administration.people.noAccess'");
   });
 

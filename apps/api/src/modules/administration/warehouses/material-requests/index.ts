@@ -8,5 +8,17 @@ import './material-request-warehouse-hold';
 export { registerMaterialRequestDesk } from './material-request-desk';
 export { materialRequestFileAuthorizer } from './material-request-files';
 export { materialRequestSweeps } from './material-request-sweeps';
+// What a stock issue reads of its request (P6 plan §4.2): the request itself, what is left of its lines and why
+// it would refuse the issue; for the list of its issues, the request as its own reader finds it; the reader
+// that the issues register, so that the cancel of a request asks them whether one is in draft (§7.5); and the
+// request's signal, for whoever reads that answer on its record (§10.1).
+export { signalMaterialRequest } from './material-request-audit';
+export {
+  registerMaterialRequestIssueReader,
+  type MaterialRequestIssueReader,
+} from './material-request-issues';
+export { type AdministrationMaterialRequestDoc } from './material-request.model';
+export { materialRequestForIssue, materialRequestWithin } from './material-request-readers';
+export { issuingProblems, leftToIssueOf } from './material-request-rules';
 export { buildAdministrationMaterialRequestsRouter } from './material-request.routes';
 export { ensureMaterialRequestNumberCounter } from './material-request.service';

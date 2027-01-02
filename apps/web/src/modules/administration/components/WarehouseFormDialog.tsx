@@ -326,6 +326,7 @@ export const WarehouseFormDialog = ({
         error={refusedWord('responsibleEmployeeId')}
       >
         <EmployeePicker
+          of="warehouse"
           value={form.keeperId}
           valueLabel={keeperLabel}
           onChange={(employeeId, label) => {

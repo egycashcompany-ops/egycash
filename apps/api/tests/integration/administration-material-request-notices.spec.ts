@@ -67,6 +67,7 @@ import {
 } from './helpers/material-request-world';
 
 const PAGE = 'executiveDecision.view';
+const ISSUE = 'administrationStockIssue.create';
 const OF = 'administration.materialRequest';
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -86,6 +87,8 @@ let director: Person;
 let secretary: Person;
 /** The override over the company, and the key that reads the requests. */
 let overrider: Person;
+/** Gives goods out of A's stores, and may open no request. */
+let giver: Person;
 let cairo: AdministrationWarehouseDto;
 
 const ids = (...people: { id: string }[]): string[] => people.map(({ id }) => id).sort();
@@ -94,6 +97,8 @@ const ofTheStores = () => ({ departmentCatalogId: wh.departmentCatalogId, branch
 /** Each rung of the asker's department, whole. The system's administrator holds every key for the company. */
 const onUnitRung = (): string[] => ids(unitHead, author);
 const onCompanyRung = (): string[] => ids({ id: world.adminId }, companyHead, director);
+/** Whoever holds the key that gives goods out of A's stores. */
+const onIssuing = (): string[] => ids({ id: world.adminId }, giver);
 
 const asking = async (who: Person = asker, warehouse = cairo): Promise<Detail> =>
   draft(warehouse, [line(await item(), 4)], who);
@@ -132,7 +137,7 @@ const withTemplatesOff = async (act: () => Promise<void>): Promise<void> => {
       { key: { $regex: `^${OF.replaceAll('.', '\\.')}\\.` } },
       { $set: { status } },
     ).exec();
-  expect((await turn('inactive')).modifiedCount).toBe(8);
+  expect((await turn('inactive')).modifiedCount).toBe(9);
   try {
     await act();
   } finally {
@@ -157,6 +162,15 @@ beforeAll(async () => {
     'organization',
     inA,
   );
+  giver = await person('request-giver', [ISSUE], 'branch', inA, { branchIds: [] });
+  // Of B's stores, so told of none of A's: no case names them in what it expects.
+  await person(
+    'request-far-giver',
+    [ISSUE],
+    'branch',
+    { branchId: world.branchBId },
+    { branchIds: [] },
+  );
   overrider = await person('request-overrider', [OVERRIDE, VIEW], 'organization');
   // Who may step in and opens no request, so is told of none: no case names them in what it expects.
   await person('request-blind-overrider', [OVERRIDE], 'organization');
@@ -172,7 +186,7 @@ afterEach(async () => {
 });
 
 describe('whom its acts tell (P6 plan §11.1)', () => {
-  it('whom it waits on, rung by rung, and whoever asked for it once the last approval settles it', async () => {
+  it('whom it waits on, rung by rung, and once the last approval settles it whoever asked for it and whoever gives it out', async () => {
     const pen = await item();
     const doc = await draft(cairo, [line(pen, 4)], asker, { notes: 'للمكتب الأمامي' });
     expect(await told(doc), 'a draft tells nobody').toEqual({});
@@ -184,7 +198,11 @@ describe('whom its acts tell (P6 plan §11.1)', () => {
     // The next rung's, and the first's not a second time.
     expect(await told(doc)).toEqual({ awaitingDecision: asked });
     answered(await decide(companyHead, passed, 'approved'));
-    expect(await told(doc)).toEqual({ awaitingDecision: asked, approved: [asker.id] });
+    expect(await told(doc)).toEqual({
+      awaitingDecision: asked,
+      approved: [asker.id],
+      readyToIssue: onIssuing(),
+    });
 
     const rows = await rowsOf(doc);
     expect(rows[0]?.category).toBe('approval');
@@ -194,10 +212,12 @@ describe('whom its acts tell (P6 plan §11.1)', () => {
       data: { number: waits.number },
       idempotencyKey: null,
     });
-    // It opens the request, which whoever is told may read.
-    expect(notificationTargetPath(last?.entityRef ?? null, 'n1')).toBe(
-      `/administration/material-requests/${doc.id}`,
-    );
+    // Each opens the request.
+    for (const { entityRef } of rows) {
+      expect(notificationTargetPath(entityRef ?? null, 'n1')).toBe(
+        `/administration/material-requests/${doc.id}`,
+      );
+    }
     expect((await record(doc)).status).toBe('approved');
     // Its number, and nothing of who asked, of the store, the item or the note.
     for (const { title, body, data: said } of rows) {

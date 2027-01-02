@@ -186,9 +186,9 @@ describe('what waits on management', () => {
     expect(mocks.actionsFor).toHaveBeenCalledWith(
       expect.objectContaining({ number: 'MR-2026-000001' }),
       ctx,
-      seen,
-      // The desk offers no cancel, so it does not ask whether `.view` reads the request.
-      false,
+      // The desk offers no cancel, so it asks neither whether `.view` reads the request nor whether a stock
+      // issue of it is in draft.
+      { trail: seen, viewReads: false, draftIssue: false },
     );
   });
 

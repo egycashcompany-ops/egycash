@@ -3,7 +3,8 @@
 // out — 0, a negative, a fraction, an overflow — makes or reads a code (the
 // `consumable-number.spec.ts` shape). The yearly document numbers (§2.8; OD-57 A, OD-58 A),
 // «PR-2026-000001», on the same rules, with a four-digit year. And the people the module names
-// (§7.8): a search with no status, since only the employed are offered, and an id parameter. And
+// (§7.8): a search with no status, since only the employed are offered, an id parameter, and the
+// document that asks. And
 // what every document shares (P2.2): its lines' cap and the locks its lines put on an item. And
 // from P2.3 why a document may not go to its chain, its events and its notices; from P2.6 the
 // request files' category; from P2.4 the pairs that keep a person off a decision, the approval's and
@@ -38,6 +39,7 @@ import {
   ADMINISTRATION_EVIDENCE_MAX_MB,
   ADMINISTRATION_EVIDENCE_MIMES,
   ADMINISTRATION_MAX_LIST_ATTACHMENTS,
+  ADMINISTRATION_PEOPLE_DOCUMENTS,
   ADMINISTRATION_PERSON_STATUSES,
   ADMINISTRATION_REQUEST_ATTACHMENTS_FILE_CATEGORY,
   ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB,
@@ -52,6 +54,7 @@ import {
   AdministrationMaterialRequestRejectedPayloadV1,
   AdministrationMaterialRequestSubmittedPayloadV1,
   AdministrationPersonIdParamSchema,
+  AdministrationPersonQuerySchema,
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
   AdministrationPurchaseOrderClosedPayloadV1,
@@ -160,6 +163,7 @@ describe('the yearly document numbers', () => {
       'goodsReceipt',
       'supplierReturn',
       'materialRequest',
+      'stockIssue',
     ]);
     expect(ADMINISTRATION_DOCUMENT_PREFIXES).toEqual({
       purchaseRequest: 'PR',
@@ -170,6 +174,7 @@ describe('the yearly document numbers', () => {
       goodsReceipt: 'GRN',
       supplierReturn: 'SRN',
       materialRequest: 'MR',
+      stockIssue: 'ISS',
     });
     expect(ADMINISTRATION_DOCUMENT_DIGITS).toBe(6);
     expect(formatAdministrationNumber('purchaseRequest', 2026, 1)).toBe('PR-2026-000001');
@@ -239,6 +244,15 @@ describe('the yearly document numbers', () => {
     expect(formatAdministrationNumber('materialRequest', 2026, 1)).toBe('MR-2026-000001');
     expect(parseAdministrationNumber('MR-2026-000001')).toEqual({
       kind: 'materialRequest',
+      year: 2026,
+      seq: 1,
+    });
+  });
+
+  it('numbers a stock issue «ISS-2026-000001», and reads it as one (P6.3)', () => {
+    expect(formatAdministrationNumber('stockIssue', 2026, 1)).toBe('ISS-2026-000001');
+    expect(parseAdministrationNumber('ISS-2026-000001')).toEqual({
+      kind: 'stockIssue',
       year: 2026,
       seq: 1,
     });
@@ -335,6 +349,7 @@ describe('the people the module names (§7.8)', () => {
     ).toEqual({
       search: 'أحمد',
       branchId: oid(1),
+      for: 'warehouse',
       page: 1,
       pageSize: 25,
       sortBy: 'name',
@@ -343,6 +358,17 @@ describe('the people the module names (§7.8)', () => {
     expect(
       ListAdministrationPeopleQuerySchema.parse({ sortBy: 'code', sortDir: 'desc' }),
     ).toMatchObject({ sortBy: 'code', sortDir: 'desc' });
+  });
+
+  it('is asked for the document that names the person: a warehouse unless it says another (P6.3)', () => {
+    expect(ADMINISTRATION_PEOPLE_DOCUMENTS).toEqual(['warehouse', 'stockIssue']);
+    for (const schema of [ListAdministrationPeopleQuerySchema, AdministrationPersonQuerySchema]) {
+      expect(schema.parse({}).for).toBe('warehouse');
+      expect(schema.parse({ for: 'stockIssue' }).for).toBe('stockIssue');
+      expect(schema.safeParse({ for: 'materialRequest' }).success).toBe(false);
+    }
+    // One person is asked by that alone.
+    expect(AdministrationPersonQuerySchema.safeParse({ search: 'أحمد' }).success).toBe(false);
   });
 
   it.each([
@@ -628,6 +654,8 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       MaterialRequestReturned: 'administration.materialRequest.returned',
       MaterialRequestCancelled: 'administration.materialRequest.cancelled',
       MaterialRequestUnissuedCancelled: 'administration.materialRequest.unissuedCancelled',
+      // P6.3: whoever gives goods out of its store.
+      MaterialRequestReadyToIssue: 'administration.materialRequest.readyToIssue',
     });
   });
 });

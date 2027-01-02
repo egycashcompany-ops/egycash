@@ -163,6 +163,13 @@ const REPOSITORIES = [
       "{ branchField: 'branchId', departmentField: 'departmentId', ownerUserField: 'requesterUserId', }",
   },
   {
+    file: 'warehouses/stock-issues/stock-issue.repository.ts',
+    collection: 'administration_stock_issues',
+    model: 'AdministrationStockIssueModel',
+    kind: 'branchDocument',
+    options: "{ branchField: 'branchId' }",
+  },
+  {
     file: 'warehouses/warehouses/warehouse.repository.ts',
     collection: 'administration_warehouses',
     model: 'AdministrationWarehouseModel',
@@ -189,6 +196,10 @@ const REFERENCE_ONLY_DEPARTMENTS = [
   {
     model: 'warehouses/stock-adjustments/stock-adjustment.model.ts',
     why: 'the unit of its approval chain, its store’s own, never of a read (OD-10 A)',
+  },
+  {
+    model: 'warehouses/stock-issues/stock-issue.model.ts',
+    why: 'the department that asked, by which its register is filtered: its readers are its store’s (P6 plan §9.3)',
   },
 ] as const;
 
@@ -591,6 +602,7 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
   const OPENING = 'warehouses/opening-balances/opening-balance.repository.ts';
   const RECEIPT = 'warehouses/goods-receipts/goods-receipt.repository.ts';
   const RETURN = 'warehouses/supplier-returns/supplier-return.repository.ts';
+  const ISSUE = 'warehouses/stock-issues/stock-issue.repository.ts';
   /**
    * How a document's create and its acts are authorized (P5 plan §12.3): by their key's reach over the
    * branch, or by a key that counts at the company's level alone, where it reaches every branch.
@@ -693,10 +705,17 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       // The posting's runs in the transaction that moves its receipt, its order and its stock (P5.7b).
       moves: 2,
     },
+    // An issue's, the same: its request it loads through the requests' index (P6.3). Nothing posts it yet.
+    [ISSUE]: {
+      authorized: REACH,
+      loads: ['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope'],
+      acts: ['CREATE', 'CREATE'],
+      moves: 1,
+    },
   } as const;
   const documents = REPOSITORIES.filter((row) => row.kind === 'branchDocument');
 
-  it('there are six — the purchase order and the stock adjustment, and the RFQ, the opening balance, the goods receipt and the supplier return, which store no department', () => {
+  it('there are seven — the purchase order, the stock adjustment and the stock issue, and the RFQ, the opening balance, the goods receipt and the supplier return, which store no department', () => {
     expect(documents.map((row) => row.collection)).toEqual([
       'administration_rfqs',
       'administration_purchase_orders',
@@ -704,6 +723,7 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       'administration_opening_balances',
       'administration_stock_adjustments',
       'administration_supplier_returns',
+      'administration_stock_issues',
     ]);
     for (const file of [RFQ, OPENING, RECEIPT, RETURN]) {
       expect(stampsDepartment(file.replace('.repository.ts', '.model.ts')), file).toBe(false);
@@ -1170,9 +1190,10 @@ describe('a department a row names is reference-only unless it is a scope axis (
   });
 
   it.each(REFERENCE_ONLY_DEPARTMENTS)('$model holds it as a scalar the org merge sweeps', (row) => {
-    // Named exactly `departmentId`, an ObjectId outside any array or `Mixed` (§15.3.4).
-    expect(read(row.model)).toContain(
-      'departmentId: { type: Schema.Types.ObjectId, default: null }',
+    // Named exactly `departmentId`, an ObjectId outside any array or `Mixed` (§15.3.4): null where the
+    // document may have none, and required of an issue, whose request always has one.
+    expect(read(row.model)).toMatch(
+      /^ {4,6}departmentId: \{ type: Schema\.Types\.ObjectId, (?:default: null|required: true) \},$/m,
     );
   });
 });

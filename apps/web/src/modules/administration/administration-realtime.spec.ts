@@ -595,11 +595,11 @@ describe('the material request’s realtime row', () => {
     ]);
   });
 
-  it('is reached by no other topic', () => {
+  it('is reached by no other topic but a stock issue’s, whose drafts and papers a request’s page names', () => {
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(requests)),
     );
-    expect(reaching).toEqual(['administration.materialRequest']);
+    expect(reaching).toEqual(['administration.materialRequest', 'administration.stockIssue']);
   });
 
   it('says what its own writes re-read, and reaches the register, what awaits a decision and every record', () => {
@@ -623,6 +623,25 @@ describe('the material request’s realtime row', () => {
         'refetchOnWindowFocus: true',
       );
     }
+  });
+});
+
+// P6.3: the stock issues' topic (P6 plan §10.1).
+describe('the stock issue’s realtime row', () => {
+  const issues = [...administrationKeys.stockIssues];
+
+  it('refetches the issues, and the requests, where each one is named', () => {
+    expect(keysForTopic('administration.stockIssue')).toEqual([
+      issues,
+      [...administrationKeys.materialRequests],
+    ]);
+  });
+
+  it('is the issues’ alone: nothing ends a request while a draft issue stands on it', () => {
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(issues)),
+    );
+    expect(reaching).toEqual(['administration.stockIssue']);
   });
 });
 

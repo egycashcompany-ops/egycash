@@ -173,6 +173,7 @@ const NUMBER_UNIQUES = new Set([
   'AdministrationStockAdjustment.ux_number',
   'AdministrationSupplierReturn.ux_number',
   'AdministrationMaterialRequest.ux_number',
+  'AdministrationStockIssue.ux_number',
 ]);
 
 /**
@@ -311,6 +312,29 @@ describe('the model list the seed syncs covers the whole module', () => {
       ix_warehouse_issue: { warehouseId: 1, status: 1, issueStatus: 1 },
       ix_status_issue: { status: 1, issueStatus: 1 },
     });
+  });
+
+  it('a stock issue’s register, its store’s postings, its request’s issues, and what a person and a department were given have their indexes (P6 plan §6.4)', () => {
+    const indexes =
+      administrationModels
+        .find((model) => model.modelName === 'AdministrationStockIssue')
+        ?.schema.indexes() ?? [];
+    expect(
+      Object.fromEntries(indexes.map(([fields, options]) => [String(options?.name), fields])),
+    ).toEqual({
+      ux_number: { number: 1 },
+      ix_branch_status_created: { branchId: 1, status: 1, createdAt: -1 },
+      ix_warehouse_posted: { warehouseId: 1, postedAt: -1 },
+      ix_mr: { materialRequestId: 1 },
+      ix_recipient: { recipientEmployeeId: 1, postedAt: -1 },
+      ix_department: { 'department.departmentId': 1, postedAt: -1 },
+    });
+    // Whole, but for the number's: a partial one would leave a cancel of its request to scan.
+    expect(
+      indexes
+        .filter(([, options]) => options?.partialFilterExpression !== undefined)
+        .map(([, options]) => options?.name),
+    ).toEqual(['ux_number']);
   });
 
   it('an RFQ’s register and its citations have their indexes (P3 plan §6.4)', () => {
@@ -554,6 +578,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const returns = body.indexOf('await ensureSupplierReturnNumberCounter();');
     // The year's material-request series (P6.1): each submission raises it again first (P6.2).
     const materials = body.indexOf('await ensureMaterialRequestNumberCounter();');
+    // The year's stock-issue series (P6.3): each posting raises it again first (P6.5).
+    const issues = body.indexOf('await ensureStockIssueNumberCounter();');
     const category = body.indexOf('await ensureSupplierDocumentsCategory();');
     // The requests' files (P2.6): the first upload ensures the category again.
     const requestFiles = body.indexOf('await ensureRequestAttachmentsCategory();');
@@ -586,7 +612,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(receipts).toBeGreaterThan(openings);
     expect(returns).toBeGreaterThan(receipts);
     expect(materials).toBeGreaterThan(returns);
-    expect(category).toBeGreaterThan(materials);
+    expect(issues).toBeGreaterThan(materials);
+    expect(category).toBeGreaterThan(issues);
     expect(requestFiles).toBeGreaterThan(category);
     expect(quotationFiles).toBeGreaterThan(requestFiles);
     expect(signedPapers).toBeGreaterThan(quotationFiles);
@@ -608,7 +635,9 @@ describe('the seed builds the indexes first, and holds no state', () => {
       [adjustments, openings],
       [openings, receipts],
       [receipts, returns],
-      [returns, category],
+      [returns, materials],
+      [materials, issues],
+      [issues, category],
       [category, requestFiles],
       [requestFiles, quotationFiles],
       [quotationFiles, signedPapers],

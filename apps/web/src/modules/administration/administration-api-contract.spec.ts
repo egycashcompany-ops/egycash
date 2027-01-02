@@ -195,7 +195,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       new Set(['get /', 'get /:employeeId']),
     );
     expect(PEOPLE_CLIENT).toContain(
-      '`/administration/people${buildQuery({ search, pageSize: PEOPLE_PICKER_ROWS })}`',
+      '`/administration/people${buildQuery({ for: of, search, pageSize: PEOPLE_PICKER_ROWS })}`',
     );
   });
 

@@ -317,7 +317,7 @@ describe('what a posting keeps of its own movements (P5 plan §7.8)', () => {
 });
 
 describe('what supplier returns take back of a receipt (P5 plan §7.9)', () => {
-  it('has one writer in the whole module, beside a new line’s nought', () => {
+  it('has one writer in the whole module, beside a new line’s nought; a stock issue’s lines have a counter of that name, of their own', () => {
     // Every value given to the field, by name or by a counter's: its types, its schema and its reads apart.
     const given = /(?<!everyLineHasRoom\(moves, )'returnedQty'(?= ?[,\]:])|\breturnedQty: \d+/g;
     const found = sources().flatMap((file) =>
@@ -326,6 +326,8 @@ describe('what supplier returns take back of a receipt (P5 plan §7.9)', () => {
     expect(found).toEqual([
       `${FEATURE}goods-receipt-rules.ts: returnedQty: 0`,
       `${REPOSITORY}: 'returnedQty'`,
+      // What the stock returns of an issue brought back (P6 plan §6.2): none is written yet.
+      'warehouses/stock-issues/stock-issue-rules.ts: returnedQty: 0',
     ]);
     expect(body(repository, 'async moveReturned')).toContain("counterMoves('returnedQty', moves)");
     expect(service).not.toMatch(/returnedQty/);

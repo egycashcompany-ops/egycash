@@ -8036,6 +8036,37 @@ Repository-wide findings outside this module are listed for the owner in
   - *The empty register names the button,* to whoever may press it, as its seven siblings do.
   - *Rollback* (RK-30): revert the change. Drafts that were written stay, and are read, submitted and cancelled from
     their records.
+- **P6.3 built** (2027-01-02). The stock issue as a draft, as the P6 re-detail's §4.1 to §4.4, §6.2, §6.6, §7.2, §7.3,
+  §7.5 and §9.1 say: written on an approved request by whoever gives goods out of its store, whatever department asked;
+  edited, and cancelled; its register, its record and the acts it offers; what is left to issue of a request, with what
+  the store holds; the issues of one request, for whoever reads it; the recipient's box; the keys
+  `administrationStockIssue.view` and `.create`, with their page; the topic; the store a draft holds from retiring, and
+  its request from a cancel; and the notice `readyToIssue`. Nothing is posted before P6.5. Where the code had to choose,
+  or does other than the re-detail says:
+  - *The collection has every field of §6.2 at once,* the posting's, the paper's and the returns' among them, so no
+    later slice adds a field to an issue already written.
+  - *A request's cancel writes first and asks after,* in one transaction: then a request that ended or moved meanwhile
+    says that, and one that a draft holds back is left as it was. A submitted request can have no issue, and no question
+    is asked of it.
+  - *A draft may still meet that cancel,* between its request's read and its own write. It is left on a request that
+    gives nothing out, where its record says so, no edit is taken, and its keeper cancels it (§7.5).
+  - *A recipient's reach is asked when a save names somebody new.* The draft's own recipient, named again, is refused
+    only once they have left: another keeper may have chosen them within a wider reach. The recipient's copy is HR's as
+    of the save that names them; the store's is taken afresh by every save.
+  - *What the store holds is told to whoever could write the issue,* in the record as in `issuable-lines`, and to no
+    other reader of either (§1.3 item 8).
+  - *`issuable-lines` of a request that is not to be issued answers with no line and no draft,* and is no refusal:
+    whoever opens the form from an old page is told there. Out of reach, or under another branch in the top bar, it is
+    a 404.
+  - *The register filters by `departmentIds`,* as the requests' does since P6.W1a, and not by one id.
+  - *The people's reads take `for`, and answer by the keys of that document alone.* The gate is the keys of both;
+    whoever holds only the other document's is refused. A page left open asks with no `for`, which is the warehouse's.
+  - *Files §13 did not give this slice:* `shared/draft-refs.ts`, which names a draft by its writer and its day, out of
+    the goods receipt's rules, which now ask it there; `people/person-copy.ts`, the copy of a person as a store's
+    document keeps it; and `material-request-readers.ts`, the reads of a request that the issues are handed.
+  - *Rollback* (RK-30): revert the change. The drafts stay in a collection that nothing reads, and hold no number and no
+    stock; a request that one stood on may be cancelled and its store may retire, and the two keys leave the managed
+    roles at the next boot.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

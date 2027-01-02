@@ -19,8 +19,8 @@ import {
 } from '../../procurement/purchase-orders/index';
 import { activeBranchIds } from '../../shared/branch-scope';
 import { cairoYmd, isExpired } from '../../shared/cairo-day';
+import { draftRefOf } from '../../shared/draft-refs';
 import { CREATE } from './goods-receipt-lifecycle';
-import { draftRefOf } from './goods-receipt-rules';
 import { administrationGoodsReceiptRepository as repository } from './goods-receipt.repository';
 
 /** What one order still brings to one store, as whoever receives there is told of it. */

@@ -436,6 +436,25 @@ describe('a cancel or a withdrawal (OD-28 A; design §10.2; P2.5)', () => {
     expect(recorded()[0]?.changes).toEqual([{ field: 'status', old: 'draft', new: 'cancelled' }]);
     expect(signals()).toHaveLength(1);
   });
+
+  it('one that a scheduled task did names the task, and no person as its actor (P6 plan §7.10)', async () => {
+    const [why, task] = ['انتهاء خدمة مقدم الطلب', 'administration.leaverDrafts'];
+    const after = { ...request(), ...cancelled, cancelledByUserId: null, cancelReason: why };
+    await auditPurchaseRequestCancelled({ status: 'draft' }, after, task);
+    expect(recorded()).toEqual([
+      {
+        entityRef: purchaseRequestEntityRef('64a0000000000000000000f1'),
+        action: 'cancel',
+        actor: { userId: null, ip: null, userAgent: null },
+        changes: [
+          { field: 'status', old: 'draft', new: 'cancelled' },
+          { field: 'reason', old: null, new: why },
+          { field: 'source', old: null, new: task },
+        ],
+      },
+    ]);
+    expect(signals()).toHaveLength(1);
+  });
 });
 
 describe('a cancel of what is left (P4 plan §7.7; P4.3)', () => {

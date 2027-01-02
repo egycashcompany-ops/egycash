@@ -470,16 +470,23 @@ describe('a run (P2 plan §11.2)', () => {
   });
 
   // One read for every document on a chain since the orders have a sweep too (P4.8).
+  // It is one page's read with the drafts' (P6.7), which a daily task reads too.
   it('the page read is the repositories’ base: pending only, after the cursor, in `_id` order, 100 rows, unscoped', () => {
     expect(read('purchase-request.repository.ts')).toContain(
       'awaitingDecision = statusesWhere(APPROVAL_PENDING)',
     );
     const source = read('../../shared/approval-host.ts');
     expect(source).toContain('export const PENDING_APPROVAL_PAGE = 100;');
-    const method = source.slice(source.indexOf('async pendingApprovalAfter('));
-    const body = method.slice(0, method.indexOf('\n  }\n'));
+    const methodOf = (name: string): string => {
+      const method = source.slice(source.indexOf(`async ${name}(`));
+      return method.slice(0, method.indexOf('\n  }\n'));
+    };
+    const pending = methodOf('pendingApprovalAfter');
+    expect(pending).toContain('return this.pageAfter(');
+    expect(pending).toContain('status: { $in: [...this.awaitingDecision] }');
+    const body = methodOf('pageAfter');
     expect(body).toContain('this.baseFilter(undefined, {');
-    expect(body).toContain('status: { $in: [...this.awaitingDecision] }');
+    expect(body).toContain('...filter,');
     expect(body).toContain('_id: { $gt: lastId }');
     expect(body).toContain('.sort({ _id: 1 })');
     expect(body).toContain('.limit(PENDING_APPROVAL_PAGE)');

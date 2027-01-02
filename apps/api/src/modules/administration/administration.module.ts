@@ -42,8 +42,14 @@
 // store's retirement; and P6.4b their posting. P6.5a adds the posting of the issues, and what it does to the
 // request that they answer; and P6.5b the cancel of what is left of a request, under its department's key or
 // its store's. P6.6 adds their papers: the issue's, with the key that prints it, and its files' authorizer,
-// and the return's.
-import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
+// and the return's. P6.7 adds what a leaver leaves behind: the seventh scheduled task, which ends their drafts,
+// and the module's first subscription, to HR's exit.
+import {
+  declarePermissions,
+  HrEmployeeEvents,
+  type PageDef,
+  type PermissionDef,
+} from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
 import { registerAdministrationSettings } from './administration.settings';
@@ -51,7 +57,7 @@ import { registerAdministrationCompanyFigures } from './company-figures';
 import { buildAdministrationCatalogItemsRouter } from './catalog/catalog-items';
 import { buildAdministrationItemCategoriesRouter } from './catalog/item-categories';
 import { buildAdministrationItemsRouter } from './catalog/items';
-import { buildAdministrationPeopleRouter } from './people/index';
+import { administrationPeopleService, buildAdministrationPeopleRouter } from './people/index';
 import { buildAdministrationProcurementPolicyRouter } from './procurement/procurement-policy/index';
 import {
   buildAdministrationPurchaseOrdersRouter,
@@ -63,6 +69,7 @@ import {
 import {
   buildAdministrationPurchaseRequestsRouter,
   purchaseRequestFileAuthorizer,
+  purchaseRequestLeaverDrafts,
   purchaseRequestSweeps,
   registerPurchaseRequestDesk,
 } from './procurement/purchase-requests/index';
@@ -83,6 +90,7 @@ import {
 import {
   buildAdministrationMaterialRequestsRouter,
   materialRequestFileAuthorizer,
+  materialRequestLeaverDrafts,
   materialRequestSweeps,
   registerMaterialRequestDesk,
 } from './warehouses/material-requests/index';
@@ -112,10 +120,14 @@ import {
   buildAdministrationSupplierReturnsRouter,
   supplierReturnFileAuthorizer,
 } from './warehouses/supplier-returns/index';
-import { buildAdministrationWarehousesRouter } from './warehouses/warehouses/index';
+import {
+  buildAdministrationWarehousesRouter,
+  recordKeeperExit,
+} from './warehouses/warehouses/index';
 // The module's approval request types register as the manifest loads, beside its permissions
 // (design §6.4): a chain can name only a type the engine knows, and a key the type offers.
 import './shared/approvals';
+import { cancelLeaversDrafts, LEAVER_DRAFTS_TASK } from './shared/leaver-drafts';
 
 registerAdministrationSettings();
 // The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
@@ -697,7 +709,15 @@ export const administrationModule: ModuleManifest = {
     'administration_stock_returns',
     'administration_counters',
   ],
-  eventSubscriptions: [],
+  // The exit of an employee (P6 plan §7.9; P6.7): recorded in the history of each store they keep. HR sends it
+  // on a tier that may lose it, so nothing depends on it, and their drafts are the daily task's below.
+  eventSubscriptions: [
+    {
+      event: HrEmployeeEvents.EmployeeExited,
+      handlerId: 'administration.recordKeeperExit',
+      handler: recordKeeperExit,
+    },
+  ],
   // The module's first scheduled task (P2 plan §11.2; P2.7): each morning the approvers of a
   // request still waiting since an earlier Cairo day are reminded, and a request nobody can decide
   // is reported stuck. At leave's reminder hour, 06:00 UTC — 08:00 or 09:00 in Cairo, cron having
@@ -708,8 +728,10 @@ export const administrationModule: ModuleManifest = {
   // and the fourth (P5 plan §11.2; P5.11a), the stock adjustments'. The fifth (P5.12) tells of each order
   // whose delivery date has passed with something still to come, once: it was armed with the key that records
   // a receipt, for before it every order past its date would have been told of as late. The sixth (P6 plan
-  // §11.2; P6.2): the material requests' approvers, as the purchase requests' are. Each a task of its own, so
-  // a failure in one holds back nothing of another.
+  // §11.2; P6.2): the material requests' approvers, as the purchase requests' are. The seventh (P6 plan §7.10;
+  // P6.7) reminds nobody: it cancels the drafts, of either kind, of requesters HR has marked as having left,
+  // and a run repeated finds them cancelled. Each a task of its own, so a failure in one holds back nothing of
+  // another.
   scheduledTasks: [
     {
       key: 'administration.purchaseRequestApprovals',
@@ -769,6 +791,19 @@ export const administrationModule: ModuleManifest = {
       ownerService: 'administration',
       handler: async () => {
         await materialRequestSweeps.run();
+      },
+    },
+    {
+      key: LEAVER_DRAFTS_TASK,
+      description:
+        'Cancel the draft purchase and material requests of requesters who have left the company',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+      handler: async () => {
+        await cancelLeaversDrafts(
+          [purchaseRequestLeaverDrafts, materialRequestLeaverDrafts],
+          (employeeIds) => administrationPeopleService.leaversAmong(employeeIds),
+        );
       },
     },
   ],

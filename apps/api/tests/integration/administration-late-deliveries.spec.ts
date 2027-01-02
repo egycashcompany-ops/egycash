@@ -500,7 +500,7 @@ describe('each of its notices (P5 plan §11.1, §11.3)', () => {
 });
 
 describe('its task (P5 plan §11.2, §15; P5.12)', () => {
-  it('is one of the module’s six, and the scheduler runs it by its name: an order of yesterday is told of, and one of today is not', async () => {
+  it('is one of the module’s seven, and the scheduler runs it by its name: an order of yesterday is told of, and one of today is not', async () => {
     const tasks = '/api/v1/platform/scheduled-tasks';
     const signed = (req: request.Test): request.Test =>
       req.set('Authorization', `Bearer ${here.world.adminToken}`);
@@ -513,6 +513,7 @@ describe('its task (P5 plan §11.2, §15; P5.12)', () => {
     ).toEqual(
       [
         'administration.lateDeliveries',
+        'administration.leaverDrafts',
         'administration.materialRequestApprovals',
         'administration.purchaseOrderApprovals',
         'administration.purchaseRequestApprovals',

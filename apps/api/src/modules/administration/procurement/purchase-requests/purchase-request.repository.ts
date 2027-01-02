@@ -128,6 +128,11 @@ class AdministrationPurchaseRequestRepository extends ApprovalHostRepository<Adm
     if (!CONTENT_EDITABLE[current.status]) throw invalidTransition(current.status);
   }
 
+  /** One page of the drafts, whoever began them, for the daily task that ends a leaver's (P6 plan §7.10). */
+  async draftsAfter(lastId: Types.ObjectId | null): Promise<AdministrationPurchaseRequestDoc[]> {
+    return this.pageAfter(this.writeConditions(), lastId);
+  }
+
   /** The requests `ids` name, in no set order: those `scope` reads, or all of them without one. */
   async findByIds(
     ids: readonly string[],

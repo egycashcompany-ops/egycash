@@ -22,7 +22,8 @@
 // reach (`peopleScopesOf`, then `get`) before the rule that refuses a leaver judges them, and the keepers a
 // page of warehouses names. And the documents' three: the
 // caller's own employee and the snapshot a document copies of a person (P2.2; design §2.1, D-22), and
-// the name of a store's keeper, for the paper of a document that moves its stock (P5). A copied name is
+// the name of a store's keeper, for the paper of a document that moves its stock (P5). And one for the daily
+// task that ends the drafts of leavers: which of their requesters have left (P6.7). A copied name is
 // the one fact the module STORES of somebody, frozen once the document leaves draft, so a reprint
 // reproduces the signed paper; HR's permanent delete rewrites it (§6.4 of the P2 plan).
 import {
@@ -224,6 +225,20 @@ class AdministrationPeopleService {
         employee.employeeId,
         toAdministrationKeeperDto(employee),
       ]),
+    );
+  }
+
+  /**
+   * Which of these employees HR has marked as having left, for the daily task that ends a leaver's drafts (P6
+   * plan §7.10). Nobody whom HR does not know is among them, and nobody at all while HR is absent.
+   */
+  async leaversAmong(employeeIds: readonly string[]): Promise<ReadonlySet<string>> {
+    if (employeeIds.length === 0) return new Set();
+    const found = await getDirectoryEmployees([...new Set(employeeIds)]);
+    return new Set(
+      [...found.values()]
+        .filter(({ status }) => status === 'exited')
+        .map(({ employeeId }) => employeeId),
     );
   }
 

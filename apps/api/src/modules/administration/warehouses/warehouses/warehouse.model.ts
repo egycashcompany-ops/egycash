@@ -10,7 +10,8 @@
 // THE KEEPER IS AN ID ONLY. «أمين المخزن» is accountability, not authority (OD-10 keeper (i)): no
 // name is copied here, it is read from HR when the warehouse is read, so HR's permanent delete has
 // nothing of the person's to rewrite on this row, and a workforce reset (which keeps the row,
-// OD-64 A) leaves an id that resolves to nobody until a keeper is named again.
+// OD-64 A) leaves an id that resolves to nobody until a keeper is named again. One who leaves the
+// company stays named, and the store's history has a row that says so (`warehouse-keeper-exit.ts`).
 import { Schema, model, type Types } from 'mongoose';
 import {
   ADMINISTRATION_WAREHOUSE_TYPES,
@@ -75,6 +76,14 @@ warehouseSchema.index(
 );
 // The register's reads: a branch's warehouses, by status — the scope anchor first.
 warehouseSchema.index({ branchId: 1, isActive: 1 }, { name: 'ix_branch_active' });
+// The stores of one keeper, asked when somebody leaves (P6 plan §7.9). Many name none.
+warehouseSchema.index(
+  { responsibleEmployeeId: 1 },
+  {
+    name: 'ix_responsible',
+    partialFilterExpression: { responsibleEmployeeId: { $type: 'objectId' } },
+  },
+);
 
 export const AdministrationWarehouseModel = model<AdministrationWarehouseDoc>(
   'AdministrationWarehouse',

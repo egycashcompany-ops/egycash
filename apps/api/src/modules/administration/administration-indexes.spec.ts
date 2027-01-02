@@ -281,6 +281,25 @@ describe('the model list the seed syncs covers the whole module', () => {
     expect(statusesWhere(QUOTATION_LIVE)).not.toContain('withdrawn');
   });
 
+  it('the stores have theirs, and the one of their keepers holds no store that names none (P6 plan §7.9)', () => {
+    const indexes =
+      administrationModels
+        .find((model) => model.modelName === 'AdministrationWarehouse')
+        ?.schema.indexes() ?? [];
+    expect(
+      Object.fromEntries(indexes.map(([fields, options]) => [String(options?.name), fields])),
+    ).toEqual({
+      ux_code: { code: 1 },
+      ux_branch_name_key: { branchId: 1, nameKey: 1 },
+      ix_branch_active: { branchId: 1, isActive: 1 },
+      ix_responsible: { responsibleEmployeeId: 1 },
+    });
+    const keepers = indexes.find(([, options]) => options?.name === 'ix_responsible');
+    expect(keepers?.[1].partialFilterExpression).toEqual({
+      responsibleEmployeeId: { $type: 'objectId' },
+    });
+  });
+
   it('a purchase request’s register and queues have their indexes (P2 plan §6.1)', () => {
     const indexes = Object.fromEntries(
       (

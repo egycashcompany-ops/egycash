@@ -17,3 +17,5 @@ export { warehousePostingFactsOf, type WarehousePostingFacts } from './warehouse
 // What a feature that can hold a warehouse (the stock ledger, P5; each document that names one)
 // registers at module load, so a retirement asks it (OD-70 B, §3.6).
 export { registerWarehouseHoldChecker, type WarehouseHoldChecker } from './warehouse-holds';
+// What the manifest subscribes to HR's exit (P6 plan §7.9, P6.7).
+export { recordKeeperExit } from './warehouse-keeper-exit';

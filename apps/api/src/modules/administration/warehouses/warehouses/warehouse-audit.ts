@@ -7,10 +7,14 @@
 // created, edited or retired in their branch would refresh nobody's screen there. `activate` and
 // `deactivate` are not broadcast at all. The one signal with the branch reaches both rooms — IT's
 // `signalConsumable` precedent, here for every act rather than movements only.
+//
+// A keeper who leaves is no act on the store and changes nothing of it: a row, and no signal (P6 plan §7.9).
+import { HrEmployeeEvents } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
 import { MASTER_DATA_AUDIT_ACTION, masterDataEditAct } from '../../shared/master-data';
+import { NOBODY } from '../../shared/nobody';
 import { type AdministrationWarehouseDoc } from './warehouse.model';
 
 /** The audited warehouse — a LITERAL pair, so the realtime registry's scan can classify it. */
@@ -73,4 +77,23 @@ export const auditWarehouseEdited = async (
     changes,
   });
   signalWarehouse(id, String(after.branchId));
+};
+
+/**
+ * The store's named keeper has left the company (P6 plan §7.9): one `alertRaised` row, by nobody, for
+ * whoever asks later why the store has no keeper.
+ */
+export const auditWarehouseKeeperLeft = async (
+  doc: AdministrationWarehouseDoc,
+  employeeId: string,
+): Promise<void> => {
+  await auditService.record({
+    entityRef: warehouseEntityRef(String(doc._id)),
+    action: 'alertRaised',
+    actor: NOBODY,
+    changes: [
+      { field: 'exitedEmployeeId', old: null, new: employeeId },
+      { field: 'source', old: null, new: HrEmployeeEvents.EmployeeExited },
+    ],
+  });
 };

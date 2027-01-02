@@ -7,6 +7,7 @@ import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
 import { type Cut, type FoldedLine } from '../../shared/line-cuts';
+import { NOBODY } from '../../shared/nobody';
 import type { IssuedMaterialRequest } from './material-request-issuing';
 import type { AdministrationMaterialRequestDoc } from './material-request.model';
 
@@ -53,14 +54,18 @@ export const signalMaterialRequest = (id: string, branchId: string): void => {
   });
 };
 
-/** One row of an act, then its signal. */
+/** One row of an act, by whoever asked for it unless `actor` says otherwise, then its signal. */
 const recordAct = async (
   doc: AdministrationMaterialRequestDoc,
   action: 'create' | 'update' | 'statusChange' | 'approvalDecision' | 'cancel' | 'complete',
   changes: AuditChange[],
+  actor?: typeof NOBODY,
 ): Promise<void> => {
   const id = String(doc._id);
-  await auditService.record({ entityRef: materialRequestEntityRef(id), action, changes });
+  await auditService.record({
+    ...{ entityRef: materialRequestEntityRef(id), action, changes },
+    ...(actor === undefined ? {} : { actor }),
+  });
   signalMaterialRequest(id, String(doc.branchId));
 };
 
@@ -144,18 +149,26 @@ export const auditMaterialRequestReturned = async (
 
 /**
  * A cancel or a withdrawal (OD-28 A): one `cancel` row — the status's move and the reason, where the cancel
- * gave one; a draft that never took a number is ended without.
+ * gave one; a person ends a draft that never took a number without. One that a scheduled task did names that
+ * task as its `source`, and no person as its actor (P6 plan §7.10).
  */
 export const auditMaterialRequestCancelled = async (
-  before: AdministrationMaterialRequestDoc,
+  before: Pick<AdministrationMaterialRequestDoc, 'status'>,
   after: AdministrationMaterialRequestDoc,
+  source: string | null = null,
 ): Promise<void> => {
-  await recordAct(after, 'cancel', [
-    ...diffChanges({ status: before.status }, { status: after.status }),
-    ...(after.cancelReason === null
-      ? []
-      : [{ field: 'reason', old: null, new: after.cancelReason }]),
-  ]);
+  await recordAct(
+    after,
+    'cancel',
+    [
+      ...diffChanges({ status: before.status }, { status: after.status }),
+      ...(after.cancelReason === null
+        ? []
+        : [{ field: 'reason', old: null, new: after.cancelReason }]),
+      ...(source === null ? [] : [{ field: 'source', old: null, new: source }]),
+    ],
+    source === null ? undefined : NOBODY,
+  );
 };
 
 /**

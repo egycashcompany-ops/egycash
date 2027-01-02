@@ -171,6 +171,7 @@ const SOURCE = readFileSync(join(HERE, 'MaterialRequestsPage.tsx'), 'utf8');
 const VIEW = 'administrationMaterialRequest.view';
 const APPROVE = 'administrationMaterialRequest.approve';
 const CREATE = 'administrationMaterialRequest.create';
+const ISSUE = 'administrationStockIssue.create';
 const STORES = 'administrationWarehouse.view';
 const P = 'administration.materialRequests';
 /** What any request is called by. */
@@ -354,6 +355,40 @@ describe('the register of material requests', () => {
     );
     begin?.onClick?.({} as never);
     expect(navigate).toHaveBeenLastCalledWith('/administration/material-requests/new');
+    // Whoever issues goods opens those a store has something to give of, between the two (P6.W3a).
+    expect(inHeader(ISSUE)).toEqual([ar(`${P}.awaitingIssue`)]);
+    expect(inHeader(CREATE, APPROVE, ISSUE)).toEqual([
+      ar(`${ANY}.awaiting.title`),
+      ar(`${P}.awaitingIssue`),
+      ar(`${P}.create`),
+    ]);
+    expect(drawn()[1]?.variant).toBe('secondary');
+  });
+
+  it('opens those awaiting issue on this register: the chosen store’s alone, and nothing else of the address (P6.W3a)', () => {
+    /** The address it opens from the one given, and what that page then asks. */
+    const opened = (from: string): { path: string; asks: unknown } => {
+      vi.mocked(Button).mockClear();
+      render(from, [], [VIEW, ISSUE]);
+      const button = vi
+        .mocked(Button)
+        .mock.calls.map(([props]) => props)
+        .find((props) => 'data-awaiting-issue' in props);
+      button?.onClick?.({} as never);
+      const path = String(navigate.mock.lastCall?.[0]);
+      render(path, [], [VIEW, ISSUE]);
+      return { path, asks: lastAsked() };
+    };
+    const BOTH_STATES = { status: 'approved', issueStatus: 'notIssued,partiallyIssued' };
+    expect(opened(`${PATH}?status=draft&q=x&page=4`)).toEqual({
+      path: `${PATH}?status=approved&issue=notIssued%2CpartiallyIssued`,
+      asks: { ...FIRST_PAGE, ...BOTH_STATES },
+    });
+    expect(opened(`${PATH}?warehouse=w-1`).asks).toEqual({
+      ...FIRST_PAGE,
+      ...BOTH_STATES,
+      warehouseId: 'w-1',
+    });
   });
 
   it('says of one branch’s requests no branch, and names it to whoever reads several', () => {

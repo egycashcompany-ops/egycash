@@ -22651,6 +22651,11 @@ const en: Record<string, string> = {
     'This item is now counted in {{unit}} — its quantity has to be written again before the request is submitted.',
   'administration.materialRequests.lines.unitChanged':
     'Its unit has changed since the request was written, so the quantity no longer holds.',
+  'administration.materialRequests.awaitingIssue': 'Awaiting issue',
+  'administration.materialRequests.issues.none': 'No stock issue on this material request yet.',
+  'administration.materialRequests.issues.returned': 'returned: {{qty}}',
+  'administration.materialRequests.issues.behind':
+    'The stock issues could not be read again — what shows here is from the last read, and may have changed since.',
   'administration.materialRequests.refusals.otherBranch':
     'The warehouse this request is made to is not in the request’s branch — edit the request and choose one that is.',
   'administration.materialRequests.refusals.warehouseInactive':
@@ -22693,6 +22698,60 @@ const en: Record<string, string> = {
     'The server did not confirm the save, so this request may have been saved. Look at the material requests before saving again.',
   'administration.materialRequests.editor.unread':
     'This request could not be read again — the form stays as it is, with your changes, and the request may have changed since.',
+  // The stock issues (P6.W3a): their register, the record with a draft's cancel, and the home's tile and count
+  // (administration-module-phase-6.md §9.4). What every stock document says alike is said in the stock
+  // adjustments' words, what is left of a line in the requests', and the days in the opening balances'.
+  'administration.nav.stockIssues': 'Stock issues',
+  'administration.home.cards.stockIssues':
+    'What the warehouses gave out on material requests, and who took it.',
+  'administration.home.materialRequestsAwaitingIssue': 'Material requests awaiting issue',
+  'administration.stockIssues.searchPlaceholder': 'Issue or request no.',
+  'administration.stockIssues.filters.requestIs': 'Material request:',
+  'administration.stockIssues.filters.request': 'A chosen material request',
+  'administration.stockIssues.filters.clearRequest': 'Clear the material request filter',
+  'administration.stockIssues.empty.filtered': 'No stock issues match these filters.',
+  'administration.stockIssues.empty.none': 'No stock issues yet.',
+  'administration.stockIssues.empty.noneCreate':
+    'No stock issues yet — start from “Awaiting issue”.',
+  'administration.stockIssues.sections.issue': 'Stock issue',
+  'administration.stockIssues.fields.request': 'Material request',
+  'administration.stockIssues.fields.department': 'Requesting department',
+  'administration.stockIssues.fields.recipient': 'Recipient',
+  'administration.stockIssues.fields.recipientDepartment': 'Recipient’s department',
+  'administration.stockIssues.noLines': 'This stock issue has no lines yet.',
+  'administration.stockIssues.unread':
+    'This stock issue could not be read again — the page shows it as it was last read, and it may have changed since.',
+  'administration.stockIssues.lines.overLeft':
+    'More is issued here than is left to issue now: {{qty}}.',
+  'administration.stockIssues.lines.leftNone': 'Nothing is left to issue of this line.',
+  'administration.stockIssues.lines.unitNow':
+    'This item is now counted in {{unit}}, and this line is in the material request’s unit, so the stock issue cannot be posted — cancel this draft, and ask for the item again on a new request.',
+  'administration.stockIssues.lines.unitChanged':
+    'This item’s unit has changed since the material request was written, so the stock issue cannot be posted — cancel this draft, and ask for the item again on a new request.',
+  'administration.stockIssues.acts.cancel': 'Cancel stock issue',
+  'administration.stockIssues.reasons.outOfReach':
+    'Your permission for this act does not reach this stock issue — its warehouse’s branch, or the branch chosen in the top bar.',
+  'administration.stockIssues.notes.requestEnded':
+    'Nothing is issued on this material request any more. Cancel this draft.',
+  'administration.stockIssues.notes.otherDraft':
+    'There is another draft for the same material request, written by {{name}} on {{day}}.',
+  'administration.stockIssues.notes.otherDraftOf':
+    'There is another draft for the same material request, of {{day}}.',
+  'administration.stockIssues.notes.open': 'Open the stock issue',
+  'administration.stockIssues.dialogs.cancel.body':
+    'A cancelled stock issue stays listed with no number and cannot be reopened. Neither the warehouse’s balance nor what is left to issue changes.',
+  'administration.stockIssues.dialogs.cancel.landed':
+    'This cancellation is recorded in your name — check the stock issue on this page.',
+  'administration.stockIssues.dialogs.cancel.overtaken':
+    'The server did not confirm your cancellation. Another user cancelled this stock issue.',
+  'administration.stockIssues.outcomes.cancelled': 'Stock issue cancelled',
+  'administration.stockIssues.outcomes.gone': 'You can no longer open this stock issue.',
+  'administration.stockIssues.refusals.stale':
+    'This stock issue changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.stockIssues.refusals.staleUnread':
+    'This stock issue changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
+  'administration.stockIssues.refusals.moved':
+    'This stock issue changed after it was opened and no longer allows this — the page now shows where it stands.',
   // The opening balances (P5.W2): the register, the record with its evidence and its two acts, what a
   // refusal says, and the draft's editor (§9.4).
   'administration.openingBalances.title': 'Opening balances',
@@ -46050,6 +46109,11 @@ const ar: Record<string, string> = {
     'أصبحت وحدة هذا الصنف {{unit}} — يجب كتابة كميته من جديد قبل إرسال الطلب.',
   'administration.materialRequests.lines.unitChanged':
     'تغيَّرت وحدته بعد كتابة الطلب، فلم تعد الكمية المكتوبة صحيحة.',
+  'administration.materialRequests.awaitingIssue': 'بانتظار الصرف',
+  'administration.materialRequests.issues.none': 'لا يوجد إذن صرف على طلب الصرف هذا بعد.',
+  'administration.materialRequests.issues.returned': 'المرتجع: {{qty}}',
+  'administration.materialRequests.issues.behind':
+    'تعذّرت قراءة أذون الصرف من جديد — ما يظهر هنا من آخر قراءة، وربما تغيّر بعدها.',
   'administration.materialRequests.refusals.otherBranch':
     'المخزن المطلوب منه الصرف لا يتبع فرع الطلب — عدّل الطلب واختر مخزنًا من هذا الفرع.',
   'administration.materialRequests.refusals.warehouseInactive':
@@ -46092,6 +46156,56 @@ const ar: Record<string, string> = {
     'لم يؤكد الخادم الحفظ، وربما حُفظ هذا الطلب. راجع طلبات الصرف قبل الحفظ مجددًا.',
   'administration.materialRequests.editor.unread':
     'تعذّرت قراءة الطلب من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّر الطلب منذ آخر قراءة.',
+  // أذون الصرف (P6.W3a): السجل، وصفحة الإذن وإلغاء المسودة، وبطاقة الرئيسية وعددها. ما يُقال عن كل مستندات
+  // المخازن يُقال بكلمات التسويات المخزنية، والمتبقي من البند بكلمات طلبات الصرف.
+  'administration.nav.stockIssues': 'أذون الصرف',
+  'administration.home.cards.stockIssues': 'ما صرفته المخازن من طلبات الصرف، ومن استلمه.',
+  'administration.home.materialRequestsAwaitingIssue': 'طلبات صرف بانتظار الصرف',
+  'administration.stockIssues.searchPlaceholder': 'رقم الإذن أو طلب الصرف',
+  'administration.stockIssues.filters.requestIs': 'طلب الصرف:',
+  'administration.stockIssues.filters.request': 'طلب صرف محدَّد',
+  'administration.stockIssues.filters.clearRequest': 'إلغاء التصفية بطلب الصرف',
+  'administration.stockIssues.empty.filtered': 'لا توجد أذون صرف مطابقة لعوامل التصفية.',
+  'administration.stockIssues.empty.none': 'لا توجد أذون صرف بعد.',
+  'administration.stockIssues.empty.noneCreate': 'لا توجد أذون صرف بعد — ابدأ من «بانتظار الصرف».',
+  'administration.stockIssues.sections.issue': 'بيانات إذن الصرف',
+  'administration.stockIssues.fields.request': 'طلب الصرف',
+  'administration.stockIssues.fields.department': 'الإدارة الطالبة',
+  'administration.stockIssues.fields.recipient': 'المستلم',
+  'administration.stockIssues.fields.recipientDepartment': 'إدارة المستلم',
+  'administration.stockIssues.noLines': 'لا توجد بنود في إذن الصرف هذا بعد.',
+  'administration.stockIssues.unread':
+    'تعذّرت قراءة إذن الصرف من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
+  'administration.stockIssues.lines.overLeft': 'الكمية أكبر من المتبقي للصرف الآن: {{qty}}.',
+  'administration.stockIssues.lines.leftNone': 'لم يبقَ من هذا البند ما يُصرف.',
+  'administration.stockIssues.lines.unitNow':
+    'أصبحت وحدة هذا الصنف {{unit}}، وكمية هذا البند بوحدة طلب الصرف، فلا يمكن ترحيل الإذن — ألغِ هذه المسودة، ويُطلب الصنف من جديد بطلب صرف آخر.',
+  'administration.stockIssues.lines.unitChanged':
+    'تغيَّرت وحدة هذا الصنف بعد كتابة طلب الصرف، فلا يمكن ترحيل الإذن — ألغِ هذه المسودة، ويُطلب الصنف من جديد بطلب صرف آخر.',
+  'administration.stockIssues.acts.cancel': 'إلغاء إذن الصرف',
+  'administration.stockIssues.reasons.outOfReach':
+    'لا تمتد صلاحيتك لهذا الإجراء إلى إذن الصرف هذا — إلى فرع مخزنه، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.stockIssues.notes.requestEnded':
+    'لم يعد يُصرف شيء على طلب الصرف هذا. ألغِ هذه المسودة.',
+  'administration.stockIssues.notes.otherDraft':
+    'توجد مسودة أخرى لطلب الصرف نفسه، كتبها {{name}} بتاريخ {{day}}.',
+  'administration.stockIssues.notes.otherDraftOf':
+    'توجد مسودة أخرى لطلب الصرف نفسه، بتاريخ {{day}}.',
+  'administration.stockIssues.notes.open': 'فتح إذن الصرف',
+  'administration.stockIssues.dialogs.cancel.body':
+    'يبقى إذن الصرف الملغى ظاهرًا في السجل بلا رقم، ولا يمكن إعادة فتحه، ولا يتغير به رصيد المخزن ولا المتبقي للصرف.',
+  'administration.stockIssues.dialogs.cancel.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع إذن الصرف في هذه الصفحة.',
+  'administration.stockIssues.dialogs.cancel.overtaken':
+    'لم يؤكد الخادم إلغاءك هذا الإذن، وقد ألغاه مستخدم آخر.',
+  'administration.stockIssues.outcomes.cancelled': 'أُلغي إذن الصرف',
+  'administration.stockIssues.outcomes.gone': 'لم يعد بإمكانك فتح إذن الصرف هذا.',
+  'administration.stockIssues.refusals.stale':
+    'تغيّر إذن الصرف بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
+  'administration.stockIssues.refusals.staleUnread':
+    'تغيّر إذن الصرف بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
+  'administration.stockIssues.refusals.moved':
+    'تغيّر إذن الصرف بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
   // الأرصدة الافتتاحية (P5.W2): السجل، وصفحة الرصيد ومستنداته والترحيل والإلغاء، وما يقال عند الرفض،
   // ثم محرر المسودة.
   'administration.openingBalances.title': 'الأرصدة الافتتاحية',

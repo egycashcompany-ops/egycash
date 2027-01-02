@@ -69,7 +69,7 @@ export const administrationKeys = {
   supplierReturns: featureKey(ADMINISTRATION_MODULE, 'supplierReturns'),
   /** The material requests' register, each one's record, and what awaits a decision (P6.1, P6.W1a). */
   materialRequests: featureKey(ADMINISTRATION_MODULE, 'materialRequests'),
-  /** The stock issues' register and each one's record (P6.3). */
+  /** The stock issues' register, each one's record, and the issues of a request (P6.3, P6.W3a). */
   stockIssues: featureKey(ADMINISTRATION_MODULE, 'stockIssues'),
   /** The stock returns' register and each one's record (P6.4a). */
   stockReturns: featureKey(ADMINISTRATION_MODULE, 'stockReturns'),
@@ -269,6 +269,21 @@ export const orderGoodsReceiptsKey = (id: string): readonly unknown[] =>
 /** One goods receipt's record (P5.W3) — under `goodsReceipts`, so its topic and its acts re-read it. */
 export const goodsReceiptKey = (id: string): readonly unknown[] =>
   detailKey(ADMINISTRATION_MODULE, 'goodsReceipts', id);
+
+/** The stock issues' register page (P6.W3a). */
+export const stockIssueListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stockIssues', params);
+
+/** One stock issue's record (P6.W3a) — under `stockIssues`, so its topic and its acts re-read it. */
+export const stockIssueKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'stockIssues', id);
+
+/**
+ * A material request's issues, by the REQUEST's id (P6.W3a) — under `stockIssues`, so the topic of an issue
+ * and of a return each re-read it.
+ */
+export const requestStockIssuesKey = (id: string): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stockIssues', { ofRequest: id });
 
 /**
  * What is left to return of a receipt, by the RECEIPT's id (P5.W4) — under `goodsReceipts`: what would

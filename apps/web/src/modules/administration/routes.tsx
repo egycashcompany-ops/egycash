@@ -9,7 +9,8 @@
 // P5.W1a the stock and its movements, P5.W1b the stock adjustments, with those awaiting a decision,
 // P5.W1c their editor, P5.W2 the opening balances, P5.W3a the goods receipts and what is still to come,
 // P5.W3b their editor, P5.W4a the supplier returns, P5.W4b their editor, P5.W6b the cards of an item and of a
-// warehouse, and the integrity report — each route behind the key its endpoint takes:
+// warehouse, and the integrity report, P6.W1a the material requests, P6.W2 their editor, P6.W3a the stock
+// issues — each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -98,6 +99,9 @@
 //                                                or .approve (from the register)
 //   /administration/material-requests/:id/edit   administrationMaterialRequest.view,   P6.W2
 //                                                nesting .edit (from the record)
+//   /administration/stock-issues                 administrationStockIssue.view         P6.W3a
+//   /administration/stock-issues/:id             administrationStockIssue.view         P6.W3a
+//                                                (from the register, a request's record, a movement)
 //   /administration/procurement-policy  administrationProcurementPolicy.manage             P3.W3
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
 // removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
@@ -147,6 +151,8 @@ import { StockAdjustmentEditorPage } from './pages/StockAdjustmentEditorPage';
 import { StockAdjustmentsPage } from './pages/StockAdjustmentsPage';
 import { StockIntegrityPage } from './pages/StockIntegrityPage';
 import { StockMovementsPage } from './pages/StockMovementsPage';
+import { StockIssueDetailPage } from './pages/StockIssueDetailPage';
+import { StockIssuesPage } from './pages/StockIssuesPage';
 import { StockPage } from './pages/StockPage';
 import { SupplierDetailPage } from './pages/SupplierDetailPage';
 import { SupplierReturnDetailPage } from './pages/SupplierReturnDetailPage';
@@ -623,6 +629,22 @@ export default function AdministrationRoutes(): JSX.Element {
               <RequirePermission permission="administrationMaterialRequest.edit">
                 <MaterialRequestEditorPage />
               </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock-issues"
+          element={
+            <RequirePermission permission="administrationStockIssue.view">
+              <StockIssuesPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock-issues/:id"
+          element={
+            <RequirePermission permission="administrationStockIssue.view">
+              <StockIssueDetailPage />
             </RequirePermission>
           }
         />

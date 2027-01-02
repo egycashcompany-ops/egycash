@@ -39,6 +39,7 @@ const OPENING_CLIENT = client('opening-balances-api.ts');
 const RECEIPT_CLIENT = client('goods-receipts-api.ts');
 const RETURN_CLIENT = client('supplier-returns-api.ts');
 const MATERIAL_CLIENT = client('material-requests-api.ts');
+const ISSUE_CLIENT = client('stock-issues-api.ts');
 const REPORTS_CLIENT = client('reports-api.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
@@ -57,7 +58,7 @@ const sortable = (service: string): string[] => {
 };
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the eighteen routers the client targets', () => {
+  it('mounts the nineteen routers the client targets', () => {
     for (const prefix of [
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -70,8 +71,8 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     }
     // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1), the policy's (P3.W3),
     // the purchase orders' (P4.W1), the stock's two (P5.W1a), the adjustments' (P5.W1b), the opening
-    // balances' (P5.W2), the goods receipts' (P5.W3a), the supplier returns' (P5.W4a) and the material
-    // requests' (P6.W1a), and may the RFQs' (P3.W1).
+    // balances' (P5.W2), the goods receipts' (P5.W3a), the supplier returns' (P5.W4a), the material
+    // requests' (P6.W1a) and the stock issues' (P6.W3a), and may the RFQs' (P3.W1).
     expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-requests',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/rfqs',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/procurement-policy',\s*router:/u);
@@ -96,6 +97,9 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
     expect(MANIFEST).toMatch(
       /prefix: '\/administration\/material-requests',\s*router: buildAdministrationMaterialRequestsRouter\(\)/u,
+    );
+    expect(MANIFEST).toMatch(
+      /prefix: '\/administration\/stock-issues',\s*router: buildAdministrationStockIssuesRouter\(\)/u,
     );
     // The two cards and the integrity report (P5.W6b).
     expect(MANIFEST).toMatch(
@@ -1017,6 +1021,32 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(MATERIAL_CLIENT).toMatch(
       /patch<AdministrationMaterialRequestDetailDto \| undefined>\(\s*`\/administration\/material-requests\/\$\{id\}`,\s*body,?\s*\)/u,
     );
+  });
+
+  it('the stock issues: list, one, those of a request and a draft’s cancel (P6.W3a)', () => {
+    const routes = read('warehouses/stock-issues/stock-issue.routes.ts');
+    const served = declared(routes);
+    for (const route of ['get /', 'get /:id', 'get /of-request/:id', 'post /:id/cancel']) {
+      expect(served.has(route), route).toBe(true);
+    }
+    for (const call of [
+      '`/administration/stock-issues${buildQuery(params)}`',
+      'get<AdministrationStockIssueDetailDto>(`/administration/stock-issues/${id}`)',
+      'get<AdministrationRequestStockIssueDto[]>(`/administration/stock-issues/of-request/${id}`)',
+    ]) {
+      expect(ISSUE_CLIENT, call).toContain(call);
+    }
+    // Every write answers 204 to who may write and not read.
+    expect(read('warehouses/stock-issues/stock-issue.controller.ts')).toMatch(
+      /service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u,
+    );
+    expect(
+      ISSUE_CLIENT.match(/\bpost<AdministrationStockIssueDetailDto \| undefined>\(/gu),
+    ).toHaveLength(1);
+    expect(ISSUE_CLIENT).toMatch(
+      /post<AdministrationStockIssueDetailDto \| undefined>\(\s*`\/administration\/stock-issues\/\$\{id\}\/cancel`,\s*body,?\s*\)/u,
+    );
+    expect(ISSUE_CLIENT).not.toMatch(/\b(?:patch|del)</u);
   });
 
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {

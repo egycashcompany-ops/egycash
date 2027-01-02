@@ -8,6 +8,7 @@ import {
   type AdministrationMaterialRequestDto,
   type AdministrationMaterialRequestIssueStatus,
   type AdministrationMaterialRequestLineDto,
+  type AdministrationMaterialRequestStatus,
 } from '@ecms/contracts';
 
 /** How much of it the store gave, in words: the register's column and filter, and the record's fact. */
@@ -18,6 +19,22 @@ export const issueStatusKey = (status: AdministrationMaterialRequestIssueStatus)
 export const showsIssue = ({ status }: Pick<AdministrationMaterialRequestDto, 'status'>): boolean =>
   MR_SAYS_ISSUE[status];
 
+/** The requests a store has something to give of: approved, with some of it, or all of it, left to issue. */
+export const AWAITING_ISSUE = {
+  status: 'approved' satisfies AdministrationMaterialRequestStatus,
+  issueStatus: (
+    ['notIssued', 'partiallyIssued'] satisfies AdministrationMaterialRequestIssueStatus[]
+  ).join(','),
+} as const;
+
+/** The register of those requests alone, of one store where one is named. */
+export const awaitingIssuePath = (warehouseId = ''): string =>
+  `/administration/material-requests?${new URLSearchParams({
+    status: AWAITING_ISSUE.status,
+    issue: AWAITING_ISSUE.issueStatus,
+    ...(warehouseId === '' ? {} : { warehouse: warehouseId }),
+  }).toString()}`;
+
 /** What the store has still to give of a line: what was asked, less what was lowered and what it gave. */
 export const leftToIssue = ({
   qty,
@@ -27,7 +44,7 @@ export const leftToIssue = ({
   qty - cancelledQty - issuedQty;
 
 /**
- * The acts the record draws, in the contracts' order: all but the issue, whose editor comes with P6.W3a, and
+ * The acts the record draws, in the contracts' order: all but the issue, whose editor comes with P6.W3b, and
  * the cancel of what is left, whose dialog comes with P6.W5a.
  */
 export const MATERIAL_RECORD_ACTS = [

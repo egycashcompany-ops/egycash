@@ -1,9 +1,9 @@
-// What an act on a request of either kind, an RFQ, a stock adjustment, an opening balance, a goods receipt or
-// a supplier return re-reads once it is answered, or is not: its reader is told to look at where the document
-// stands, so the page has to show that (after P4.W4). The signed copy of a warehouse's paper, filed or taken
-// off, is an act of its document (P5.W6a). So does a receipt's print, by what refuses it alone: an
-// adjustment's and a return's count nothing, and their pages ask again themselves. Each hook is run over a
-// real QueryClient, with its call to the server alone standing in. An order's acts are
+// What an act on a request of either kind, an RFQ, a stock adjustment, an opening balance, a goods receipt, a
+// supplier return or a stock issue re-reads once it is answered, or is not: its reader is told to look at
+// where the document stands, so the page has to show that (after P4.W4). The signed copy of a warehouse's
+// paper, filed or taken off, is an act of its document (P5.W6a). So does a receipt's print, by what refuses it
+// alone: an adjustment's and a return's count nothing, and their pages ask again themselves. Each hook is run
+// over a real QueryClient, with its call to the server alone standing in. An order's acts are
 // `administration-keys.spec.ts`'s.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -24,6 +24,8 @@ import * as rfqsApi from './rfqs-api';
 import * as rfqs from './rfqs-queries';
 import * as adjustmentsApi from './stock-adjustments-api';
 import * as adjustments from './stock-adjustments-queries';
+import * as issuesApi from './stock-issues-api';
+import * as issues from './stock-issues-queries';
 import * as returnsApi from './supplier-returns-api';
 import * as returns from './supplier-returns-queries';
 
@@ -33,6 +35,7 @@ vi.mock('./opening-balances-api');
 vi.mock('./purchase-requests-api');
 vi.mock('./rfqs-api');
 vi.mock('./stock-adjustments-api');
+vi.mock('./stock-issues-api');
 vi.mock('./supplier-returns-api');
 
 beforeEach(() => {
@@ -75,6 +78,13 @@ const RETURNS = [
 const MATERIALS = [administrationKeys.materialRequests, ['executive', 'decisions']];
 /** Its saves send their writer back to the item box as well, or to the store's. */
 const MATERIALS_SAVED = [...MATERIALS, administrationKeys.items, administrationKeys.warehouses];
+/** An issue's posting moves the stock and its request's quantities; a return says what may come back of it. */
+const ISSUES = [
+  administrationKeys.stockIssues,
+  administrationKeys.materialRequests,
+  administrationKeys.stockReturns,
+  administrationKeys.stock,
+];
 interface Act {
   mutateAsync: (input: never) => Promise<unknown>;
 }
@@ -285,6 +295,7 @@ const ACTS: Case[] = [
     materialsApi.removeMaterialRequestAttachment,
     MATERIALS,
   ],
+  ['cancel a stock issue', issues.useCancelStockIssue, issuesApi.cancelStockIssue, ISSUES],
 ];
 
 /** What the act re-read after `error`, or after it was taken. */

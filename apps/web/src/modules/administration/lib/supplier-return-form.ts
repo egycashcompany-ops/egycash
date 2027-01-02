@@ -327,7 +327,9 @@ export const rebaseReturn = (
     const empty = emptyLine(line);
     const lineIn = (lines: readonly ReturnLineForm[]): ReturnLineForm =>
       lines.find(isLine(line)) ?? empty;
-    const [here, there] = [lineIn(typed.lines), lineIn(now.lines)];
+    const [mine, there] = [lineIn(typed.lines), lineIn(now.lines)];
+    // A card filled and emptied again says nothing of a line the draft did not hold, whatever it kept.
+    const here = returnLineTyped(mine) || opened.lines.some(isLine(line)) ? mine : empty;
     const box = (said: (from: ReturnLineForm) => string): ReturnLineForm =>
       mergedBox(
         said,

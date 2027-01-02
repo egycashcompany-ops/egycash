@@ -448,8 +448,9 @@ describe('the module’s query keys', () => {
       issueReturnableLinesKey('si-2'),
       stockIssueKey('si-1'),
       stockIssueListKey({ page: 1 }),
-      // A goods receipt's are another document's.
+      // A goods receipt's are another document's, and what is left to issue is a request's.
       returnableLinesKey('si-1'),
+      issuableLinesKey('si-1'),
     ]) {
       expect(issueReturnableLinesKey('si-1')).not.toEqual(other);
     }

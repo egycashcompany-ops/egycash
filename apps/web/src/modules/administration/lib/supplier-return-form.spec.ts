@@ -678,6 +678,15 @@ describe('a stale save, laid over the draft as it now is', () => {
     expect(said(merged).map(([id]) => id)).toEqual([PAPER.grnLineId]);
   });
 
+  it('takes the other side’s line whole over a card filled and emptied here: it says nothing of it', () => {
+    const now = there([[TONER, { qty: '1', reasonCode: 'offSpec' }]]);
+    const emptied = edited(opened, [
+      [TONER, { qty: '2', reasonCode: 'damaged' }],
+      [TONER, { qty: '' }],
+    ]);
+    expect(said(rebaseReturn(opened, emptied, now))).toEqual(said(now));
+  });
+
   it('keeps the card for notes changed there on a line emptied here, or here on one taken off there', () => {
     const emptied = edited(opened, [[PAPER, { qty: '' }]]);
     const noted = there([[PAPER, { notes: 'مبتلة' }]]);

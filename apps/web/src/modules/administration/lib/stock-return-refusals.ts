@@ -1,9 +1,9 @@
 // What the server refuses of a stock return, worded (P6 plan §4.4, §7.7; P6.W4a, P6.W4b): of its posting, and
 // of a save among it, for the posting asks the issue again all that a save does. Of the whole return: that it
-// has no line, that its issue is not posted, and, of a save, a top bar on another branch, in the words every
-// document of a warehouse says it with. Of a line: that it is not its issue's own or stands twice, more than
-// may still come back of it, the reason «other» without its words, and a unit that changed since. That the
-// store takes no movement is said in the code's own words.
+// has no line, and that its issue is not posted. Of a line: that it is not its issue's own or stands twice,
+// more than may still come back of it, the reason «other» without its words, and a unit that changed since.
+// That the store takes no movement is said in the code's own words. A top bar on another branch is no word of
+// its own, for the API then finds no issue to return on.
 //
 // Its alert says each thing refused on a line of its own, and names a line by its item, as the other
 // documents of the warehouses do.
@@ -19,7 +19,6 @@ import { carriedNumber, stockRefusalAlert, type StockAlertOptions } from './refu
 import { REASON_WORDS_MISSING, overReturnableMark } from './stock-return-view';
 
 const P = 'administration.stockReturns';
-const OUT_OF_REACH_WORDS = 'administration.stockAdjustments.refusals.branchOutOfReach';
 
 type LinePart = 'issueLineId' | 'itemId' | 'qty' | 'reason';
 
@@ -86,9 +85,6 @@ const wording = (code: string, detail: ApiErrorDetail): StockReturnRefusalWord |
       return place?.part === 'itemId' && detail.code === UNIT_CHANGED
         ? { key: `${P}.lines.unitChanged`, place }
         : null;
-    // The create files a return on its issue's store, under the top bar's choice (ADR-028).
-    case ErrorCodes.VALIDATION_FAILED:
-      return is('branchId', 'OUT_OF_REACH') ? { key: OUT_OF_REACH_WORDS, place: null } : null;
     default:
       return null;
   }
@@ -141,5 +137,4 @@ export const STOCK_RETURN_REFUSAL_KEYS: readonly string[] = [
   overReturnableMark(1).key,
   REASON_WORDS_MISSING,
   `${P}.lines.unitChanged`,
-  OUT_OF_REACH_WORDS,
 ];

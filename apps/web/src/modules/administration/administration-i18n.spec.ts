@@ -418,6 +418,8 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'startsFromIssue',
       'nothingLeft',
       'recipientAgain',
+      'returnerAgain',
+      'notFound',
       'recordUnknown',
       'drafts',
       'notEditable',

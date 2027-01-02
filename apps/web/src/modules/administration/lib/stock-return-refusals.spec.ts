@@ -27,7 +27,6 @@ const {
   ADMINISTRATION_ITEM_UNIT_CHANGED: UNIT,
   ADMINISTRATION_TRANSITION_BLOCKED: BLOCKED,
   ADMINISTRATION_WAREHOUSE_INACTIVE: RETIRED,
-  VALIDATION_FAILED: INVALID,
 } = ErrorCodes;
 const t = (key: string, params?: Record<string, number | string>): string =>
   translate('ar', key, params);
@@ -79,14 +78,6 @@ const ROWS = [
     on(1, 'reason'),
   ],
   [UNIT, 'lines.2.itemId', 'unitChanged', undefined, `${P}.lines.unitChanged`, on(2, 'itemId')],
-  [
-    INVALID,
-    'branchId',
-    'OUT_OF_REACH',
-    undefined,
-    'administration.stockAdjustments.refusals.branchOutOfReach',
-    null,
-  ],
 ] as const;
 
 describe('a stock return’s refusal', () => {
@@ -133,10 +124,6 @@ describe('a stock return’s refusal', () => {
       refused(UNIT, ['lines.0.qty', 'unitChanged']),
       refused(UNIT, ['lines.0.itemId', 'unknownLine']),
       refused(RETIRED, ['stockIssueId', 'notPosted']),
-      // The top bar's branch alone is out of reach by that name; a person's is a 404.
-      refused(INVALID, ['returnedByEmployeeId', 'OUT_OF_REACH']),
-      refused(INVALID, ['branchId', 'required']),
-      refused(BLOCKED, ['branchId', 'OUT_OF_REACH']),
       new Error('lost'),
     ])
       expect(stockReturnRefusalWords(error), JSON.stringify(error)).toEqual([]);

@@ -22891,6 +22891,9 @@ const en: Record<string, string> = {
     'Nothing on this stock issue is left to return.',
   'administration.stockReturns.editor.recipientAgain':
     'Choose the recipient of the stock issue: {{name}}',
+  'administration.stockReturns.editor.returnerAgain': 'Choose whom this draft names: {{name}}',
+  'administration.stockReturns.editor.notFound':
+    'The stock issue, its return or whoever returned the items could not be found. If that employee was removed from the employee records, choose somebody else.',
   'administration.stockReturns.editor.recordUnknown':
     'The server did not confirm the save, so this stock return may have been saved. Look at the stock returns before saving again.',
   'administration.stockReturns.editor.drafts': 'This stock issue’s draft returns',
@@ -46488,6 +46491,9 @@ const ar: Record<string, string> = {
   'administration.stockReturns.editor.startsFromIssue': 'يبدأ مرتجع الصرف من إذن صرف مُرحَّل',
   'administration.stockReturns.editor.nothingLeft': 'لم يبقَ في إذن الصرف هذا ما يمكن إرجاعه.',
   'administration.stockReturns.editor.recipientAgain': 'اختيار مستلم إذن الصرف: {{name}}',
+  'administration.stockReturns.editor.returnerAgain': 'اختيار المسجَّل في هذه المسودة: {{name}}',
+  'administration.stockReturns.editor.notFound':
+    'تعذّر العثور على إذن الصرف أو على مرتجعه أو على من أعاد الأصناف. إن كان من أعادها قد حُذف من سجلات الموظفين، فاختر غيره.',
   'administration.stockReturns.editor.recordUnknown':
     'لم يؤكد الخادم الحفظ، وربما حُفظ هذا المرتجع. راجع مرتجعات الصرف قبل الحفظ مجددًا.',
   'administration.stockReturns.editor.drafts': 'مسودات مرتجعات إذن الصرف هذا',

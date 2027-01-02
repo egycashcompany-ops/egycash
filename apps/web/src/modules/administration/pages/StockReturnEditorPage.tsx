@@ -12,7 +12,7 @@
 //
 // WHOEVER BROUGHT THE GOODS starts with the issue's recipient, and is anybody the box finds. The recipient may
 // have left since, and the box finds only who works here today: once it is emptied, a button under it names
-// them again.
+// them again, and another whom the draft itself names where that is somebody else.
 //
 // WHAT MAY STILL COME BACK is the newest reading's, on a draft too: other returns of the issue may be posted
 // while this one is written. A reading that failed says so above, and its older figures hold no save.
@@ -31,6 +31,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  ErrorCodes,
   type AdministrationIssueReturnableLinesDto,
   type AdministrationStockReturnDetailDto,
   type Locale,
@@ -39,6 +40,7 @@ import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
+import { ApiError } from '../../../shared/lib/api-client';
 import { formatNumber, localized } from '../../../shared/lib/format';
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
@@ -201,8 +203,16 @@ const EditorForm = ({
   // ── What the form shows ──
   const left = leftToComeBack(reading, current);
   const shown: StockReturnForm = { ...form, lines: stockReturnCards(form, reading, base) };
-  /** Whoever received the goods, for the box to name again once it is emptied. */
+  /**
+   * Whom the box may name again once it is emptied, for it may find neither: whoever received the goods, and
+   * whom the draft itself names where that is somebody else, or where nobody read who received them.
+   */
   const recipient = reading === null ? null : returnerFrom(reading);
+  const named = base === null ? null : stockReturnFormFrom(base).returner;
+  const again = [
+    { word: 'recipientAgain', who: recipient },
+    { word: 'returnerAgain', who: named?.id === recipient?.id ? null : named },
+  ].flatMap(({ word, who }) => (who === null ? [] : [{ word, who }]));
 
   const errors = stockReturnErrors(shown, { base, left, unread: leftUnread });
   const required = useRequiredFields([
@@ -244,6 +254,17 @@ const EditorForm = ({
       const line = lines[index];
       return line === undefined ? undefined : isolatedLabel(localized(line.itemName, locale));
     };
+  /**
+   * All that a save was refused for. What it could not find is no more than that in the code's own words, and
+   * one of them is whoever returned the goods, whose place another may take.
+   */
+  const whyRefused = (
+    error: unknown,
+    options: Parameters<typeof stockReturnRefusalAlert>[3],
+  ): string =>
+    error instanceof ApiError && error.code === ErrorCodes.NOT_FOUND
+      ? t(`${E}.notFound`)
+      : stockReturnRefusalAlert(error, locale, t, options);
   /** A new return that may be saved already: the issue's draft returns show it. */
   const lost = base === null && failure !== null && maybeStored(failure);
   const alert = ((): string | null => {
@@ -253,7 +274,7 @@ const EditorForm = ({
     // A stale save says the form was rebased only once it was; a re-read that failed says that.
     if (isStaleRefusal(failure)) return t(rereadFailed ? `${E}.staleUnread` : `${E}.stale`);
     // A line's own words are said here too, by its item: its card may be far up a long form.
-    return stockReturnRefusalAlert(failure, locale, t, {
+    return whyRefused(failure, {
       shown: (place) => stockReturnRefusalAt(words, place) === undefined,
       itemName: itemsOf(sent),
     });
@@ -295,7 +316,7 @@ const EditorForm = ({
       sayLateRefusal(t, error, {
         act: t(base === null ? `${E}.newTitle` : `${P}.acts.edit`),
         of: nameOfStockReturn(base ?? { number: null, stockIssueNumber: issue.stockIssueNumber }),
-        words: stockReturnRefusalAlert(error, locale, t, { itemName: itemsOf(lines) }),
+        words: whyRefused(error, { itemName: itemsOf(lines) }),
         unknown: base === null ? t(`${E}.recordUnknown`) : undefined,
         unanswered: unanswered.length > 0,
       });
@@ -446,15 +467,22 @@ const EditorForm = ({
                   searchLabel={t(`${P}.fields.returnedBy`)}
                 />
               </Field>
-              {shown.returner.id === '' && recipient !== null && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  data-stock-return-recipient=""
-                  onClick={() => setForm((prev) => ({ ...prev, returner: recipient }))}
-                >
-                  {t(`${E}.recipientAgain`, { name: isolatedLabel(recipient.label) })}
-                </Button>
+              {shown.returner.id === '' && again.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {/* A long name takes a second line on a narrow screen, and the button grows with it. */}
+                  {again.map(({ word, who }) => (
+                    <Button
+                      key={word}
+                      size="sm"
+                      variant="secondary"
+                      className="!h-auto min-h-8 py-1"
+                      data-stock-return-again={word}
+                      onClick={() => setForm((prev) => ({ ...prev, returner: who }))}
+                    >
+                      {t(`${E}.${word}`, { name: isolatedLabel(who.label) })}
+                    </Button>
+                  ))}
+                </div>
               )}
             </div>
             <Field label={t(`${STOCK}.fields.notes`)} htmlFor="stock-return-notes">

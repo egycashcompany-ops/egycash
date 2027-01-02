@@ -346,6 +346,9 @@ const alertOf = (html: string): string | null =>
   /data-administration-refusal="" class="[^"]*"><p[^>]*>([^<]*)<\/p>/u.exec(html)?.[1] ?? null;
 const unreadOf = (html: string): string | null =>
   /data-stock-return-unread="" class="[^"]*"><p[^>]*>([^<]*)<\/p>/u.exec(html)?.[1] ?? null;
+/** Whom a button under the emptied box offers, each by what it says of them. */
+const againOf = (html: string): string[] =>
+  [...html.matchAll(/data-stock-return-again="([^"]*)"/gu)].map((m) => m[1] ?? '');
 /** What stands over a Save that cannot be pressed. */
 const heldBy = (html: string): string | null =>
   /data-stock-return-held="">([^<]*)<\/p>/u.exec(html)?.[1] ?? null;
@@ -375,6 +378,7 @@ const refusedBy = (
 const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409);
 const crashed = new ApiError(ErrorCodes.INTERNAL, 'x', 500);
 const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
+const absent = new ApiError(ErrorCodes.NOT_FOUND, 'x', 404);
 const notPosted = refusedBy([{ field: 'stockIssueId', code: 'notPosted' }]);
 
 const NOTHING_LEFT = 'لم يبقَ في إذن الصرف هذا ما يمكن إرجاعه.';
@@ -496,14 +500,14 @@ describe('the page', () => {
     expect(keysOf(html)).toEqual(ALL.slice(0, 2));
     expect(unreadOf(html)).toBe(never);
     expect(html).not.toContain(NOTHING_LEFT);
-    // The record's own figure stands for it, and nobody is offered as whoever received the goods.
+    // The record's own figure stands for it, and nobody is offered as whoever received the goods: whom the
+    // draft names is, since that much was read.
     expect(text(cardOf(html, PENS))).toContain(
       ar(`${BACK}.lines.returnableIs`, { qty: digits(2) }),
     );
     name('', '');
-    expect(editing(DRAFT, { left: 'unread', failing: [LEFT_AT], failure: crashed })).not.toContain(
-      'data-stock-return-recipient',
-    );
+    const nobody = editing(DRAFT, { left: 'unread', failing: [LEFT_AT], failure: crashed });
+    expect(againOf(nobody)).toEqual(['returnerAgain']);
     readLeft.mockResolvedValue(LEFT);
     press(RETRY);
     await vi.waitFor(() => expect(readLeft).toHaveBeenCalledOnce());
@@ -513,6 +517,19 @@ describe('the page', () => {
     expect(unreadOf(again)).toBe(never);
     expect(page.buttons.find((props) => named(props, RETRY))?.loading).toBe(true);
     expect(again).not.toContain(NOTHING_LEFT);
+    // Nor does its record's figure hold a save while that is out, as it holds none once it failed.
+    update.mockResolvedValue(DRAFT);
+    name('e-1', 'سمير عادل');
+    editing(DRAFT, { left: 'unread', fetching: [LEFT_AT] });
+    type(QTY(2), '9');
+    expect(under(editing(DRAFT, { left: 'unread', fetching: [LEFT_AT] }), QTY(2))).toEqual([
+      'amber',
+      OVER_LEFT(2),
+    ]);
+    await pressSave();
+    expect(update).toHaveBeenCalledOnce();
+    afresh();
+    editing();
     expect(unreadOf(editing())).toBeNull();
     // Read once and not again, every line stays, and it is their figures that may be old.
     const old = editing(DRAFT, { failing: [LEFT_AT], failure: crashed });
@@ -591,16 +608,17 @@ describe('the issue it is on', () => {
 
 describe('who brought the goods', () => {
   const AGAIN = ar(`${E}.recipientAgain`, { name: isolatedLabel('سمير عادل') });
+  /** Who brought them is not who received them. */
+  const OTHER = stockReturnDraft({ returnedByEmployeeId: 'e-7', returnedByName: 'منى سمير' });
 
   it('starts as whoever received them, and on a draft as whom it names', () => {
     const fresh = creating();
     expect(page.person).toMatchObject({ of: 'stockReturn', value: 'e-1', valueLabel: 'سمير عادل' });
     // No label of a form names a picker, so its box is told whom it finds.
     expect(page.person?.searchLabel).toBe(ar(`${P}.fields.returnedBy`));
-    expect(fresh).not.toContain('data-stock-return-recipient');
+    expect(againOf(fresh)).toEqual([]);
     afresh();
-    const other = stockReturnDraft({ returnedByEmployeeId: 'e-7', returnedByName: 'منى سمير' });
-    expect(editing(other)).not.toContain('data-stock-return-recipient');
+    expect(againOf(editing(OTHER))).toEqual([]);
     expect(page.person).toMatchObject({ value: 'e-7', valueLabel: 'منى سمير (9910052)' });
   });
 
@@ -611,11 +629,26 @@ describe('who brought the goods', () => {
       name('', '');
       const emptied = draw();
       expect(page.person).toMatchObject({ value: '', valueLabel: '' });
-      expect(emptied).toContain('data-stock-return-recipient');
+      // One person is offered once, though the draft names them too.
+      expect(againOf(emptied)).toEqual(['recipientAgain']);
       press(AGAIN);
-      expect(draw()).not.toContain('data-stock-return-recipient');
+      expect(againOf(draw())).toEqual([]);
       expect(page.person).toMatchObject({ value: 'e-1', valueLabel: 'سمير عادل' });
     }
+  });
+
+  it('taken out of a draft’s box, may be whom the draft names again too, who may have left since', async () => {
+    update.mockResolvedValue(DRAFT);
+    editing(OTHER);
+    name('', '');
+    expect(againOf(editing(OTHER))).toEqual(['recipientAgain', 'returnerAgain']);
+    press(ar(`${E}.returnerAgain`, { name: isolatedLabel('منى سمير (9910052)') }));
+    expect(againOf(editing(OTHER))).toEqual([]);
+    expect(page.person).toMatchObject({ value: 'e-7', valueLabel: 'منى سمير (9910052)' });
+    // It is who it was: nothing is left to save.
+    await pressSave();
+    expect(update).not.toHaveBeenCalled();
+    expect(page.navigate).toHaveBeenCalledExactlyOnceWith(`${REGISTER}/rt-1`);
   });
 
   it('is asked for: with nobody in the box, Save names it and sends nothing', async () => {
@@ -1084,6 +1117,7 @@ describe('a save answered after the reader left', () => {
       [morePens, editing, update, overBy(1), 'notDoneTitle', stored, over],
       [morePens, editing, update, crashed, 'unconfirmedTitle', stored, unconfirmed],
       [morePens, editing, update, stale, 'notDoneTitle', stored, moved],
+      [morePens, editing, update, absent, 'notDoneTitle', stored, ar(`${E}.notFound`)],
     ] as const) {
       afresh();
       out.mockReset().mockRejectedValue(error);
@@ -1168,17 +1202,12 @@ describe('a refused save', () => {
     expect([alertOf(emptied), saidOf(emptied, PENS)]).toEqual([null, null]);
   });
 
-  it('of the issue or the branch is said above alone, and anything else in its code’s own words', async () => {
-    const gone = new ApiError(ErrorCodes.NOT_FOUND, 'x', 404);
-    const elsewhere = refusedBy(
-      [{ field: 'branchId', code: 'OUT_OF_REACH' }],
-      ErrorCodes.VALIDATION_FAILED,
-    );
+  it('of the issue, or for what was not found, is said above alone, and anything else in its code’s words', async () => {
     for (const [error, words] of [
       [notPosted, ar(`${P}.refusals.notPosted`)],
-      [elsewhere, ar(`${STOCK}.refusals.branchOutOfReach`)],
+      // Whoever returned the goods may be who was not found: it says so, and that another may be named.
+      [absent, ar(`${E}.notFound`)],
       [forbidden, errorMessage(forbidden, 'ar')],
-      [gone, errorMessage(gone, 'ar')],
     ] as const) {
       afresh();
       create.mockReset().mockRejectedValue(error);

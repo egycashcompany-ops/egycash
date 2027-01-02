@@ -948,13 +948,17 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     },
   );
 
-  it('the material requests: list, what awaits a decision, one, and a draft’s files (P6.W1a)', () => {
+  it('the material requests: list, what awaits a decision, one, each act and a draft’s files (P6.W1a, P6.W1b)', () => {
     const routes = read('warehouses/material-requests/material-request.routes.ts');
     const served = declared(routes);
     for (const route of [
       'get /',
       'get /awaiting-decision',
       'get /:id',
+      'post /:id/submit',
+      'post /:id/decide',
+      'post /:id/return',
+      'post /:id/cancel',
       'post /:id/attachments',
       'get /:id/attachments/:attachmentId',
       'delete /:id/attachments/:attachmentId',
@@ -970,6 +974,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       '`/administration/material-requests${buildQuery(params)}`',
       '`/administration/material-requests/awaiting-decision${buildQuery(params)}`',
       'get<AdministrationMaterialRequestDetailDto>(`/administration/material-requests/${id}`)',
+      '`/administration/material-requests/${id}/${name}`',
       'fetchBlob(`/administration/material-requests/${id}/attachments/${attachmentId}`)',
     ]) {
       expect(MATERIAL_CLIENT, call).toContain(call);
@@ -980,7 +985,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'label',
       'version',
     ]);
-    // Both writes answer 204 to who may write and not read.
+    // Every write answers 204 to who may write and not read.
     expect(read('warehouses/material-requests/material-request.controller.ts')).toMatch(
       /service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u,
     );
@@ -991,8 +996,12 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(MATERIAL_CLIENT).toMatch(
       /del<AdministrationMaterialRequestDetailDto \| undefined>\(\s*`\/administration\/material-requests\/\$\{id\}\/attachments\/\$\{attachmentId\}\$\{buildQuery\(\{ version \}\)\}`/u,
     );
-    // Its acts come with their dialogs (P6.W1b), and its writing with its editor (P6.W2).
-    expect(MATERIAL_CLIENT).not.toMatch(/\b(post|patch)\b[<(]/u);
+    for (const name of ['submit', 'decide', 'return', 'cancel']) {
+      expect(MATERIAL_CLIENT, name).toContain(`=> act(id, '${name}', body);`);
+    }
+    // One call for the four; its writing comes with its editor (P6.W2).
+    expect(MATERIAL_CLIENT.match(/\bpost</gu)).toHaveLength(1);
+    expect(MATERIAL_CLIENT).not.toMatch(/\bpatch\b[<(]/u);
   });
 
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {

@@ -164,8 +164,8 @@ const RequestCard = ({
   const rejection = request.approvalTrail?.steps.find(({ outcome }) => outcome === 'rejected');
 
   /**
-   * One step it went through: its day, who took it, and what they wrote where the step asks it. Nobody closes
-   * a request: it closes once the store has given all of it, so that step names nobody.
+   * One step it went through: its day, who took it, and what they wrote where the step asks it. No act is
+   * named for the close: it follows once nothing is left to issue, by an issue or by the cancel of what was left.
    */
   const steps: {
     at: string | null;

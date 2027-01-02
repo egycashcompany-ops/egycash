@@ -348,12 +348,14 @@ describe('beside an issue of it, at once (P6 plan §12.2)', () => {
       const [cuts, gives] = [cutRes.status === 200, issueRes.status === 200];
       expect([cuts, gives].filter(Boolean), 'one lands').toHaveLength(1);
       if (cuts) refused(issueRes, 422, BLOCKED, ['lines.0.qty:qtyTooLarge:1']);
-      else refused(cutRes, 409, STALE);
+      // It hears that the request moved, or, once it has read it, what is left of it now.
+      else if (cutRes.status === 409) refused(cutRes, 409, STALE);
+      else refused(cutRes, 422, BLOCKED, ['lines.0.qty:qtyTooLarge:2']);
       expect(counted(await record(of))).toEqual([cuts ? [6, 1, 4] : [6, 4, 0]]);
     }
   });
 
-  it('the write itself holds the version, the status and the room of each line', async () => {
+  it('what lands between its read and its write refuses it, in the words of what the request became', async () => {
     const { giver, keeper } = here;
     // Given out in between: the cut is judged against what is no more, and is not made.
     const of = await partly([6], [1]);
@@ -365,6 +367,19 @@ describe('beside an issue of it, at once (P6 plan §12.2)', () => {
     between(async () => answered(await cancelLeft(keeper, now, [cut(of, 0, 1)])));
     refused(await cancelLeft(keeper, now, [cut(of, 0, 1)]), 409, STALE);
     expect(counted(await record(of))).toEqual([[6, 3, 1]]);
+    // Less is left than it cuts.
+    const less = await record(of);
+    const more = await begun(of, [some(of, 0, 1)]);
+    between(async () => answered(await post(giver, more)));
+    refused(await cancelLeft(keeper, less, [cut(of, 0, 2)]), 422, BLOCKED, [
+      'lines.0.qty:qtyTooLarge:1',
+    ]);
+    // Nothing is left: the request has closed.
+    const open = await record(of);
+    const last = await begun(of, [some(of, 0, 1)]);
+    between(async () => answered(await post(giver, last)));
+    refused(await cancelLeft(keeper, open, [cut(of, 0, 1)]), 422, NOT_IN_STATUS, ['status:closed']);
+    expect(counted(await record(of))).toEqual([[6, 5, 1]]);
   });
 
   it('a fault after its write leaves nothing of it', async () => {

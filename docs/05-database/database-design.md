@@ -1112,9 +1112,10 @@ prefixed `administration_` and their indexes are built at boot
   sets `issueStatus` from the lines. When nothing of any line is left the request is `closed`, and `closedAt` is that
   posting's instant. Nothing lowers `issuedQty`: what comes back is on the issue.
 - The cancel of what is left adds to `cancelledQty`, in one write on the version it was judged at, no more than the
-  line's `qty` less its `issuedQty`. It sets `issueStatus` from the lines, and the request is `closed`, with the same
-  `closedAt`, when nothing is left. `remainderCancelledAs` says for whom it was done, the department or the store. The
-  four `remainderCancelled…` fields say the last such cancel; each of them has its own row in the audit log.
+  line's `qty` less its `issuedQty`. It sets `issueStatus` from the lines, and the request is `closed` when nothing is
+  left, `closedAt` being then the instant of the cancel. `remainderCancelledAs` says for whom it was done, the
+  department or the store. The four `remainderCancelled…` fields say the last such cancel; the audit log has a row for
+  each cancel.
 - While a request stands, its items' units do not change; a cancelled draft lets go of them. A request that has not
   ended holds its store from retiring.
 - The attachments change while it is a draft and never afterwards.

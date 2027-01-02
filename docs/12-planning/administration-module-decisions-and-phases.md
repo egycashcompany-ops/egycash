@@ -8179,7 +8179,8 @@ Repository-wide findings outside this module are listed for the owner in
     that offers it, so the button never names a key that the act would not use. The department's is asked as its own
     routes ask it, with what the top bar chose; the store's key must write in the whole of its branch.
   - *A draft issue is asked about after the write, inside the transaction,* as the cancel of a request asks (P6.3), and
-    only where the cut leaves nothing. Of a draft begun and a cut made at one moment one of the two is refused.
+    only where the cut leaves nothing. A draft may still meet that cut, between its request's read and its own write, as
+    it may a cancel (P6.3): it is left on a closed request, and its keeper cancels it.
   - *A second cut of one request overwrites the four fields that say who made the first.* The audit log keeps both, and
     the record shows the last (§6.1).
   - *The departments of movements are registered,* as §7.11 says: the issues and the returns each tell

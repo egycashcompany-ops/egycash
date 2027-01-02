@@ -173,6 +173,8 @@ describe('a draft', () => {
       ...{ approvedAt: null, approvedByUserId: null, rejectedAt: null, rejectedByUserId: null },
       ...{ returnedAt: null, returnedByUserId: null, returnReason: null },
       ...{ cancelledAt: null, cancelledByUserId: null, cancelReason: null, closedAt: null },
+      ...{ remainderCancelledAt: null, remainderCancelledByUserId: null },
+      ...{ remainderCancelReason: null, remainderCancelledAs: null },
       createdAt: expect.any(String) as string,
       version: 0,
       availableActions: [
@@ -546,8 +548,8 @@ describe('who reads it', () => {
 
   it('finds them by status, by how much was issued, store, department, asker, day and number', async () => {
     const other = await store();
-    const [old, late] = [await draft(other), await draft(other)];
-    const theirs = await draft(other, [], neighbour);
+    const [old, late] = [await draft(other, [line(await item())]), await draft(other)];
+    const theirs = await draft(other, [line(await item())], neighbour);
     const number = await plantNumbered(old, {
       ...{ status: 'approved', issueStatus: 'partiallyIssued' },
       submittedAt: new Date('2024-05-01T09:00:00.000Z'),
@@ -590,7 +592,7 @@ describe('who reads it', () => {
     );
     expect(row).toMatchObject({
       ...{ id: old.id, number, status: 'approved', issueStatus: 'partiallyIssued' },
-      ...{ requesterName: 'موظف asker', lineCount: 0, submittedAt: '2024-05-01T09:00:00.000Z' },
+      ...{ requesterName: 'موظف asker', lineCount: 1, submittedAt: '2024-05-01T09:00:00.000Z' },
       departmentName: { ar: 'المخازن والمشتريات', en: 'Stores and purchasing' },
     });
     expect(await record(old)).toMatchObject({ ...row, businessDate: '2024-05-01' });

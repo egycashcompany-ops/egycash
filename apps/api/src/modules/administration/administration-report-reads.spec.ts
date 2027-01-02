@@ -13,10 +13,16 @@ import { administrationPurchaseRequestRepository } from './procurement/purchase-
 import { type ReportRead } from './shared/report-read';
 import { AdministrationGoodsReceiptModel } from './warehouses/goods-receipts/goods-receipt.model';
 import { administrationGoodsReceiptRepository } from './warehouses/goods-receipts/goods-receipt.repository';
+import { AdministrationMaterialRequestModel } from './warehouses/material-requests/material-request.model';
+import { administrationMaterialRequestRepository } from './warehouses/material-requests/material-request.repository';
 import { AdministrationOpeningBalanceModel } from './warehouses/opening-balances/opening-balance.model';
 import { administrationOpeningBalanceRepository } from './warehouses/opening-balances/opening-balance.repository';
 import { AdministrationStockAdjustmentModel } from './warehouses/stock-adjustments/stock-adjustment.model';
 import { administrationStockAdjustmentRepository } from './warehouses/stock-adjustments/stock-adjustment.repository';
+import { AdministrationStockIssueModel } from './warehouses/stock-issues/stock-issue.model';
+import { administrationStockIssueRepository } from './warehouses/stock-issues/stock-issue.repository';
+import { AdministrationStockReturnModel } from './warehouses/stock-returns/stock-return.model';
+import { administrationStockReturnRepository } from './warehouses/stock-returns/stock-return.repository';
 import { AdministrationSupplierReturnModel } from './warehouses/supplier-returns/supplier-return.model';
 import { administrationSupplierReturnRepository } from './warehouses/supplier-returns/supplier-return.repository';
 
@@ -94,6 +100,24 @@ const WALKED: readonly [
       AdministrationPurchaseRequestModel,
       administrationPurchaseRequestRepository,
       { header: ['number'], line: ['_id', 'itemId', 'qty', 'orderedQty', 'cancelledQty'] },
+    ],
+    [
+      'a material request',
+      AdministrationMaterialRequestModel,
+      administrationMaterialRequestRepository,
+      { header: ['number'], line: ['_id', 'itemId', 'qty', 'issuedQty', 'cancelledQty'] },
+    ],
+    [
+      'a stock issue',
+      AdministrationStockIssueModel,
+      administrationStockIssueRepository,
+      { header: ['number', 'warehouseId'], line: ['_id', 'itemId', 'qty', 'returnedQty'] },
+    ],
+    [
+      'a stock return',
+      AdministrationStockReturnModel,
+      administrationStockReturnRepository,
+      { header: ['number', 'warehouseId'], line: ['_id', 'itemId', 'qty'] },
     ],
   ] as const
 ).map((row) => row as never);

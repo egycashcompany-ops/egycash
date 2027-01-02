@@ -122,7 +122,7 @@ afterAll(async () => {
   await stopAdministration();
 }, 60_000);
 
-/** Whatever a case was about: the stock is what the movements say. Some plant what came back of an issue. */
+/** Whatever a case was about: the stock is what the movements say. */
 afterEach(async () => {
   vi.restoreAllMocks();
   await heldAfterEach();
@@ -385,7 +385,7 @@ describe('what refuses a draft, and in what order (P6 plan §4.2, §4.4)', () =>
   it('its body, its issue, whether that was posted, its returner, and then every line at once', async () => {
     const { taker } = here;
     const of = await givenOut([5, 4, 3]);
-    await plantIssue(of, { 'lines.2.returnedQty': 2 });
+    await posted(await begun(of, [back(of, 2, 2)]));
     const unknown = String(new Types.ObjectId());
     const wrong = [
       back(of, 0, 6),
@@ -427,7 +427,7 @@ describe('what refuses a draft, and in what order (P6 plan §4.2, §4.4)', () =>
       }
       await plantIssue(of, { status: 'posted' });
     });
-    expect(await returnsOf(of)).toBe(1);
+    expect(await returnsOf(of)).toBe(2);
   });
 
   it('holds nothing of its issue: two may bring back all of a line, and each is judged by what may still come when its lines are saved', async () => {
@@ -444,10 +444,9 @@ describe('what refuses a draft, and in what order (P6 plan §4.2, §4.4)', () =>
     refused(await edit(taker, noted, { lines: [back(of, 0, 3)] }), 422, BLOCKED, [
       'lines.0.qty:qtyTooLarge:2',
     ]);
-    answered(await edit(taker, noted, { lines: [back(of, 0, 2)] }));
+    await posted(answered<Return>(await edit(taker, noted, { lines: [back(of, 0, 2)] })));
 
     // All of its first line has come back: a draft is written of the other, and names none of that one.
-    await plantIssue(of, { 'lines.0.returnedQty': 5 });
     refused(await write(taker, of, [back(of, 1, 1), back(of, 0, 1)]), 422, BLOCKED, [
       'lines.1.qty:qtyTooLarge:0',
     ]);

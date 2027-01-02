@@ -18,7 +18,7 @@ its entry here in the same PR.
   - Two may do it: whoever may cancel the requests of the department that asked, because they no longer want the rest;
     and whoever records stock issues for the warehouse, because it cannot give the rest. The request and its history
     keep which of the two it was. One that nothing was issued of is cancelled by its department, as before, and the
-    warehouse is told so.
+    warehouse cannot end it.
   - Nothing left closes the request. While a draft stock issue stands on it that is refused, and the refusal says whose
     draft it is and of which day; a cut that leaves something to issue goes through. What was issued meanwhile is never
     cut. Whoever asked is told when somebody else ended it.

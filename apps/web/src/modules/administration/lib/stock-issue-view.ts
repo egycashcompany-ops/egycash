@@ -2,7 +2,8 @@
 // browser, after `lib/goods-receipt-view.ts`.
 //
 //   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and the record draws those it has a screen for: a
-//     draft's edit (P6.W3b) and its cancel (P6.W3a). The posting, the paper and the return come with theirs.
+//     draft's edit (P6.W3b) and its cancel (P6.W3a), and a posted one's return (P6.W4b). The posting and the
+//     paper come with theirs.
 //   • A DRAFT'S LINE IS MARKED, NOT REFUSED: it is saved as it is, and the marks say what its posting would
 //     be refused for, now that others may have taken of the same request and the same store since.
 import {
@@ -22,6 +23,7 @@ const STOCK = 'administration.stockAdjustments';
 export const STOCK_ISSUE_RECORD_ACTS = [
   'edit',
   'cancel',
+  'return',
 ] as const satisfies readonly AdministrationStockIssueAction[];
 
 /** A listed act the record has a button for. */

@@ -295,6 +295,13 @@ export const issuableLinesKey = (id: string): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'materialRequests', { issuable: id });
 
 /**
+ * What may still come back of an issue, by the ISSUE's id (P6.W4b) — under `stockIssues`: each return that is
+ * posted moves it, and the topics of both re-read that subtree.
+ */
+export const issueReturnableLinesKey = (id: string): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stockIssues', { returnable: id });
+
+/**
  * What is left to return of a receipt, by the RECEIPT's id (P5.W4) — under `goodsReceipts`: what would
  * become of the quantity follows the order, whose topic does not reach `supplierReturns`.
  */

@@ -2,7 +2,7 @@
 // browser, after `lib/stock-issue-view.ts`.
 //
 //   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and the record draws those it has a screen for: the
-//     posting and the cancel (P6.W4a). The edit, the form and its signed copy come with theirs.
+//     edit (P6.W4b), the posting and the cancel (P6.W4a). The form and its signed copy come with theirs.
 //   • A DRAFT'S LINE IS MARKED, NOT REFUSED: other returns of the issue may have been posted since it was
 //     saved, and the marks say what its posting would be refused for.
 //   • DAMAGED GOODS GO ON THE BALANCE AS SOUND ONES DO (OD-43 A), and leave it by a write-off. So a return
@@ -21,7 +21,7 @@ import { type ReceiptLineMark } from './goods-receipt-view';
 const BACK = 'administration.supplierReturns';
 
 /**
- * The posted issues, which are what a return starts from (P6.W4b), in one store where one is chosen: the
+ * The posted issues, which are what a return starts from, in one store where one is chosen: the
  * issues' register, where each row opens its record.
  */
 export const postedIssuesPath = (warehouseId = ''): string =>
@@ -32,6 +32,7 @@ export const postedIssuesPath = (warehouseId = ''): string =>
 
 /** The acts the record draws, in the order the server lists them. */
 export const STOCK_RETURN_RECORD_ACTS = [
+  'edit',
   'post',
   'cancel',
 ] as const satisfies readonly AdministrationStockReturnAction[];

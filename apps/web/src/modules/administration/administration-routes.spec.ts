@@ -133,7 +133,9 @@ describe('the Administrative Affairs routes', () => {
         'stock-issues/:id',
         'stock-issues/:id/edit',
         'stock-returns',
+        'stock-returns/new',
         'stock-returns/:id',
+        'stock-returns/:id/edit',
       ].sort(),
     );
     // A request of either kind, an RFQ, a quotation, an order, a stock adjustment, an opening balance, a goods
@@ -175,6 +177,7 @@ describe('the Administrative Affairs routes', () => {
               'stock-adjustments/new',
               'material-requests/new',
               'stock-issues/new',
+              'stock-returns/new',
             ]
           : act === 'edit'
             ? [
@@ -188,6 +191,7 @@ describe('the Administrative Affairs routes', () => {
                 'stock-adjustments/:id/edit',
                 'material-requests/:id/edit',
                 'stock-issues/:id/edit',
+                'stock-returns/:id/edit',
               ]
             : [],
       );
@@ -197,10 +201,10 @@ describe('the Administrative Affairs routes', () => {
   it('gate every one of them, the index and the 404 excepted', () => {
     // An editor nests its write key inside the register's read key (design §13.4 rule 3): two
     // guards on each of a request's two routes, of either kind, of the quotation's, of the order's, of the
-    // opening balance's, of the goods receipt's, of the supplier return's, of the stock adjustment's and of
-    // the stock issue's, and on the RFQ's one.
+    // opening balance's, of the goods receipt's, of the supplier return's, of the stock adjustment's, of the
+    // stock issue's and of the stock return's, and on the RFQ's one.
     const guarded = [...ROUTES.matchAll(/<RequirePermission\s+(?:permission|anyOf)=/g)].length;
-    expect(guarded).toBe(paths.length + 19);
+    expect(guarded).toBe(paths.length + 21);
     expect(ROUTES).toContain('<Route index element={<AdministrationHomePage />} />');
     expect(ROUTES).toContain('<Route path="*" element={<NotFoundPage />} />');
     expect(ROUTES.indexOf('<Route element={<AppShell />}>')).toBeLessThan(
@@ -350,6 +354,13 @@ describe('the Administrative Affairs routes', () => {
     // One key reads the stock returns, the register's and the record's (P6.W4a).
     expect(guardOf('stock-returns')).toEqual(['administrationStockReturn.view']);
     expect(guardOf('stock-returns/:id')).toEqual(['administrationStockReturn.view']);
+    // One key begins a return and edits it, for the server lists the edit by it too (P6.W4b).
+    for (const path of ['stock-returns/new', 'stock-returns/:id/edit']) {
+      expect(guardOf(path), path).toEqual([
+        'administrationStockReturn.view',
+        'administrationStockReturn.create',
+      ]);
+    }
     // One key reads the policy and changes it (P3.W3).
     expect(guardOf('procurement-policy')).toEqual(['administrationProcurementPolicy.manage']);
     for (const path of paths) {
@@ -402,6 +413,8 @@ describe('the pages that no guard tells apart', () => {
         'stock-issues/:id/edit',
         'stock-returns',
         'stock-returns/:id',
+        'stock-returns/new',
+        'stock-returns/:id/edit',
       ].map(drawnAt),
     ).toEqual([
       'StockPage',
@@ -421,6 +434,8 @@ describe('the pages that no guard tells apart', () => {
       'StockIssueEditorPage',
       'StockReturnsPage',
       'StockReturnDetailPage',
+      'StockReturnEditorPage',
+      'StockReturnEditorPage',
     ]);
   });
 
@@ -630,7 +645,9 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
       '/administration/stock-issues/new',
       '/administration/stock-issues/:id',
       '/administration/stock-issues/:id/edit',
+      '/administration/stock-returns/new',
       '/administration/stock-returns/:id',
+      '/administration/stock-returns/:id/edit',
     ]);
   });
 });

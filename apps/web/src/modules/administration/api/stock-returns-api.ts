@@ -1,7 +1,8 @@
 // The stock returns' calls (ADR-013; P6 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/warehouses/stock-returns/stock-return.routes.ts` serves and a screen
-// asks for (P6.W4a): the register, the record, its posting and its cancel, and its files. No return is
-// deleted: each ends in a terminal status, and the DELETE here takes a file off a draft.
+// asks for: the register, the record, its posting and its cancel, and its files (P6.W4a); a draft's create and
+// its edit (P6.W4b). What one starts from is its issue's to say (`stock-issues-api.ts`). No return is deleted:
+// each ends in a terminal status, and the DELETE here takes a file off a draft.
 //
 // A write answers the return it wrote, with this reader's acts, so a screen that wrote it holds its new version
 // — except to a caller who may write and not read: the API answers 204 with no body, which these calls hand
@@ -10,8 +11,10 @@ import {
   type AdministrationStockReturnDetailDto,
   type AdministrationStockReturnDto,
   type CancelAdministrationStockDocument,
+  type CreateAdministrationStockReturn,
   type Paginated,
   type PostAdministrationStockDocument,
+  type UpdateAdministrationStockReturn,
 } from '@ecms/contracts';
 import {
   buildQuery,
@@ -19,6 +22,7 @@ import {
   fetchBlob,
   get,
   getPage,
+  patch,
   post,
   upload,
 } from '../../../shared/lib/api-client';
@@ -33,6 +37,22 @@ export const listStockReturns = (
 /** One return's record, with the acts this reader sees on it. */
 export const getStockReturn = (id: string): Promise<AdministrationStockReturnDetailDto> =>
   get<AdministrationStockReturnDetailDto>(`/administration/stock-returns/${id}`);
+
+/** A new draft, on one posted issue. No body when its writer may not read it: a 204. */
+export const createStockReturn = (
+  body: CreateAdministrationStockReturn,
+): Promise<AdministrationStockReturnDetailDto | undefined> =>
+  post<AdministrationStockReturnDetailDto | undefined>('/administration/stock-returns', body);
+
+/** An edit of a draft: only what changed, on the version it was read at. No body for a 204. */
+export const updateStockReturn = (
+  id: string,
+  body: UpdateAdministrationStockReturn,
+): Promise<AdministrationStockReturnDetailDto | undefined> =>
+  patch<AdministrationStockReturnDetailDto | undefined>(
+    `/administration/stock-returns/${id}`,
+    body,
+  );
 
 /** The posting of a draft, which puts its lines on the stock and is never taken back. No body for a 204. */
 export const postStockReturn = (

@@ -172,6 +172,7 @@ const NUMBER_UNIQUES = new Set([
   'AdministrationOpeningBalance.ux_number',
   'AdministrationStockAdjustment.ux_number',
   'AdministrationSupplierReturn.ux_number',
+  'AdministrationMaterialRequest.ux_number',
 ]);
 
 /**
@@ -292,6 +293,23 @@ describe('the model list the seed syncs covers the whole module', () => {
       ix_department_status: { departmentId: 1, status: 1 },
       ix_requester_created: { requesterUserId: 1, createdAt: -1 },
       ix_sourcing: { status: 1, orderStatus: 1 },
+    });
+  });
+
+  it('a material request’s register and the stores’ queues have their indexes (P6 plan §6.4)', () => {
+    const indexes =
+      administrationModels
+        .find((model) => model.modelName === 'AdministrationMaterialRequest')
+        ?.schema.indexes() ?? [];
+    expect(
+      Object.fromEntries(indexes.map(([fields, options]) => [String(options?.name), fields])),
+    ).toEqual({
+      ux_number: { number: 1 },
+      ix_branch_status_created: { branchId: 1, status: 1, createdAt: -1 },
+      ix_department_status: { departmentId: 1, status: 1 },
+      ix_requester_created: { requesterUserId: 1, createdAt: -1 },
+      ix_warehouse_issue: { warehouseId: 1, status: 1, issueStatus: 1 },
+      ix_status_issue: { status: 1, issueStatus: 1 },
     });
   });
 
@@ -534,6 +552,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const receipts = body.indexOf('await ensureGoodsReceiptNumberCounter();');
     // The year's supplier-return series (P5.7a): each posting raises it again first (P5.7b).
     const returns = body.indexOf('await ensureSupplierReturnNumberCounter();');
+    // The year's material-request series (P6.1): each submission raises it again first (P6.2).
+    const materials = body.indexOf('await ensureMaterialRequestNumberCounter();');
     const category = body.indexOf('await ensureSupplierDocumentsCategory();');
     // The requests' files (P2.6): the first upload ensures the category again.
     const requestFiles = body.indexOf('await ensureRequestAttachmentsCategory();');
@@ -565,7 +585,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(openings).toBeGreaterThan(adjustments);
     expect(receipts).toBeGreaterThan(openings);
     expect(returns).toBeGreaterThan(receipts);
-    expect(category).toBeGreaterThan(returns);
+    expect(materials).toBeGreaterThan(returns);
+    expect(category).toBeGreaterThan(materials);
     expect(requestFiles).toBeGreaterThan(category);
     expect(quotationFiles).toBeGreaterThan(requestFiles);
     expect(signedPapers).toBeGreaterThan(quotationFiles);
@@ -812,6 +833,7 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     const calls = {
       'procurement/purchase-requests/purchase-request-files.ts': list,
       'warehouses/goods-receipts/goods-receipt-files.ts': listAndCopy,
+      'warehouses/material-requests/material-request-files.ts': list,
       'warehouses/opening-balances/opening-balance-files.ts': list,
       'warehouses/stock-adjustments/stock-adjustment-files.ts': listAndCopy,
       'warehouses/supplier-returns/supplier-return-files.ts': listAndCopy,

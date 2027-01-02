@@ -91,3 +91,21 @@ export const warehouseToFileOn = async (warehouseId: string): Promise<FiledWareh
     snap: snapOf(warehouse, branchName),
   };
 };
+
+/** A store as a box offers it. */
+export interface OfferedWarehouse {
+  warehouseId: string;
+  code: string;
+  name: LocalizedString;
+}
+
+/**
+ * Every store in use of one branch, by its code, for a feature that settled who may ask itself: a
+ * requester picks the store of their branch without a key to the stores (P6 plan §4.1).
+ */
+export const activeWarehousesOf = async (branchId: string): Promise<OfferedWarehouse[]> =>
+  (await repository.activeIn([branchId])).map(({ _id, code, name }) => ({
+    warehouseId: String(_id),
+    code,
+    name: { ar: name.ar, en: name.en },
+  }));

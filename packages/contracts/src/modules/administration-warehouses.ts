@@ -1,6 +1,6 @@
 // Administrative Affairs — warehouses (docs/12-planning/administration-module-design.md §2.3.5,
-// §19.3, §19.4): the stores of each branch, «المخازن» (P1a.3), and the words of the stock ledger they
-// keep (P5.1).
+// §19.3, §19.4): the stores of each branch, «المخازن» (P1a.3), the words of the stock ledger they keep
+// and of the documents that move it (P5), and of the requests that a store is asked by (P6).
 //
 // A warehouse is a branch record: it belongs to one branch, set when it is created and never
 // moved, because the stock ledger copies the branch onto every row and never re-files one —
@@ -34,9 +34,14 @@ import {
   type AdministrationPurchaseOrderPaperApprovalDto,
   type AdministrationPurchaseOrderStatus,
   type AdministrationPurchaseRequestAttachmentDto,
+  type AdministrationPurchaseRequestRequesterDto,
   type AdministrationQuotationFileDto,
   type AdministrationRfqSupplierDto,
 } from './administration-procurement.js';
+import {
+  AdministrationRequestLineSchema,
+  administrationRequestReason,
+} from './administration-requests.js';
 import {
   ADMINISTRATION_MAX_DOCUMENT_LINES,
   AdministrationDaySchema,
@@ -2131,4 +2136,287 @@ export interface AdministrationReturnableLinesDto {
   /** What would become of the quantity on the order as it stands: of goods sent back, and of a correction. */
   outcome: { goods: AdministrationReturnOutcome; correction: AdministrationReturnOutcome };
   lines: AdministrationReturnableLineDto[];
+}
+
+// ── The material request, «طلب صرف» (phase-6 §6.1, §7.2) ──
+//
+// What a department asks a store of its own branch for. It walks the purchase request's road, so what the
+// two share is in `administration-requests.ts`; it asks for no date and no justification, and its line says
+// the unit its quantity was written in, since a store gives it out in that unit. Its requester, its branch
+// and its department are the server's.
+
+export const ADMINISTRATION_MATERIAL_REQUEST_STATUSES = [
+  'draft',
+  'pendingApproval',
+  'approved',
+  'rejected',
+  'cancelled',
+  'closed',
+] as const;
+export type AdministrationMaterialRequestStatus =
+  (typeof ADMINISTRATION_MATERIAL_REQUEST_STATUSES)[number];
+
+/**
+ * How much of it the store has given out: nothing; something; or something, with nothing left to give,
+ * what was cancelled counted as settled.
+ */
+export const ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES = [
+  'notIssued',
+  'partiallyIssued',
+  'fullyIssued',
+] as const;
+export type AdministrationMaterialRequestIssueStatus =
+  (typeof ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES)[number];
+
+/** Which statuses answer yes, for every status: one added later does not compile until it does. */
+export type AdministrationMaterialRequestGuardSet = Readonly<
+  Record<AdministrationMaterialRequestStatus, boolean>
+>;
+
+/** What waits for a decision: decided, returned, and listed as awaiting one. */
+export const MR_APPROVAL_PENDING: AdministrationMaterialRequestGuardSet = {
+  draft: false,
+  pendingApproval: true,
+  approved: false,
+  rejected: false,
+  cancelled: false,
+  closed: false,
+};
+
+/** Whose store, lines, notes and files may change, and what may be submitted. */
+export const MR_CONTENT_EDITABLE: AdministrationMaterialRequestGuardSet = {
+  draft: true,
+  pendingApproval: false,
+  approved: false,
+  rejected: false,
+  cancelled: false,
+  closed: false,
+};
+
+/** What a cancel may end. */
+export const MR_CANCELLABLE: AdministrationMaterialRequestGuardSet = {
+  draft: true,
+  pendingApproval: true,
+  approved: true,
+  rejected: false,
+  cancelled: false,
+  closed: false,
+};
+
+/** What the store may give out: approved, for with nothing left of it it would have closed. */
+export const MR_ISSUABLE: AdministrationMaterialRequestGuardSet = {
+  draft: false,
+  pendingApproval: false,
+  approved: true,
+  rejected: false,
+  cancelled: false,
+  closed: false,
+};
+
+/** What keeps its store from retiring (OD-70 B): one not ended yet. */
+export const MR_HOLDS_WAREHOUSE: AdministrationMaterialRequestGuardSet = {
+  draft: true,
+  pendingApproval: true,
+  approved: true,
+  rejected: false,
+  cancelled: false,
+  closed: false,
+};
+
+/** The acts a request's record may offer (phase-6 §4.4): each joins with the slice that ships it. */
+export const ADMINISTRATION_MATERIAL_REQUEST_ACTIONS = ['edit', 'cancel', 'withdraw'] as const;
+export type AdministrationMaterialRequestAction =
+  (typeof ADMINISTRATION_MATERIAL_REQUEST_ACTIONS)[number];
+
+/** Why a listed act is not enabled: its key does not reach the request, or the reader did not ask for it. */
+export const ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS = [
+  'outOfReach',
+  'notRequester',
+] as const;
+export type AdministrationMaterialRequestActionReason =
+  (typeof ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS)[number];
+
+/**
+ * Why a draft is refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on a create or an edit):
+ * 'warehouseId' with 'otherBranch', a store of a branch that is not the request's; 'lines.<i>.itemId' with
+ * 'notStocked', an item that no store keeps; 'lines.<i>.lineId' with 'unknownLine' or 'duplicateLine' (an
+ * edit's). `<i>` is the line's place in the body. A create also answers for where its requester works, as a
+ * purchase request's does: 'requester' with 'noEmployee', 'unplaced' or 'placementMismatch'.
+ */
+export const ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS = [
+  'otherBranch',
+  'notStocked',
+  'unknownLine',
+  'duplicateLine',
+] as const;
+export type AdministrationMaterialRequestDraftProblem =
+  (typeof ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS)[number];
+
+/**
+ * A line: every request's, with the unit its quantity was written in. `unitId` chooses no unit, as an
+ * adjustment's line says: any but the item's own, or the one the line is stored in, is refused
+ * (`ADMINISTRATION_ITEM_UNIT_CHANGED`). An item may stand on several lines.
+ */
+export const AdministrationMaterialRequestLineSchema = AdministrationRequestLineSchema.extend({
+  unitId: objectId(),
+}).strict();
+export type AdministrationMaterialRequestLine = z.infer<
+  typeof AdministrationMaterialRequestLineSchema
+>;
+
+/** A line as an edit sends it: with the `lineId` of a line it keeps, without one for a new line. */
+export const AdministrationMaterialRequestLineEditSchema =
+  AdministrationMaterialRequestLineSchema.extend({ lineId: objectId().optional() }).strict();
+export type AdministrationMaterialRequestLineEdit = z.infer<
+  typeof AdministrationMaterialRequestLineEditSchema
+>;
+
+/** A draft on a store of the requester's own branch. It may hold no line yet. */
+export const CreateAdministrationMaterialRequestSchema = z
+  .object({
+    warehouseId: objectId(),
+    notes: notes.nullable().optional(),
+    lines: z.array(AdministrationMaterialRequestLineSchema).max(ADMINISTRATION_MAX_DOCUMENT_LINES),
+  })
+  .strict();
+export type CreateAdministrationMaterialRequest = z.infer<
+  typeof CreateAdministrationMaterialRequestSchema
+>;
+
+/**
+ * A draft's edit: a field left out is kept, `null` clears the notes, and `lines` replaces the whole list, a
+ * line sent with its `lineId` keeping it. The store may change too, for another of the same branch.
+ */
+export const UpdateAdministrationMaterialRequestSchema = z
+  .object({
+    warehouseId: objectId().optional(),
+    notes: notes.nullable().optional(),
+    lines: z
+      .array(AdministrationMaterialRequestLineEditSchema)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+      .optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
+  .strict();
+export type UpdateAdministrationMaterialRequest = z.infer<
+  typeof UpdateAdministrationMaterialRequestSchema
+>;
+
+/**
+ * A cancel, or the requester's own withdrawal: the version it was read at and, where the act needs one, its
+ * reason. A draft that never took a number ends without one.
+ */
+export const CancelAdministrationMaterialRequestSchema = z
+  .object({
+    version: zod3Number().check(integer()).min(0),
+    reason: administrationRequestReason.optional(),
+  })
+  .strict();
+export type CancelAdministrationMaterialRequest = z.infer<
+  typeof CancelAdministrationMaterialRequestSchema
+>;
+
+/**
+ * The register's query, newest first: `status` and `issueStatus` are comma lists, `mine` is what the reader
+ * asked for, `from` and `to` are Cairo days of the request's creation, both included, and `search` is the
+ * start of a number, without regard to case.
+ */
+export const ListAdministrationMaterialRequestsQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    status: listQuery(z.enum(ADMINISTRATION_MATERIAL_REQUEST_STATUSES)),
+    issueStatus: listQuery(z.enum(ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES)),
+    warehouseId: objectId().optional(),
+    departmentId: objectId().optional(),
+    mine: booleanQuery().optional(),
+    from: cairoDay.optional(),
+    to: cairoDay.optional(),
+    search: administrationSearch(200),
+  })
+  .strict();
+export type ListAdministrationMaterialRequestsQuery = z.infer<
+  typeof ListAdministrationMaterialRequestsQuerySchema
+>;
+
+/**
+ * Which stores the box of a request offers (phase-6 §4.1): of the branch the caller works in, where a
+ * request they begin would be filed; or, with a draft's id, of the branch that draft was filed in.
+ */
+export const ListAdministrationRequestableWarehousesQuerySchema = z
+  .object({ materialRequestId: objectId().optional() })
+  .strict();
+export type ListAdministrationRequestableWarehousesQuery = z.infer<
+  typeof ListAdministrationRequestableWarehousesQuerySchema
+>;
+
+/** A store in use that a request may be written on, by its code; every one of its branch. */
+export interface AdministrationRequestableWarehouseDto {
+  warehouseId: string;
+  code: string;
+  name: LocalizedString;
+}
+
+/** What a document keeps of a person beside their name, as HR had it then; null where it gave none. */
+export type AdministrationPersonCopyDto = AdministrationPurchaseRequestRequesterDto;
+
+/** A row of the register. */
+export interface AdministrationMaterialRequestDto {
+  id: string;
+  /** Null until it is first submitted. */
+  number: string | null;
+  status: AdministrationMaterialRequestStatus;
+  issueStatus: AdministrationMaterialRequestIssueStatus;
+  /** The store asked; its branch is the request's. */
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  branchId: string;
+  branchName: LocalizedString;
+  /** The requester's department in that branch, where they worked when they filed it. */
+  departmentId: string;
+  departmentName: LocalizedString | null;
+  requesterUserId: string;
+  requesterName: string;
+  lineCount: number;
+  submittedAt: string | null;
+  createdAt: string;
+  version: number;
+}
+
+/**
+ * A line: its item as the last save copied it, and its counters. What is left to give out is `qty` less the
+ * other two.
+ */
+export interface AdministrationMaterialRequestLineDto {
+  lineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  qty: number;
+  issuedQty: number;
+  cancelledQty: number;
+  notes: string | null;
+  /**
+   * The unit its item is counted in now, where that is no longer the line's own: the quantity is written
+   * again before the request is submitted. Null where they agree, and once the request left draft.
+   */
+  unitNow: AdministrationLineUnitDto | null;
+  /** On a draft, whether its item has retired since: a submission refuses it. False once it left draft. */
+  itemInactive: boolean;
+}
+
+/** The record (phase-6 §6.6). */
+export interface AdministrationMaterialRequestDetailDto extends AdministrationMaterialRequestDto {
+  notes: string | null;
+  /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is first submitted. */
+  businessDate: string | null;
+  requester: AdministrationPersonCopyDto;
+  lines: AdministrationMaterialRequestLineDto[];
+  attachments: AdministrationStockDocumentFileDto[];
+  cancelledAt: string | null;
+  cancelledByUserId: string | null;
+  cancelReason: string | null;
+  availableActions: AdministrationAvailableActionDto[];
 }

@@ -1,7 +1,12 @@
 // Refusals every document of the module words the same way (P4 plan §1.4 item 7), moved here from the
 // purchase request's and the RFQ's own files before a third document needed them. Shared, so it
 // imports no feature.
-import { ErrorCodes, type ApprovalDecision } from '@ecms/contracts';
+import {
+  ErrorCodes,
+  type AdministrationMaterialRequestDraftProblem,
+  type AdministrationStockAdjustmentDraftProblem,
+  type ApprovalDecision,
+} from '@ecms/contracts';
 import { AppError } from '../../../shared/errors';
 
 /** Throw what a rule answered, or go on when it answered nothing. */
@@ -82,4 +87,48 @@ export const retiredStoreRefusal = (
   return new AppError(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, 422, message, {
     details: [{ field: 'warehouseId', code: 'inactive', message }],
   });
+};
+
+// ── The lines of a document on a store ──────────────────────────────────────
+
+/** The codes that both documents' contracts give these faults: one the web cannot read does not compile. */
+type StockLineProblem = AdministrationStockAdjustmentDraftProblem &
+  AdministrationMaterialRequestDraftProblem;
+
+/** What a line of a create or an edit is judged by. */
+export interface SentStockLine {
+  /** The stored line it says it keeps; undefined for a new one. */
+  lineId?: string | undefined;
+  /** Whether a store keeps its item at all (OD-08 A). */
+  stockTracked: boolean;
+}
+
+/**
+ * 422 `ADMINISTRATION_TRANSITION_BLOCKED`, or null: why the lines a draft sends may not stand, every failed
+ * rule at once. A line keeps a line of this draft, once, or is new; and it names an item that a store
+ * keeps. One item on several lines is no fault. A stock adjustment's and a material request's.
+ */
+export const stockLinesRefusal = (
+  lines: readonly SentStockLine[],
+  storedLineIds: ReadonlySet<string>,
+  message: string,
+): AppError | null => {
+  const kept = new Set<string>();
+  const details = lines.flatMap(({ lineId, stockTracked }, i) => {
+    const at = `lines.${String(i)}`;
+    const found: { field: string; code: StockLineProblem; message: string }[] = [];
+    if (lineId !== undefined) {
+      if (!storedLineIds.has(lineId)) {
+        found.push({ field: `${at}.lineId`, code: 'unknownLine', message });
+      } else if (kept.has(lineId)) {
+        found.push({ field: `${at}.lineId`, code: 'duplicateLine', message });
+      }
+      kept.add(lineId);
+    }
+    if (!stockTracked) found.push({ field: `${at}.itemId`, code: 'notStocked', message });
+    return found;
+  });
+  return details.length === 0
+    ? null
+    : new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, { details });
 };

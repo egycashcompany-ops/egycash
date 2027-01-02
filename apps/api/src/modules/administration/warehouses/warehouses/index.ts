@@ -2,8 +2,10 @@ export { buildAdministrationWarehousesRouter } from './warehouse.routes';
 export { administrationWarehouseService } from './warehouse.service';
 // What a document reads of the warehouse a line is delivered to (P4.4): the snapshot it copies, the
 // branch the warehouse is in, and whether it may still be named; and, for a document that is a store's
-// own (P5.3), its branch and department too.
+// own (P5.3), its branch and department too; and the stores in use of one branch, which a requester picks
+// from (P6.1).
 export {
+  activeWarehousesOf,
   warehouseSnapsOf,
   warehouseToFileOn,
   type AdministrationWarehouseSnap,

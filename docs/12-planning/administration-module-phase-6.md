@@ -838,9 +838,8 @@ last: it moves from 70 to 80, and the three take the places before it.
 
 - **A department's manager** who approves its requests holds `administrationMaterialRequest.approve` at department
   scope, and `.view` and `.cancel` beside it, so that the department itself can end what the store cannot supply
-  (P6Q-4). No
-  ready-made role gives either at that scope, as none gives `.approve` for purchase requests: the owner makes a role by
-  hand (§15 step 1).
+  (P6Q-4). No ready-made role gives either at that scope, as none gives `.approve` for purchase requests: the owner
+  makes a role by hand (§15 step 1).
 - **The storekeeper** still gets no order key. A request and an issue show no price, for neither stores one.
 
 ### 9.2 Web routes and navigation

@@ -971,7 +971,8 @@ export const ErrorCodes = {
    * 'supplierId', `<i>` on a submission the place in the order itself. On a stock adjustment's create,
    * draft edit or submission, 'warehouseId'; its items may be retired ones. On an opening balance's
    * create or draft edit, 'warehouseId', or 'lines.<i>.itemId' for each line the body sends. On a goods
-   * receipt's, 'lines.<i>.itemId' alone, for each line the body sends that accepts any of the item.
+   * receipt's, 'lines.<i>.itemId' alone, for each line the body sends that accepts any of the item. On a
+   * material request's, 'warehouseId', or 'lines.<i>.itemId' for a new line.
    */
   ADMINISTRATION_REFERENCE_INACTIVE: 'ADMINISTRATION_REFERENCE_INACTIVE',
   /**
@@ -983,10 +984,10 @@ export const ErrorCodes = {
   ADMINISTRATION_SUBCATEGORY_REQUIRED: 'ADMINISTRATION_SUBCATEGORY_REQUIRED',
   /**
    * 422 — a warehouse is given a keeper whom HR answers as having left (IT's rule: a positive
-   * `exited` only; an id the directory cannot read passes), or a purchase request is raised, or an
-   * RFQ or a purchase order drafted, by an employee HR answers as having left; nothing was written. A
-   * warehouse whose keeper left later keeps them until the keeper is changed. One detail, `code`
-   * 'exited': `field` 'responsibleEmployeeId' on a warehouse, 'requester' on the three documents.
+   * `exited` only; an id the directory cannot read passes), or a purchase or a material request is
+   * raised, or an RFQ or a purchase order drafted, by an employee HR answers as having left; nothing was
+   * written. A warehouse whose keeper left later keeps them until the keeper is changed. One detail,
+   * `code` 'exited': `field` 'responsibleEmployeeId' on a warehouse, 'requester' on the four documents.
    */
   ADMINISTRATION_EMPLOYEE_EXITED: 'ADMINISTRATION_EMPLOYEE_EXITED',
   /**
@@ -995,8 +996,9 @@ export const ErrorCodes = {
    * 'isActive', `code` one of `ADMINISTRATION_DEACTIVATION_PROBLEMS`: 'holdsStock' (P5.2) or
    * 'openDocument'. A purchase order that has not ended holds the warehouses it is delivered to
    * (P4.4), a stock adjustment that has not ended the one it puts right (P5.3), a draft opening balance
-   * the one it opens (P5.4), a draft goods receipt the one it brings goods to (P5.6), and a draft
-   * supplier return the one it takes them from (P5.7).
+   * the one it opens (P5.4), a draft goods receipt the one it brings goods to (P5.6), a draft supplier
+   * return the one it takes them from (P5.7), and a material request that has not ended the one it asks
+   * (P6.1).
    */
   ADMINISTRATION_DEACTIVATION_BLOCKED: 'ADMINISTRATION_DEACTIVATION_BLOCKED',
   /**
@@ -1020,8 +1022,8 @@ export const ErrorCodes = {
   ADMINISTRATION_INVALID_TRANSITION: 'ADMINISTRATION_INVALID_TRANSITION',
   /**
    * 422 — the act is defined from this status, but a rule refuses it; nothing was written. One
-   * detail per failed rule, `field` and `code` naming it. On a purchase request's, an RFQ's or a
-   * purchase order's create:
+   * detail per failed rule, `field` and `code` naming it. On a purchase request's, a material request's,
+   * an RFQ's or a purchase order's create:
    * 'requester' with 'noEmployee' (the login names no employee), 'unplaced' (no branch or no
    * department, or only a closed one) or 'placementMismatch' (the employee's branch is not their
    * department copy's). On a draft's edit: 'lines.<i>.lineId' with 'unknownLine'. On a submission,
@@ -1076,7 +1078,8 @@ export const ErrorCodes = {
    * `ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS`. On the posting of an opening balance or of an
    * adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store keeps). On the print of a
    * goods receipt, a supplier return or a stock adjustment, 'status' with 'notAvailable' (a paper it does
-   * not have).
+   * not have). On a material request's create or draft edit, one of
+   * `ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS`, as listed there.
    * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
@@ -1133,7 +1136,7 @@ export const ErrorCodes = {
    * §2.3.4), or once stock of it has moved; nothing was written. For a line it is a hint read before
    * the write, and a posting is the binding guard. One detail per lock, `field` 'unitId', `code` one
    * of `ADMINISTRATION_ITEM_UNIT_LOCKS`: 'purchaseRequestLine', 'rfqLine' (P3.2), 'purchaseOrderLine'
-   * (P4.4) or 'stockMovement' (P5.2).
+   * (P4.4), 'materialRequestLine' (P6.1) or 'stockMovement' (P5.2).
    */
   ADMINISTRATION_ITEM_UNIT_LOCKED: 'ADMINISTRATION_ITEM_UNIT_LOCKED',
   /**
@@ -1177,8 +1180,8 @@ export const ErrorCodes = {
   /**
    * 409 — an item's unit is no longer the one its line was written in, so the quantity would mean
    * something else (design §2.3.4). One detail per line, `field` 'lines.<i>.itemId', `code`
-   * 'unitChanged'. An opening's or an adjustment's line is written again in the new unit; a receipt's
-   * comes from its order. A save answers it too, of a line sent in a unit that is neither.
+   * 'unitChanged'. An opening's, an adjustment's or a material request's line is written again in the new
+   * unit; a receipt's comes from its order. A save answers it too, of a line sent in a unit that is neither.
    */
   ADMINISTRATION_ITEM_UNIT_CHANGED: 'ADMINISTRATION_ITEM_UNIT_CHANGED',
   /**

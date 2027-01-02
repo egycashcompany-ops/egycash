@@ -578,6 +578,25 @@ describe('the supplier return’s realtime row', () => {
   });
 });
 
+// P6.1: the material requests' topic (P6 plan §10.1), before they have a screen.
+describe('the material request’s realtime row', () => {
+  const requests = [...administrationKeys.materialRequests];
+
+  it('refetches the requests, and what senior management decides', () => {
+    expect(keysForTopic('administration.materialRequest')).toEqual([
+      requests,
+      ['executive', 'decisions'],
+    ]);
+  });
+
+  it('is reached by no other topic', () => {
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(requests)),
+    );
+    expect(reaching).toEqual(['administration.materialRequest']);
+  });
+});
+
 // P5.W6a: its document's topic says a copy filed or taken off, so its write re-reads what the document's
 // other acts do, and a copy that is not there says that the record has moved on.
 describe('the signed copy of a warehouse’s paper', () => {

@@ -4,7 +4,8 @@
 // held after every case. `administration-stock-adjustments.spec.ts` has the draft and its record,
 // `administration-stock-adjustment-decisions.spec.ts` what is submitted, decided and posted, and
 // `administration-stock-adjustment-notices.spec.ts` whom it tells, its daily task and senior management's
-// page (P5.11a). `opening-balance-world.ts` builds the openings' own over it (P5.4).
+// page (P5.11a). `opening-balance-world.ts` builds the openings' own over it (P5.4), and
+// `material-request-world.ts` the requests that the stores are asked by (P6.1).
 import { Types } from 'mongoose';
 import request from 'supertest';
 import { expect } from 'vitest';
@@ -394,6 +395,7 @@ const HOOKS: readonly AdministrationHookPoint[] = [
   'stockAdjustment.return.beforeWrite',
   'stockAdjustment.signedCopy.beforeWrite',
   'stockAdjustment.cancel.beforeWrite',
+  'materialRequest.cancel.beforeWrite',
   'openingBalance.post.beforeWrite',
   'goodsReceipt.post.beforeWrite',
 ];

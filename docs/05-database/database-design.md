@@ -884,11 +884,12 @@ Their indexes are built at boot (`modules/executive/executive-indexes.ts`), in e
   the day it was written.
 - `{ subjectId: 1, createdAt: -1 }`.
 
-## 4D. Administrative Affairs — purchase orders and the stock ledger
+## 4D. Administrative Affairs — purchase orders, the stock ledger and material requests
 
-Module `administration` ([design](../12-planning/administration-module-design.md) §2.5; the fields one
-by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6 and
-[Phase 5](../12-planning/administration-module-phase-5.md) §6;
+Module `administration` ([design](../12-planning/administration-module-design.md) §2.5, §2.6; the fields one
+by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6,
+[Phase 5](../12-planning/administration-module-phase-5.md) §6 and
+[Phase 6](../12-planning/administration-module-phase-6.md) §6;
 [ADR-050](../03-decisions/ADR-050-stock-is-a-movement-ledger-owned-by-warehouses.md)). Its collections are
 prefixed `administration_` and their indexes are built at boot
 (`modules/administration/administration-indexes.ts`), in every environment.
@@ -1078,6 +1079,35 @@ prefixed `administration_` and their indexes are built at boot
 - `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the first
   submission. `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }`
   what was posted in a store.
+
+### administration_material_requests
+```
+{ number: 'MR-YYYY-NNNNNN'|null, businessDate|null,
+  status: draft|pendingApproval|approved|closed|rejected|cancelled, issueStatus: notIssued|partiallyIssued|fullyIssued,
+  branchId, branch (snapshot), departmentId, requesterUserId, requesterEmployeeId, requesterName, requester (snapshot),
+  warehouseId, warehouse (snapshot), notes|null,
+  lines: [{ _id, itemId, itemCode, itemName, unitId, unitName|null, qty, issuedQty, cancelledQty, notes|null }],
+  attachments: [{ attachmentId, fileId, categoryKey, label, fileName, mime, size, addedByUserId, addedAt }],
+  approvalRequestType|null, approvalWorkflowId|null, approvalChainShape, approvalSteps, approvalRounds,
+  submittedAt|null, …, cancelledAt|null, cancelledByUserId|null, cancelReason|null,
+  remainderCancelledAt|null, remainderCancelledByUserId|null, remainderCancelReason|null,
+  remainderCancelledAs: department|keeper|null, closedAt|null, + base fields }
+```
+- What a department asks a store of its own branch for. It says what is needed and moves no stock. Since P6.1 a request
+  is written, edited and cancelled as a draft; what its submission, its decision and its issue write is in the
+  collection already, null, empty or zero, until the slices that write it.
+- `branchId` and `departmentId` are where its requester worked when they wrote it, the department as that branch's copy
+  of it: the two scope fields. They and `requesterUserId` never change. The names beside them, the store's, the
+  items' and the requester's are copied again by each edit.
+- A line is of an item kept in stock, and an item may stand on several lines, so a line's `_id` is what an edit keeps it
+  by. `qty` is a whole number from 1, in the line's unit.
+- While a request stands, its items' units do not change; a cancelled draft lets go of them. A request that has not
+  ended holds its store from retiring.
+- The attachments change while it is a draft and never afterwards.
+- `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the first submission.
+  `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ departmentId: 1, status: 1 }` a department's;
+  `{ requesterUserId: 1, createdAt: -1 }` what one person asked for; `{ warehouseId: 1, status: 1, issueStatus: 1 }`
+  what asks a store; `{ status: 1, issueStatus: 1 }` the company's.
 
 ## 4E. Marketing and Contracts — clients, lists, the branches' areas, contracts and prices
 

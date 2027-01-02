@@ -281,6 +281,26 @@ describe('the feature graph inside the module (§3.6)', () => {
     expect([...new Set(importers)].sort()).toEqual(['', 'reports']);
   });
 
+  it('`material-requests` imports its items, its requester and its store, and nothing of `procurement`; and nothing imports it but the root (P6 plan §1.3, §12.3)', () => {
+    const REQUESTS = 'warehouses/material-requests';
+    const imported = new Set(
+      internal
+        .filter((entry) => entry.from === REQUESTS && entry.to !== REQUESTS)
+        .map((entry) => entry.to),
+    );
+    expect([...imported].sort()).toEqual([
+      '',
+      'catalog/items',
+      'people',
+      'shared',
+      'warehouses/warehouses',
+    ]);
+    const importers = internal
+      .filter((entry) => entry.to === REQUESTS && entry.from !== REQUESTS)
+      .map((entry) => entry.from);
+    expect([...new Set(importers)]).toEqual(['']);
+  });
+
   it('`reports` imports the ledger, the documents that move it, and those that a receipt moves; and nothing imports it but the root (P5 plan §2.2, §6.12, §7.15)', () => {
     const REPORTS = 'reports';
     const imported = new Set(

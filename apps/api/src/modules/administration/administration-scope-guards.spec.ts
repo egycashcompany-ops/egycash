@@ -16,8 +16,8 @@
 // here, with the service that must read through it and the department the row names but never
 // narrows by (§7.7).
 //
-// Documents filed on a department copy (the purchase request, P2.2) are read by the base
-// repository over three fields — the branch, the department copy and the requester (§7.1) — with
+// Documents filed on a department copy (the purchase request, P2.2; the material request, P6.1) are
+// read by the base repository over three fields — the branch, the department copy and the requester (§7.1) — with
 // one override: a `section` grant reads as `own`, since a request carries no section and the base
 // would answer that grant with the whole organization (§7.3, RK-15).
 //
@@ -155,6 +155,14 @@ const REPOSITORIES = [
     options: "{ branchField: 'branchId' }",
   },
   {
+    file: 'warehouses/material-requests/material-request.repository.ts',
+    collection: 'administration_material_requests',
+    model: 'AdministrationMaterialRequestModel',
+    kind: 'document',
+    options:
+      "{ branchField: 'branchId', departmentField: 'departmentId', ownerUserField: 'requesterUserId', }",
+  },
+  {
     file: 'warehouses/warehouses/warehouse.repository.ts',
     collection: 'administration_warehouses',
     model: 'AdministrationWarehouseModel',
@@ -166,7 +174,8 @@ const REPOSITORIES = [
 /**
  * §7.7: every model that stamps `departmentId` either declares it as a scope axis or is listed
  * here as reference-only, with its reason. None declared it in Phase 1; the purchase request does
- * (P2.2), and its requester's snapshot carries one more, reference-only.
+ * (P2.2) and so does the material request (P6.1), and their requester's snapshot carries one more,
+ * reference-only.
  */
 const REFERENCE_ONLY_DEPARTMENTS = [
   {
@@ -188,6 +197,10 @@ const DEPARTMENT_AXES = [
   {
     model: 'procurement/purchase-requests/purchase-request.model.ts',
     why: 'a request is filed on its requester’s department copy, and a department reader reads that copy',
+  },
+  {
+    model: 'warehouses/material-requests/material-request.model.ts',
+    why: 'filed as a purchase request is, for it walks the same road (P6 plan §9.3)',
   },
 ] as const;
 
@@ -492,9 +505,27 @@ describe('the integrity report is of the whole company (P5 plan §7.15)', () => 
 
 describe('documents of a department copy (§7.1, §7.3; P2.2)', () => {
   const documents = REPOSITORIES.filter((row) => row.kind === 'document');
+  /**
+   * How each reads one record: a purchase request under each key that opens it in turn. A material
+   * request's approver comes with its decision, and until then `.view` alone opens one (P6.1).
+   */
+  const RECORD_READ: Record<string, RegExp> = {
+    administration_purchase_requests:
+      /for \(const key of \[VIEW, APPROVE\]\) \{\s*if \(!hasPermission\(ctx, key\)\) continue;\s*const doc = await repository\.findById\(id, scopeSelector\(ctx, key\)\);/,
+    administration_material_requests:
+      /return hasPermission\(ctx, VIEW\) \? repository\.findById\(id, scopeSelector\(ctx, VIEW\)\) : null;/,
+  };
+  /** Where each asks its `.create` key of the place it files in: a material request beside its stores. */
+  const FILED_BY: Record<string, string> = {
+    administration_purchase_requests: 'procurement/purchase-requests/purchase-request.service.ts',
+    administration_material_requests: 'warehouses/material-requests/material-request-warehouses.ts',
+  };
 
-  it('there is one so far — the purchase request', () => {
-    expect(documents.map((row) => row.collection)).toEqual(['administration_purchase_requests']);
+  it('there are two — what a department asks to buy, and what it asks a store for', () => {
+    expect(documents.map((row) => row.collection)).toEqual([
+      'administration_purchase_requests',
+      'administration_material_requests',
+    ]);
   });
 
   it.each(documents)(
@@ -516,15 +547,15 @@ describe('documents of a department copy (§7.1, §7.3; P2.2)', () => {
     expect(service).not.toContain('widestScopeSelector');
     // The register under `.view`; the record under each held key in turn; the edit under `.edit`.
     expect(service).toMatch(/const scope = scopeSelector\(ctx, VIEW\);/);
-    expect(service).toMatch(
-      /for \(const key of \[VIEW, APPROVE\]\) \{\s*if \(!hasPermission\(ctx, key\)\) continue;\s*const doc = await repository\.findById\(id, scopeSelector\(ctx, key\)\);/,
-    );
+    expect(service).toMatch(RECORD_READ[row.collection] ?? /^$/);
     expect(service).toMatch(
       /const scope = scopeSelector\(ctx, EDIT\);\s*const before = await repository\.findById\(id, scope\);/,
     );
     expect(service).toMatch(/version: input\.version,\s*scope,/);
     // Writes ask the key's coverage of the request's Unit — its branch AND its department copy.
-    expect(service).toContain('keyCoversUnit(ctx, CREATE, branchId, copyId)');
+    expect(read(FILED_BY[row.collection] ?? '')).toContain(
+      'keyCoversUnit(ctx, CREATE, branchId, copyId)',
+    );
     expect(service).toContain(
       'keyCoversUnit(ctx, EDIT, String(before.branchId), String(before.departmentId))',
     );

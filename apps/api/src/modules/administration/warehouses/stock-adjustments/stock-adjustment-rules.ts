@@ -19,6 +19,7 @@ import {
 import { AppError, InternalError } from '../../../../shared/errors';
 import { judgeChainAct, type ViewerPlace } from '../../shared/chain-acts';
 import { availableActions, findTransition } from '../../shared/lifecycle';
+import { stockLinesRefusal, type SentStockLine } from '../../shared/refusals';
 import { type PairFacts } from '../../shared/separation-of-duties';
 // `import type`: the ledger's index and the model load the database, and nothing here asks it.
 import type { StockLeg, StockSource } from '../stock/index';
@@ -40,14 +41,6 @@ export const invalidTransition = (status: AdministrationStockAdjustmentStatus): 
   });
 };
 
-/** What a line of a create or an edit is judged by. */
-export interface SentAdjustmentLine {
-  /** The stored line it says it keeps; undefined for a new one. */
-  lineId?: string | undefined;
-  /** Whether a store keeps its item at all (OD-08 A). */
-  stockTracked: boolean;
-}
-
 /** One failed rule, typed by the contract's vocabulary: a code the web cannot read does not compile. */
 interface AdjustmentProblem {
   field: string;
@@ -62,29 +55,16 @@ const blockedBy = (problems: readonly AdjustmentProblem[], message: string): App
         details: problems.map(({ field, code }) => ({ field, code, message })),
       });
 
-/**
- * 422 `ADMINISTRATION_TRANSITION_BLOCKED`, or null: why the lines a draft sends may not stand, every
- * failed rule at once. A line keeps a line of this draft, once, or is new; and it names an item that a
- * store keeps. One item on several lines is no fault, for one entry can put right several causes.
- */
+/** Why the lines a draft sends may not stand, every failed rule at once, or null. */
 export const draftRefusal = (
-  lines: readonly SentAdjustmentLine[],
+  lines: readonly SentStockLine[],
   storedLineIds: ReadonlySet<string>,
-): AppError | null => {
-  const kept = new Set<string>();
-  const problems = lines.flatMap(({ lineId, stockTracked }, i): AdjustmentProblem[] => {
-    const at = `lines.${String(i)}`;
-    const found: AdjustmentProblem[] = [];
-    if (lineId !== undefined) {
-      if (!storedLineIds.has(lineId)) found.push({ field: `${at}.lineId`, code: 'unknownLine' });
-      else if (kept.has(lineId)) found.push({ field: `${at}.lineId`, code: 'duplicateLine' });
-      kept.add(lineId);
-    }
-    if (!stockTracked) found.push({ field: `${at}.itemId`, code: 'notStocked' });
-    return found;
-  });
-  return blockedBy(problems, 'a stock adjustment names stock items, each line of it once');
-};
+): AppError | null =>
+  stockLinesRefusal(
+    lines,
+    storedLineIds,
+    'a stock adjustment names stock items, each line of it once',
+  );
 
 /** What a line is judged by when its draft is submitted. */
 export interface SubmittedAdjustmentLine {

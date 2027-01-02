@@ -2122,7 +2122,8 @@ describe('the page’s key, out of self-service (design §15)', () => {
   it('choosing the clerk’s department gives them the page, by the setting’s own event', async () => {
     await chooseItDepartments([deptA1, deptA2, deptB1, deptA3]);
     await vi.waitFor(async () => expect(await isMember(clerk.id)).toBe(true), 5000);
-    expect((await as(clerk.token).get('')).status).toBe(200);
+    // The grant is written a moment before the clerk's permissions are read anew.
+    await vi.waitFor(async () => expect((await as(clerk.token).get('')).status).toBe(200), 5000);
     await chooseItDepartments([deptA1, deptA2, deptB1]);
     await vi.waitFor(async () => expect(await isMember(clerk.id)).toBe(false), 5000);
   });

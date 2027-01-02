@@ -21,7 +21,9 @@
 // record says what is left to return of its receipt. The return topic reaches `goodsReceipts` in turn,
 // where a receipt's record names what went back of it, and `purchaseOrders`, whose lines may bring it again.
 // What a receipt has left to return sits under `goodsReceipts` (P5.W4): it says what a return would do to
-// the order, and the order's topic does not reach `supplierReturns`.
+// the order, and the order's topic does not reach `supplierReturns`. `materialRequests` is for the
+// material-request topic alone (P6.1): each one keeps its store's names and its items' as its last save
+// copied them.
 import { type AdministrationWritableWarehouseDocument } from '@ecms/contracts';
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
@@ -58,6 +60,8 @@ export const administrationKeys = {
   goodsReceipts: featureKey(ADMINISTRATION_MODULE, 'goodsReceipts'),
   /** The supplier returns' register and each one's record (P5.7, P5.W4). */
   supplierReturns: featureKey(ADMINISTRATION_MODULE, 'supplierReturns'),
+  /** The material requests' register and each one's record (P6.1). */
+  materialRequests: featureKey(ADMINISTRATION_MODULE, 'materialRequests'),
 } as const;
 
 /** One page of a catalogs tab — `kind` keeps the two tabs apart. */

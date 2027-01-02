@@ -17,10 +17,13 @@ import {
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
   type AdministrationLineUnitDto,
+  type AdministrationMaterialRequestDetailDto,
+  type AdministrationMaterialRequestDto,
   type AdministrationOpeningBalanceDetailDto,
   type AdministrationOpeningBalanceDto,
   type AdministrationPersonDto,
   type AdministrationPolicyChainDto,
+  type AdministrationPersonCopyDto,
   type AdministrationProcurementPolicyDto,
   type AdministrationPurchaseOrderAwaitingDecisionDto,
   type AdministrationPurchaseOrderAwardDto,
@@ -113,12 +116,15 @@ import {
   type AdministrationApprovalRoundSub,
 } from './shared/approval-trail';
 import { type AdministrationAttachmentSub } from './shared/file-link';
+import { type AdministrationRequesterSnap } from './shared/snapshot-schemas';
 import { signedCopyIsStale } from './warehouses/stock-adjustments/stock-adjustment-rules';
 // `import type`: each service loads what loads this file.
 import type { ReceivableOrder } from './warehouses/goods-receipts/goods-receipt-receivable';
 import type { AdministrationGoodsReceiptDoc } from './warehouses/goods-receipts/goods-receipt.model';
 import type { ReturnableReceipt } from './warehouses/goods-receipts/goods-receipt-returnable';
 import type { GoodsReceiptRecord } from './warehouses/goods-receipts/goods-receipt.service';
+import type { AdministrationMaterialRequestDoc } from './warehouses/material-requests/material-request.model';
+import type { MaterialRequestRecord } from './warehouses/material-requests/material-request.service';
 import type { AdministrationOpeningBalanceDoc } from './warehouses/opening-balances/opening-balance.model';
 import type { OpeningBalanceRecord } from './warehouses/opening-balances/opening-balance.service';
 import type { AdministrationStockAdjustmentDoc } from './warehouses/stock-adjustments/stock-adjustment.model';
@@ -421,6 +427,18 @@ const toAttachmentDto = (
   scanStatus: scanStates.get(String(entry.fileId)) ?? null,
 });
 
+/** What a request keeps of its requester beside their name, as HR had it when it was last saved. */
+const requesterCopyOf = ({
+  requester,
+}: {
+  requester: AdministrationRequesterSnap;
+}): AdministrationPersonCopyDto => ({
+  employeeCode: requester.employeeCode ?? null,
+  jobTitle: requester.jobTitle ?? null,
+  departmentId: idOrNull(requester.departmentId),
+  departmentName: requester.departmentName ?? null,
+});
+
 /** The rounds a return archived, as stored. */
 const approvalRoundsOf = ({
   approvalRounds,
@@ -452,12 +470,7 @@ export const toAdministrationPurchaseRequestDetailDto = (
   justification: doc.justification,
   notes: doc.notes,
   businessDate: dayOrNull(doc.businessDate),
-  requester: {
-    employeeCode: doc.requester.employeeCode ?? null,
-    jobTitle: doc.requester.jobTitle ?? null,
-    departmentId: idOrNull(doc.requester.departmentId),
-    departmentName: doc.requester.departmentName ?? null,
-  },
+  requester: requesterCopyOf(doc),
   lines: doc.lines.map((line) => ({
     lineId: String(line._id),
     itemId: String(line.itemId),
@@ -1526,6 +1539,74 @@ export const toAdministrationStockAdjustmentDetailDto = (
   returnReason: doc.returnReason,
   signedCopy: doc.signedCopy === null ? null : fileOf(doc.signedCopy, signedCopyScan),
   signedCopyStale: signedCopyIsStale(doc),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  cancelReason: doc.cancelReason,
+  availableActions: actions,
+});
+
+// ── Material requests (P6 plan §6.6) ────────────────────────────────────────
+
+/** A row of the register, the store as the request last copied it, in the request's own branch. */
+export const toAdministrationMaterialRequestDto = (
+  doc: AdministrationMaterialRequestDoc,
+): AdministrationMaterialRequestDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  issueStatus: doc.issueStatus,
+  warehouse: {
+    warehouseId: String(doc.warehouseId),
+    code: doc.warehouse.code,
+    name: doc.warehouse.name,
+    branchName: doc.branch.name,
+  },
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  departmentId: String(doc.departmentId),
+  departmentName: doc.requester.departmentName ?? null,
+  requesterUserId: String(doc.requesterUserId),
+  requesterName: doc.requesterName,
+  lineCount: doc.lines.length,
+  submittedAt: isoOrNull(doc.submittedAt),
+  createdAt: iso(doc.createdAt),
+  version: doc.__v,
+});
+
+/**
+ * The record: the row, the request's note, its requester as HR had them, its lines, each of a draft with
+ * the unit its item is counted in now, where the line's is another, and whether the item has retired since,
+ * its files with their scan states, how it was cancelled, and `actions`, the server's answer for this
+ * reader of what they may do now.
+ */
+export const toAdministrationMaterialRequestDetailDto = (
+  doc: AdministrationMaterialRequestDoc,
+  {
+    units,
+    retired,
+    scanStates,
+  }: MaterialRequestRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
+  actions: AdministrationAvailableActionDto[],
+): AdministrationMaterialRequestDetailDto => ({
+  ...toAdministrationMaterialRequestDto(doc),
+  notes: doc.notes,
+  businessDate: dayOrNull(doc.businessDate),
+  requester: requesterCopyOf(doc),
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    qty: line.qty,
+    issuedQty: line.issuedQty,
+    cancelledQty: line.cancelledQty,
+    notes: line.notes,
+    unitNow: unitSince(line, units),
+    itemInactive: retired?.has(String(line.itemId)) ?? false,
+  })),
+  attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,

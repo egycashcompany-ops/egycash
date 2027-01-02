@@ -154,6 +154,7 @@ describe('the yearly document numbers', () => {
       'openingBalance',
       'goodsReceipt',
       'supplierReturn',
+      'materialRequest',
     ]);
     expect(ADMINISTRATION_DOCUMENT_PREFIXES).toEqual({
       purchaseRequest: 'PR',
@@ -163,6 +164,7 @@ describe('the yearly document numbers', () => {
       openingBalance: 'OB',
       goodsReceipt: 'GRN',
       supplierReturn: 'SRN',
+      materialRequest: 'MR',
     });
     expect(ADMINISTRATION_DOCUMENT_DIGITS).toBe(6);
     expect(formatAdministrationNumber('purchaseRequest', 2026, 1)).toBe('PR-2026-000001');
@@ -223,6 +225,15 @@ describe('the yearly document numbers', () => {
     expect(formatAdministrationNumber('supplierReturn', 2026, 1)).toBe('SRN-2026-000001');
     expect(parseAdministrationNumber('SRN-2026-000001')).toEqual({
       kind: 'supplierReturn',
+      year: 2026,
+      seq: 1,
+    });
+  });
+
+  it('numbers a material request «MR-2026-000001», and reads it as one (P6.1)', () => {
+    expect(formatAdministrationNumber('materialRequest', 2026, 1)).toBe('MR-2026-000001');
+    expect(parseAdministrationNumber('MR-2026-000001')).toEqual({
+      kind: 'materialRequest',
       year: 2026,
       seq: 1,
     });
@@ -467,13 +478,14 @@ describe('what every document shares (P2.2)', () => {
     expect(ADMINISTRATION_MAX_DOCUMENT_LINES).toBe(100);
   });
 
-  it('names what locks an item’s unit: the line of a purchase request, an RFQ or an order, and a stock movement', () => {
+  it('names what locks an item’s unit: the line of a purchase request, an RFQ, an order or a material request, and a stock movement', () => {
     // The detail codes of ADMINISTRATION_ITEM_UNIT_LOCKED, read in this order by the item edit. The
     // documents that move stock are answered for by the movement each of them writes (P5.2).
     expect([...ADMINISTRATION_ITEM_UNIT_LOCKS]).toEqual([
       'purchaseRequestLine',
       'rfqLine',
       'purchaseOrderLine',
+      'materialRequestLine',
       'stockMovement',
     ]);
   });

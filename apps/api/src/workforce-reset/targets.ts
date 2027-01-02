@@ -387,6 +387,12 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
     action: 'keep',
     why: 'what a store gave back of a goods receipt, which the ledger’s movements cite',
   },
+  // A material request names its requester, and says what a department asked a store for and who agreed to
+  // it: what the store gives out cites it. HR's permanent delete rewrites the name.
+  administration_material_requests: {
+    action: 'keep',
+    why: 'what a department asked a store for, which the goods given out cite',
+  },
 
   // Compliance and Risks (`compliance-files-design.md` §4.3). A folder is the department's own shelf:
   // its viewers only say who may open it, like a status officers group's lists — a viewer who is

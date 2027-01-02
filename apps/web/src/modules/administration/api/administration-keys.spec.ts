@@ -485,6 +485,7 @@ describe('the module’s query keys', () => {
       openingBalances: ['administration', 'openingBalances'],
       goodsReceipts: ['administration', 'goodsReceipts'],
       supplierReturns: ['administration', 'supplierReturns'],
+      materialRequests: ['administration', 'materialRequests'],
     });
   });
 });

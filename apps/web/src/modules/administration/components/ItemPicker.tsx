@@ -42,6 +42,7 @@ export const ITEM_PICKER_GRANTS = [
   'administrationPurchaseRequest.create',
   'administrationStockAdjustment.create',
   'administrationStock.openBalance',
+  'administrationMaterialRequest.create',
 ] as const;
 
 /** What the box may offer: each its own search, and what it says when nothing matches. */

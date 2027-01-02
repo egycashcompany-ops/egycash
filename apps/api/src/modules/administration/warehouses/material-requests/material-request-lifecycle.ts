@@ -1,0 +1,117 @@
+// The material request's state machine (P6 plan §7.2) — PURE: no database, no clock, no request. Its nine
+// rows are the purchase request's, under this document's own keys, and they ship whole with the draft, so
+// that each later slice reads one table.
+//
+//   — → draft ──submit──▶ pendingApproval ──decide──▶ approved ──(system)──▶ closed
+//        ▲  │                  │  │                      │
+//        │  └──cancel─▶ cancelled ◀──cancel───────────────┘
+//        └────return───────────┘  └──decide──▶ rejected
+//
+// Nothing leaves `rejected`, `cancelled` or `closed`: goods that come back never open a request again. What
+// is left of an approved request is cancelled in place, which closes it when nothing remains.
+import { type AdministrationMaterialRequestStatus } from '@ecms/contracts';
+import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
+import { type ActDef, type TransitionTable } from '../../shared/lifecycle';
+
+/** The table's actions: the dispatch keys, and the audit's mapping. */
+export type MaterialRequestAction = 'create' | 'submit' | 'decide' | 'return' | 'cancel' | 'close';
+
+const VIEW = 'administrationMaterialRequest.view';
+const CREATE = 'administrationMaterialRequest.create';
+const EDIT = 'administrationMaterialRequest.edit';
+const APPROVE = 'administrationMaterialRequest.approve';
+const CANCEL = 'administrationMaterialRequest.cancel';
+
+/** The nine rows, in the plan's order. */
+export const MATERIAL_REQUEST_TRANSITIONS: TransitionTable<
+  AdministrationMaterialRequestStatus,
+  MaterialRequestAction
+> = [
+  { action: 'create', from: null, to: 'draft', permission: CREATE },
+  {
+    action: 'submit',
+    from: 'draft',
+    to: 'pendingApproval',
+    permission: CREATE,
+    stamps: 'submitted',
+  },
+  {
+    action: 'decide',
+    from: 'pendingApproval',
+    to: 'approved',
+    permission: APPROVE,
+    substitute: APPROVAL_OVERRIDE,
+    stamps: 'approved',
+    settledByApproval: true,
+  },
+  {
+    action: 'decide',
+    from: 'pendingApproval',
+    to: 'rejected',
+    permission: APPROVE,
+    substitute: APPROVAL_OVERRIDE,
+    stamps: 'rejected',
+    requiresReason: true,
+    settledByApproval: true,
+  },
+  {
+    action: 'return',
+    from: 'pendingApproval',
+    to: 'draft',
+    permission: APPROVE,
+    substitute: APPROVAL_OVERRIDE,
+    stamps: 'returned',
+    requiresReason: true,
+  },
+  // A draft's cancel needs its reason only once it carries a number (`reasonRequired`).
+  {
+    action: 'cancel',
+    from: 'draft',
+    to: 'cancelled',
+    permission: CANCEL,
+    stamps: 'cancelled',
+    ownWithdrawal: true,
+  },
+  {
+    action: 'cancel',
+    from: 'pendingApproval',
+    to: 'cancelled',
+    permission: CANCEL,
+    stamps: 'cancelled',
+    requiresReason: true,
+    ownWithdrawal: true,
+  },
+  {
+    action: 'cancel',
+    from: 'approved',
+    to: 'cancelled',
+    permission: CANCEL,
+    stamps: 'cancelled',
+    requiresReason: true,
+  },
+  // Inside the act that settles the last of it: an issue, or the cancel of what is left.
+  {
+    action: 'close',
+    from: 'approved',
+    to: 'closed',
+    permission: null,
+    system: true,
+    stamps: 'closed',
+  },
+];
+
+/**
+ * The acts a record offers, each with the statuses it starts from. Each joins with the slice that ships its
+ * route, and a cancel's statuses with what may take a request to them: a draft's alone today.
+ */
+export const MATERIAL_REQUEST_ACTS: readonly ActDef<
+  AdministrationMaterialRequestStatus,
+  'edit' | 'cancel' | 'withdraw'
+>[] = [
+  { key: 'edit', from: ['draft'] },
+  { key: 'cancel', from: ['draft'] },
+  { key: 'withdraw', from: ['draft'] },
+];
+
+/** The key each act of the record runs under — the key `availableActions` names. */
+export const MATERIAL_REQUEST_ACT_KEYS = { edit: EDIT, cancel: CANCEL, withdraw: VIEW } as const;

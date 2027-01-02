@@ -21079,7 +21079,7 @@ const en: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'A new warehouse is filed under the top bar’s branch — choose that branch here, or change it in the top bar.',
   'administration.refusals.unitLocked':
-    'A purchase request, a request for quotation or a purchase order already names this item in its saved unit, or stock of it has moved — choose that unit again, or close without saving.',
+    'A purchase request, a request for quotation, a purchase order or a material request already names this item in its saved unit, or stock of it has moved — choose that unit again, or close without saving.',
   'administration.refusals.kindLocked':
     'Stock of this item has moved, so it stays a stock item — tick this box again, or close without saving.',
   // The supplier register and record (P1b.W): the parties the company buys from, their contacts and
@@ -44458,7 +44458,7 @@ const ar: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'يُسجَّل المخزن الجديد تحت فرع الشريط العلوي — اختر ذلك الفرع هنا، أو غيِّره من الشريط العلوي.',
   'administration.refusals.unitLocked':
-    'هذا الصنف مذكور بوحدته المحفوظة في بند من طلب شراء أو طلب عروض أسعار أو أمر شراء، أو له حركة في المخزون — أعد اختيار تلك الوحدة، أو أغلق النافذة دون حفظ.',
+    'هذا الصنف مذكور بوحدته المحفوظة في بند من طلب شراء أو طلب عروض أسعار أو أمر شراء أو طلب صرف، أو له حركة في المخزون — أعد اختيار تلك الوحدة، أو أغلق النافذة دون حفظ.',
   'administration.refusals.kindLocked':
     'لهذا الصنف حركة في المخزون، فيبقى صنفًا مخزنيًا — حدِّد هذه الخانة من جديد، أو أغلق النافذة دون حفظ.',
   // سجل الموردين وصفحة المورد (P1b.W).

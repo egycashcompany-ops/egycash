@@ -22779,10 +22779,10 @@ const en: Record<string, string> = {
   'administration.stockIssues.editor.linesHint':
     'Leave a line empty when none of it is issued: it is not saved.',
   'administration.stockIssues.editor.recipientHint':
-    'Whoever asked for these goods has left, or is outside your permission — choose who takes them.',
+    'Whoever asked for these goods has left, or is outside your permission’s reach or the branch chosen in the top bar — choose who takes them.',
   'administration.stockIssues.editor.recordUnknown':
     'The server did not confirm the save, so this stock issue may have been saved. Look at the stock issues before saving again.',
-  'administration.stockIssues.editor.drafts': 'This material request’s draft issues',
+  'administration.stockIssues.editor.drafts': 'This material request’s draft stock issues',
   'administration.stockIssues.editor.notEditable': 'This stock issue cannot be edited now',
   'administration.stockIssues.editor.movedOn':
     'This stock issue can no longer be edited: it is now “{{status}}”.',
@@ -46274,7 +46274,7 @@ const ar: Record<string, string> = {
   'administration.stockIssues.editor.linesHint':
     'اترك البند الذي لا يُصرف منه شيء فارغًا، فلا يُحفظ في الإذن.',
   'administration.stockIssues.editor.recipientHint':
-    'مقدم الطلب ترك العمل أو هو خارج صلاحيتك — اختر من يستلم الأصناف.',
+    'مقدم الطلب ترك العمل، أو هو خارج نطاق صلاحيتك أو خارج الفرع المختار في الشريط العلوي — اختر من يستلم الأصناف.',
   'administration.stockIssues.editor.recordUnknown':
     'لم يؤكد الخادم الحفظ، وربما حُفظ إذن الصرف هذا. راجع أذون الصرف قبل الحفظ مجددًا.',
   'administration.stockIssues.editor.drafts': 'مسودات أذون صرف هذا الطلب',

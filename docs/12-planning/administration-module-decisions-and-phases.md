@@ -8276,8 +8276,9 @@ Repository-wide findings outside this module are listed for the owner in
   record and by «تعديل إذن الصرف» on a draft's. No route, key or contract of the API changes. Where the code
   had to choose, or does other than the re-detail says:
   - *The cards are the request's lines,* as a supplier return's are its receipt's: what is left to issue, in the
-    server's order; then what the draft holds of lines with nothing left; then a line that a newer reading dropped, once
-    somebody typed on it. None is added and none is taken off, and one with neither a quantity nor a note is not sent.
+    server's order; then what the draft holds of lines with nothing left; then a line that a newer reading dropped, while
+    its card says anything, a quantity that the form filled in included. None is added and none is taken off, and one with
+    neither a quantity nor a note is not sent.
   - *A new issue is filled once,* from a reading that is not being asked again, for a kept one may be older than another
     issue of the request. What a later reading says stands under the boxes, and moves nothing in them. What the store
     does not hold at all opens empty.

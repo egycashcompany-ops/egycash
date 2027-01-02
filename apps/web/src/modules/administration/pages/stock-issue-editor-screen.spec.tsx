@@ -615,6 +615,8 @@ describe('who takes the goods', () => {
   it('starts as whoever asked, and as nobody, with a word of why, where the server names none', () => {
     const fresh = creating();
     expect(page.person).toMatchObject({ of: 'stockIssue', value: 'e-1', valueLabel: 'سمير عادل' });
+    // No label of a form names a picker, so its box is told whom it finds.
+    expect(page.person?.searchLabel).toBe(ar(`${P}.fields.recipient`));
     expect(underPerson(fresh)).toBeNull();
     afresh();
     const gone = (): string => creating({ left: { ...LEFT, requester: null } });
@@ -622,7 +624,7 @@ describe('who takes the goods', () => {
     expect(page.person).toMatchObject({ value: '', valueLabel: '' });
     expect(underPerson(html)).toEqual([
       'slate',
-      'مقدم الطلب ترك العمل أو هو خارج صلاحيتك — اختر من يستلم الأصناف.',
+      'مقدم الطلب ترك العمل، أو هو خارج نطاق صلاحيتك أو خارج الفرع المختار في الشريط العلوي — اختر من يستلم الأصناف.',
     ]);
     name('e-7', 'منى سمير (9910077)');
     expect(underPerson(gone())).toBeNull();
@@ -879,6 +881,11 @@ describe('a form once it is open', () => {
       await pressSave();
       expect(update).not.toHaveBeenCalled();
     }
+    // A form that is not saved any more says nothing of a reading that failed, and offers no retry of it.
+    afresh();
+    const unread = { left: 'unread', failing: [LEFT_AT], failure: crashed } as const;
+    expect(unreadOf(editing(DRAFT, unread))).not.toBeNull();
+    expect(unreadOf(editing(issuePosted(), unread))).toBeNull();
     afresh();
     editing();
     // The trail over the title names it as it is now: it took its number as it was posted.

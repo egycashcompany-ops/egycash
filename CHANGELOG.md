@@ -24,7 +24,6 @@ its entry here in the same PR.
     would refuse it.
   - Other drafts of the same request are named above the form. What was typed stays on the page when a save is refused,
     when it gets no answer, and when somebody else saved, posted or cancelled the draft meanwhile.
-  - The box that finds whoever takes the goods now says «إزالة الاسم», and not «إزالة أمين المخزن».
 - **Administrative Affairs: stock issues, on screen.** P6.W3a of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). They are read here, and a draft is cancelled;
   writing one and posting it come with the next parts, so the list stays empty until then. No ready-made role holds the

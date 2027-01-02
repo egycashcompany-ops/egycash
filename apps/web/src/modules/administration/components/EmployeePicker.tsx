@@ -65,6 +65,7 @@ export const EmployeePicker = ({
   valueLabel,
   onChange,
   error = false,
+  searchLabel,
 }: {
   /** The document whose form this is: whose keys open the box, and how far it reaches. */
   of: AdministrationPeopleDocument;
@@ -75,6 +76,8 @@ export const EmployeePicker = ({
   onChange: (employeeId: string, label: string) => void;
   /** The field around it carries a refusal: the chip says so in its colour too. */
   error?: boolean;
+  /** The search box's accessible name: whom it finds, for no label of a form names a picker. */
+  searchLabel?: string;
 }): JSX.Element => {
   const t = useT();
   const can = useCan();
@@ -86,6 +89,7 @@ export const EmployeePicker = ({
       valueLabel={valueLabel}
       onChange={onChange}
       error={error}
+      {...(searchLabel === undefined ? {} : { searchLabel })}
       allowed={allowed}
       useSearch={SEARCHES[of]}
       rowId={(person) => person.employeeId}

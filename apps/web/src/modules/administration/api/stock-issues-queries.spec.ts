@@ -106,6 +106,12 @@ describe('the reads', () => {
     },
   );
 
+  it('ask at once for what is left, whatever an earlier visit read: a new issue is filled from it once', () => {
+    // The client's own default would hand back a reading half a minute old, and no signal says it is.
+    expect(optionsOf(useIssuableLines('mr-1', true))).toMatchObject({ staleTime: 0 });
+    expect(optionsOf(useStockIssue('si-1'))).not.toHaveProperty('staleTime');
+  });
+
   it('ask for none without an id, nor while the page asks for none', () => {
     for (const hook of [
       useStockIssue(''),

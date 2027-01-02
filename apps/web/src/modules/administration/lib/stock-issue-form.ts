@@ -138,7 +138,8 @@ export const issueLineTyped = ({ qty, notes }: Pick<IssueLineForm, 'notes' | 'qt
 
 /**
  * The cards: what is left of the request as the server sent it, then what the draft holds of lines with
- * nothing left, then what was typed on a line that a fresh reading dropped, so that no typing goes with one.
+ * nothing left, then a line that a fresh reading dropped whose boxes say anything, filled in here or typed, so
+ * that nothing said goes with one.
  * `base` is the draft that the form stands on.
  */
 export const issueCards = (

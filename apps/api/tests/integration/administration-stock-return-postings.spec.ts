@@ -507,7 +507,7 @@ describe('a posting undone whole, or run again (P6 plan §7.7)', () => {
     expect(await numbersGiven()).toBe(given + 1);
     // The instant is of the attempt that stood.
     expect(Date.parse(done.postedAt ?? '')).toBeGreaterThanOrEqual(met);
-    expect(await cameIn(doc)).toHaveLength(1);
+    expect((await movementsOf(doc)).map(({ at }) => at.toISOString())).toEqual([done.postedAt]);
     expect(await onHandOf(of, 0)).toBe(1 + 1 + 2);
     expect((await issueStored(of)).lines[0]?.returnedQty).toBe(2);
     expect(heard.slice(from)).toHaveLength(1);

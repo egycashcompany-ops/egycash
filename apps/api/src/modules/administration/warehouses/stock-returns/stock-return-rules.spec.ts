@@ -1,7 +1,8 @@
 // The stock return's pure rules (P6 plan §4.2, §4.4, §7.7): each refusal of its own with its code and the field
 // it stands at; what it keeps of its issue, and what its lines copy of the issue's; what its posting hands to
-// that issue and to the ledger; how it is told to its issue; and what a record offers a reader, by the key they hold and where it writes. What the issue refuses
-// of the lines is the issues' own `returningProblems`, tested with them.
+// that issue and to the ledger; how it is told to its issue; and what a record offers a reader, by the key they
+// hold and where it writes. What the issue refuses of the lines is the issues' own `returningProblems`, tested
+// with them.
 import {
   ADMINISTRATION_POSTING_STATUSES,
   ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS,

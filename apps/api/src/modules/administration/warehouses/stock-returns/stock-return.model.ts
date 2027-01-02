@@ -8,9 +8,9 @@
 // and the returner's are reference-only: no selector scopes by either.
 //
 // SNAPSHOTS, NOT LOOKUPS (design §2.1). The store is copied, and rewritten from live data on every draft save;
-// the returner is copied as the save that names them finds them in HR. A line's item and its unit are the
-// ISSUE'S line, whatever the item has become since: what went out is what comes back. From the posting all of
-// it is frozen.
+// the returner is copied as the save that names them finds them in HR, and again as the posting does. A line's
+// item and its unit are the ISSUE'S line, whatever the item has become since: what went out is what comes back.
+// From the posting all of it is frozen.
 import { Schema, model, type Types } from 'mongoose';
 import {
   ADMINISTRATION_POSTING_STATUSES,

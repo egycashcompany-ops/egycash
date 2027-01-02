@@ -70,8 +70,8 @@ export const itemCardExportColumns = ({
     cell: ofMovement((movement, locale) => {
       const of = suppliers.get(String(movement.source.docId));
       if (of !== undefined) return of.supplier.name[locale];
-      // Why goods went back is not whom they went back to.
-      if (movement.kind === 'supplierReturn') return '';
+      // Why goods went back, or came back, is not whom they went to or came from.
+      if (movement.kind === 'supplierReturn' || movement.kind === 'issueReturn') return '';
       return [reasonWord(movement, locale), movement.reason ?? '']
         .filter((words) => words !== '')
         .join(': ');

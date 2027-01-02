@@ -8121,11 +8121,15 @@ Repository-wide findings outside this module are listed for the owner in
   - *A return tells nobody and sends no minimum,* for it brings goods in. Its kind joins the documents that
     `administration.item.belowMin` may name all the same, whose list follows the stock's documents.
   - *What moves one item stands in two rows of four above the movements,* `StockMovementsPage`, where six kinds stood in
-    one: the strip has room for six, and P6.5 makes the kinds eight.
+    one: the strip has room for six, and P6.5 makes the kinds eight. The second row costs 60 px, so the page's frame
+    scrolls on a window of 1366 or 1024 by 768 too, and no longer only on one of 1280 by 720 (P5.W1a).
   - *Until later slices:* a return's line gives its reason in no words on the page (P6.W4a), though in the file it does;
     the integrity report names a return by its movement's word, and as text, until it has a paper and a page (P6.6,
     P6.W4a); the item's card says nothing of the other side of a return (P6.5), before which no movement of one exists.
-  - *Files §13 did not name:* `shared/test-hooks.ts` and `pages/StockMovementsPage.tsx`.
+  - *Files §13 did not give this slice:* `pages/StockMovementsPage.tsx`; `stock-issues/stock-issue-audit.ts`, the one
+    signal of an issue and its request; `stock-issue-returnable.ts`, whose two reads moved to `-returning.ts`; a comment
+    of `shared/line-moves.ts`; and the item card's other party, `reports/card-export.ts` and `lib/stock-card-view.ts`,
+    where why goods came back stood as whom they came from.
   - *Rollback* (RK-30): revert the change while no return is posted, which none can be before P6.5 is merged. Once one
     is, its movements are of a kind that the older code does not know.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which

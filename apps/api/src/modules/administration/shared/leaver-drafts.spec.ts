@@ -16,6 +16,7 @@ vi.mock('../../../infrastructure/logging/logger', () => ({
 const { cancelLeaversDrafts, leaverDraftsOf } = await import('./leaver-drafts');
 
 const LEFT = '64a0000000000000000000e1';
+const LEFT_TOO = '64a0000000000000000000e3';
 const STAYS = '64a0000000000000000000e2';
 
 let serial = 0;
@@ -54,7 +55,7 @@ const done = () => mocks.info.mock.calls.map(([line]) => line as Record<string, 
 beforeEach(() => {
   vi.resetAllMocks();
   leaversAmong.mockImplementation((ids: readonly string[]) =>
-    Promise.resolve(new Set(ids.filter((id) => id === LEFT))),
+    Promise.resolve(new Set(ids.filter((id) => id !== STAYS))),
   );
 });
 
@@ -87,14 +88,18 @@ describe('the task', () => {
   });
 
   it('asks about the requesters of each page together, and about nobody when there is no draft', async () => {
-    const many = Array.from({ length: 101 }, (_, i) => draftOf(i === 100 ? LEFT : STAYS));
+    const many = [draftOf(LEFT), ...Array.from({ length: 99 }, () => draftOf(STAYS))];
+    many.push(draftOf(LEFT_TOO));
     const { store, drafts } = kindOf('request', many);
 
     await cancelLeaversDrafts([drafts], leaversAmong);
 
     expect(store.draftsAfter.mock.calls.map(([lastId]) => lastId)).toEqual([null, many[99]?._id]);
     expect(leaversAmong.mock.calls.map(([ids]) => (ids as string[]).length)).toEqual([100, 1]);
-    expect(store.updateById.mock.calls.map(([id]) => id)).toEqual([String(many[100]?._id)]);
+    // Each page is judged by its own answer: a leaver met first on the second is one too.
+    expect(store.updateById.mock.calls.map(([id]) => id)).toEqual(
+      [many[0], many[100]].map((draft) => String(draft?._id)),
+    );
 
     leaversAmong.mockClear();
     await cancelLeaversDrafts([kindOf('request', []).drafts], leaversAmong);

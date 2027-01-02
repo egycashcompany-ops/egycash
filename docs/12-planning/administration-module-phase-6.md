@@ -141,7 +141,7 @@ Engineering decisions that the frozen text leaves open. Those that change its te
 | 11 | **The issues of a request are read from the issue feature,** `GET /stock-issues/of-request/:id`, by whoever reads the request, as an order's receipts are. An issue that the reader may not open has its number and no link | The requests importing the issues |
 | 12 | **The person box is opened by the key of the document being written.** `GET /people` takes `for=`, which names that document, and answers within the scope of its key. The warehouse form keeps its two keys (C9) | One list of keys whose scopes add up, as design §7.8 has it: a keeper of one branch would be offered the people of another act. The save of a store checks its named keeper against the same list, so that choice would widen too |
 | 13 | **On an item's card the other side of an issue is the asking department,** not the person. The card answers who consumed what, and the person is on the issue | A person's name beside each item, for everybody who reads stock |
-| 14 | **A system cancel is one new path in each feature,** with no person behind it: `cancelledByUserId` null, which the record shows as «النظام» / "System", a fixed reason, and the row's `source` naming the task. Today's cancel always names a person (`procurement/purchase-requests/purchase-request.service.ts`) | The task acting as some account |
+| 14 | **A system cancel is one new path, shared by both kinds,** with no person behind it: `cancelledByUserId` null, which the record shows as «النظام» / "System", a fixed reason, and the row's `source` naming the task. Today's cancel always names a person (`procurement/purchase-requests/purchase-request.service.ts`) | The task acting as some account |
 | 15 | **No export of the three registers.** Design §14.7 names no key for them. What was consumed leaves in the movements' file of P5, whose rows gain the asking department | Three more keys nobody asked for. A file made in the browser from the register's pages, which design §14.7 gives on request: nobody has asked, and it would hold less than the movements' file |
 | 16 | **No separation pair between the request and the issue.** Design §6.6 names none for P6 beyond A1 and B1 on the request (P6Q-3) | A rule nobody gave |
 
@@ -758,11 +758,11 @@ Issues are not flagged, for none is expected back (OD-15 A).
 
 The daily task reads the requesters of the drafts of both kinds of request, asks the directory about them in pages, and
 cancels the drafts of those it reads as `exited`. A person whom the directory does not know, or any answer while HR is
-absent, cancels nothing. A request returned for amendment is a draft again, so it is read too (P6Q-6). Each cancel is a
-new path in each feature, for no person: the document's own write at the version it was read at, `cancelledByUserId`
-null, `cancelReason` the words of P6Q-6, `source` naming the task in the audit row, the same signal as any cancel and no
-event, as a draft's cancel sends none. A draft that moved in between is left to the next day. One kind's failure does
-not hold back the other's, and fails the run at its end. `shared/leaver-drafts.ts` holds the walk and the cancel, and is
+absent, cancels nothing. A request returned for amendment is a draft again, so it is read too (P6Q-6). Each cancel is one
+path, written once for both kinds, for no person: the document's own write at the version it was read at,
+`cancelledByUserId` null, `cancelReason` the words of P6Q-6, `source` naming the task in the audit row, the same signal
+as any cancel and no event, as a draft's cancel sends none. A draft that moved in between is left to the next day. One
+kind's failure does not hold back the other's, and fails the run at its end. `shared/leaver-drafts.ts` holds the walk and the cancel, and is
 handed the two features' collections and audit rows, and the directory's question, by the module's file, since `shared/`
 imports none of them. The records of both kinds then say «ألغاه: النظام» / "Cancelled by: System" (P6.W1a, for both).
 
@@ -1145,7 +1145,7 @@ of the same name in the feature it is written after.
 | `warehouses/stock/movement-departments.ts`, `stock-movement.repository.ts`, `stock-export.ts`, `stock.service.ts`, `index.ts`; `reports/stock-integrity.ts`, `stock-integrity-rules.ts`, `item-card.ts`, `card-export.ts`, `report.controller.ts` | new; changed | P6.5 | the asking department in the file and on the card; the three checks (§7.11) |
 | `shared/line-moves.ts` | changed | P6.5 | `issuedQty` among the counters that move, and among those that a write's room is taken from (§7.4, §7.5); `returnedQty` is there |
 | `warehouses/stock-issues/stock-issue-paper.ts`, `-files.ts`; `warehouses/stock-returns/stock-return-paper.ts`; the service, repository, controller, routes, rules, lifecycle, audit, `index.ts` of both, and `stock-return-files.ts` | new; changed | P6.6 | the two papers, the count, the signed copies |
-| `warehouses/warehouses/warehouse-keeper-exit.ts`, `warehouse.model.ts`, `warehouse.repository.ts`, `warehouse-audit.ts`, `index.ts`; `shared/leaver-drafts.ts`; the PR's and the MR's service, repository, audit and `index.ts` | new; changed | P6.7 | §7.9, §7.10 |
+| `warehouses/warehouses/warehouse-keeper-exit.ts`, `warehouse.model.ts`, `warehouse.repository.ts`, `warehouse-audit.ts`, `index.ts`; `shared/leaver-drafts.ts`, `shared/nobody.ts`, `shared/approval-host.ts`; `people/people.service.ts`; the PR's and the MR's `-leavers.ts`, repository, audit and `index.ts` | new; changed | P6.7 | §7.9, §7.10 |
 | `administration.module.ts`, `administration.seed.ts`, `administration-indexes.ts`, `administration.mappers.ts`, `shared/test-hooks.ts` | changed | each | registration, seeds, indexes, the DTOs of records, hooks |
 | `administration-roles.ts` | changed | P6.8 | §9.1 |
 | `apps/api/src/platform/realtime/realtime-registry.ts`; `apps/api/src/workforce-reset/targets.ts`; `apps/api/src/modules/hr/employee-management/employees/employee-name-copies.ts` | changed | P6.1; P6.3; P6.4a | a topic, a row, a name for each document |

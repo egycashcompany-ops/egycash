@@ -8235,6 +8235,10 @@ Repository-wide findings outside this module are listed for the owner in
     failure, and cancels nothing.
   - *The query for a keeper's stores names the `$type` of its partial index,* as that of an RFQ's orders does: an
     equality alone read every store.
+  - *Files §13 did not give this slice,* added there: the two `-leavers.ts`; `shared/nobody.ts`;
+    `shared/approval-host.ts`, whose read of a page now serves the drafts too; and `people/people.service.ts`, which
+    says who has left. The two services did not change. HR's `separation-closeout.spec.ts`, which names whoever listens
+    to an exit, names the stores' listener too.
   - *Rollback* (RK-30): revert the change. The drafts that were cancelled stay cancelled, with their reason, and the
     rows stay in the stores' histories; the index is dropped by hand, or left.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which

@@ -427,6 +427,10 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ],
   ['modules/administration/pages/ItemDetailPage.tsx'],
   ['modules/administration/pages/MaterialRequestDetailPage.tsx'],
+  [
+    'modules/administration/pages/MaterialRequestEditorPage.tsx',
+    'an editor: its one select is the store a request asks, and its `rows` is the notes box\u2019s height',
+  ],
   ['modules/administration/pages/OpeningBalanceDetailPage.tsx'],
   ['modules/administration/pages/OpeningBalanceEditorPage.tsx'],
   ['modules/administration/pages/ProcurementPolicyPage.tsx'],

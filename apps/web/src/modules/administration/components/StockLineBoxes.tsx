@@ -140,6 +140,7 @@ export const LineItemBox = ({
   offers,
   missing,
   word,
+  warning,
   onPick,
 }: {
   line: LineItem;
@@ -148,12 +149,20 @@ export const LineItemBox = ({
   missing: boolean;
   /** What is wrong with the item: refused of it, or known before any save. */
   word: string | undefined;
+  /** What is odd about an item that a save takes all the same. */
+  warning?: string | undefined;
   onPick: (item: AdministrationItemDto | null) => void;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   return (
-    <Field label={t(`${STOCK}.lines.item`)} required missing={missing} error={word}>
+    <Field
+      label={t(`${STOCK}.lines.item`)}
+      required
+      missing={missing}
+      error={word}
+      warning={warning}
+    >
       <ItemPicker
         offers={offers}
         searchLabel={t(`${REQUEST}.editor.lineItem`, { n })}

@@ -326,7 +326,7 @@ describe('the register of material requests', () => {
     expect(table().stickyHead).toBe(true);
   });
 
-  it('opens what awaits a decision, for whoever may decide it, and nothing else yet', () => {
+  it('opens a new request for whoever may begin one, and what awaits a decision for whoever may decide it', () => {
     const inHeader = (...keys: string[]): unknown[] => {
       vi.mocked(Button).mockClear();
       render(undefined, undefined, [VIEW, ...keys]);
@@ -335,15 +335,25 @@ describe('the register of material requests', () => {
         .mock.calls.filter(([props]) => props.size === 'sm')
         .map(([props]) => props.children);
     };
-    // No request is written here yet (P6.W2), so nothing offers one to whoever may create it.
-    expect(inHeader(CREATE)).toEqual([]);
-    expect(inHeader(CREATE, APPROVE)).toEqual([ar(`${ANY}.awaiting.title`)]);
-    const awaiting = vi.mocked(Button).mock.calls.find(([props]) => props.size === 'sm')?.[0];
-    expect(awaiting?.variant).toBe('secondary');
+    /** Each of the header's buttons, as last drawn. */
+    const drawn = (): Parameters<typeof Button>[0][] =>
+      vi
+        .mocked(Button)
+        .mock.calls.map(([props]) => props)
+        .filter(({ size }) => size === 'sm');
+    expect(inHeader()).toEqual([]);
+    expect(inHeader(CREATE)).toEqual([ar(`${P}.create`)]);
+    expect(inHeader(APPROVE)).toEqual([ar(`${ANY}.awaiting.title`)]);
+    // The act the page is for stands last, the one primary button of the header.
+    expect(inHeader(CREATE, APPROVE)).toEqual([ar(`${ANY}.awaiting.title`), ar(`${P}.create`)]);
+    const [awaiting, begin] = drawn();
+    expect([awaiting?.variant, begin?.variant ?? 'primary']).toEqual(['secondary', 'primary']);
     awaiting?.onClick?.({} as never);
     expect(navigate).toHaveBeenLastCalledWith(
       '/administration/material-requests/awaiting-decision',
     );
+    begin?.onClick?.({} as never);
+    expect(navigate).toHaveBeenLastCalledWith('/administration/material-requests/new');
   });
 
   it('says of one branch’s requests no branch, and names it to whoever reads several', () => {

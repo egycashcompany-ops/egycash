@@ -8013,6 +8013,26 @@ Repository-wide findings outside this module are listed for the owner in
   - *The edit has no button yet,* though the server lists it: its editor comes with P6.W2.
   - *Rollback* (RK-30): revert the change. The record is read only again. Whoever holds a key can still act through the
     API, and nothing written from the page needs it back.
+- **P6.W2 built** (2027-01-02). A material request is written on screen, from the register and from a draft's record, as
+  the P6 re-detail's §9.2, §9.4 and §13.2 say. Where the code had to choose, or does other than the re-detail says:
+  - *The store is a short list, not a search.* A requester need hold no key of the warehouses, so the box offers what
+    `GET …/warehouses` answers, whole. A chosen store that is not in the answer went out of use, for a store's branch
+    never changes: it stays named, and the box says so at once, since every save is refused until another is chosen.
+  - *A new request opens no form before that answer comes.* It is where the server says who may begin none, and the page
+    says it in the refusal's own words, with the way back to the register. So does a branch with no store to ask.
+  - *A draft opens without it.* If the stores cannot be read, the box names the draft's own store alone, a red box
+    offers the read again, and everything else of the draft can still be changed.
+  - *A save asks for the store alone, and for what each line that stands lacks.* A request with no line is saved as a
+    draft, as the API allows, and the submission asks for the lines.
+  - *An item retired since is advice and not a refusal,* in amber under its box: a save takes the line that has it, and
+    the submission does not. `LineItemBox` takes that word, and the stock documents' editors do not use it.
+  - *A refusal is worded for where it is read.* The record's dialogs say "edit the request and choose another
+    warehouse"; the editor says only what is wrong with the box that it stands at.
+  - *The merge of a draft's lines is one,* `lib/stock-line-merge.ts`, out of the adjustment's form: the kind, the
+    reason, the direction and the cost of an adjustment's line are handed to it as boxes of its own. The adjustment's
+    specs pass over it unchanged.
+  - *Rollback* (RK-30): revert the change. Drafts that were written stay, and are read, submitted and cancelled from
+    their records.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

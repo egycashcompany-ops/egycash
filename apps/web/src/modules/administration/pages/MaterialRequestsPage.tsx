@@ -18,7 +18,8 @@
 // THE BRANCH IS SHOWN ONLY TO WHOEVER READS MORE THAN ONE (`seesSeveralBranches`), as on the stock
 // adjustments' register. The store's code stands under its name, since two stores may share one.
 //
-// THE HEADER opens those awaiting a decision, for whoever may decide them.
+// THE HEADER opens those awaiting a decision, for whoever may decide them, and a new request, for whoever
+// writes them.
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES,
@@ -40,7 +41,7 @@ import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Select } from '../../../shared/ui/form';
-import { InboxIcon } from '../../../shared/ui/icons';
+import { InboxIcon, PlusIcon } from '../../../shared/ui/icons';
 import { getActiveBranch } from '../../../shared/lib/api-client';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
@@ -263,16 +264,27 @@ export const MaterialRequestsPage = (): JSX.Element => {
             { label: t('administration.nav.materialRequests') },
           ]}
           actions={
-            <Can permission="administrationMaterialRequest.approve">
-              <Button
-                size="sm"
-                variant="secondary"
-                leftIcon={<InboxIcon className="h-4 w-4" />}
-                onClick={() => navigate('/administration/material-requests/awaiting-decision')}
-              >
-                {t(`${ANY}.awaiting.title`)}
-              </Button>
-            </Can>
+            <>
+              <Can permission="administrationMaterialRequest.approve">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<InboxIcon className="h-4 w-4" />}
+                  onClick={() => navigate('/administration/material-requests/awaiting-decision')}
+                >
+                  {t(`${ANY}.awaiting.title`)}
+                </Button>
+              </Can>
+              <Can permission="administrationMaterialRequest.create">
+                <Button
+                  size="sm"
+                  leftIcon={<PlusIcon className="h-4 w-4" />}
+                  onClick={() => navigate('/administration/material-requests/new')}
+                >
+                  {t(`${P}.create`)}
+                </Button>
+              </Can>
+            </>
           }
         />
 

@@ -38,10 +38,9 @@ describe('what is left of a line', () => {
 });
 
 describe('its acts', () => {
-  it('are the contracts’, in their order, but for the edit, which has no editor yet (P6.W2)', () => {
-    expect(MATERIAL_RECORD_ACTS).toEqual(
-      ADMINISTRATION_MATERIAL_REQUEST_ACTIONS.filter((act) => act !== 'edit'),
-    );
+  it('are the contracts’, in their order, the edit first (P6.W2)', () => {
+    expect(MATERIAL_RECORD_ACTS).toEqual(ADMINISTRATION_MATERIAL_REQUEST_ACTIONS);
+    expect(MATERIAL_RECORD_ACTS[0]).toBe('edit');
   });
 
   it('say of a cancel that is gone that something was issued, where that is why, else that it moved', () => {

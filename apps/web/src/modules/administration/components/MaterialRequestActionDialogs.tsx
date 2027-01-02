@@ -39,7 +39,7 @@ const refusal: RequestKind<AdministrationMaterialRequestDetailDto>['refusal'] = 
   shown,
 ) =>
   materialRefusalAlert(error, locale, t, {
-    ...(shown === undefined ? {} : { shown }),
+    ...(shown === undefined ? {} : { shown: (place) => !('warehouse' in place) && shown(place) }),
     itemName: (index) => {
       const line = request.lines[index];
       return line === undefined ? undefined : isolatedLabel(localized(line.itemName, locale));

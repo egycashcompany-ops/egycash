@@ -74,7 +74,7 @@ const NAV_ROWS: NavRow[] = [
 describe('the Administrative Affairs routes', () => {
   const paths = declaredPaths();
 
-  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’, the stock’s, its two cards’, the opening balances’, the integrity report’s, the goods receipts’, the supplier returns’, the stock adjustments’ and the material requests’ — no act as a route, and an editor route only for the eight documents', () => {
+  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’, the stock’s, its two cards’, the opening balances’, the integrity report’s, the goods receipts’, the supplier returns’, the stock adjustments’ and the material requests’ — no act as a route, and an editor route only for the nine documents', () => {
     expect([...paths].sort()).toEqual(
       [
         'catalogs',
@@ -125,12 +125,14 @@ describe('the Administrative Affairs routes', () => {
         'stock-adjustments/:id/edit',
         'material-requests',
         'material-requests/awaiting-decision',
+        'material-requests/new',
         'material-requests/:id',
+        'material-requests/:id/edit',
       ].sort(),
     );
-    // A request, an RFQ, a quotation, an order, a stock adjustment, an opening balance, a goods receipt or a
-    // supplier return of up to a hundred lines is edited on a page (design §13.4 rule 2, P2 plan §9.2, P3
-    // plan §9.4, P4 plan §9.4, P5 plan §9.4); every other create and edit is a dialog, and no act — submit,
+    // A request of either kind, an RFQ, a quotation, an order, a stock adjustment, an opening balance, a goods
+    // receipt or a supplier return of up to a hundred lines is edited on a page (design §13.4 rule 2, P2 plan
+    // §9.2, P3 plan §9.4, P4 plan §9.4, P5 plan §9.4, P6 plan §9.4); every other create and edit is a dialog, and no act — submit,
     // decide, return, cancel, issue, close the bidding, withdraw, award, print, post — is ever a route. An
     // RFQ has no `new`: the queue's lines make it. A quotation has one, under its RFQ, and so have an order,
     // whose address names the award it is written from (P4.W2), a receipt, whose address names the order and
@@ -164,6 +166,7 @@ describe('the Administrative Affairs routes', () => {
               'goods-receipts/new',
               'supplier-returns/new',
               'stock-adjustments/new',
+              'material-requests/new',
             ]
           : act === 'edit'
             ? [
@@ -175,6 +178,7 @@ describe('the Administrative Affairs routes', () => {
                 'goods-receipts/:id/edit',
                 'supplier-returns/:id/edit',
                 'stock-adjustments/:id/edit',
+                'material-requests/:id/edit',
               ]
             : [],
       );
@@ -183,11 +187,11 @@ describe('the Administrative Affairs routes', () => {
 
   it('gate every one of them, the index and the 404 excepted', () => {
     // An editor nests its write key inside the register's read key (design §13.4 rule 3): two
-    // guards on each of the request's two routes, of the quotation's, of the order's, of the opening
-    // balance's, of the goods receipt's, of the supplier return's and of the stock adjustment's, and on
-    // the RFQ's one.
+    // guards on each of a request's two routes, of either kind, of the quotation's, of the order's, of the
+    // opening balance's, of the goods receipt's, of the supplier return's and of the stock adjustment's, and
+    // on the RFQ's one.
     const guarded = [...ROUTES.matchAll(/<RequirePermission\s+(?:permission|anyOf)=/g)].length;
-    expect(guarded).toBe(paths.length + 15);
+    expect(guarded).toBe(paths.length + 17);
     expect(ROUTES).toContain('<Route index element={<AdministrationHomePage />} />');
     expect(ROUTES).toContain('<Route path="*" element={<NotFoundPage />} />');
     expect(ROUTES.indexOf('<Route element={<AppShell />}>')).toBeLessThan(
@@ -315,6 +319,15 @@ describe('the Administrative Affairs routes', () => {
       'administrationMaterialRequest.view',
       'administrationMaterialRequest.approve',
     ]);
+    // Its two editors take their own keys: to begin one, and to change one (P6.W2).
+    expect(guardOf('material-requests/new')).toEqual([
+      'administrationMaterialRequest.view',
+      'administrationMaterialRequest.create',
+    ]);
+    expect(guardOf('material-requests/:id/edit')).toEqual([
+      'administrationMaterialRequest.view',
+      'administrationMaterialRequest.edit',
+    ]);
     // One key reads the policy and changes it (P3.W3).
     expect(guardOf('procurement-policy')).toEqual(['administrationProcurementPolicy.manage']);
     for (const path of paths) {
@@ -385,6 +398,7 @@ describe('the pages that no guard tells apart', () => {
       ['goods-receipts', 'GoodsReceiptEditorPage'],
       ['supplier-returns', 'SupplierReturnEditorPage'],
       ['stock-adjustments', 'StockAdjustmentEditorPage'],
+      ['material-requests', 'MaterialRequestEditorPage'],
     ] as const) {
       expect([drawnAt(`${document}/new`), drawnAt(`${document}/:id/edit`)], document).toEqual([
         editor,
@@ -572,7 +586,9 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
       '/administration/stock-adjustments/:id',
       '/administration/stock-adjustments/:id/edit',
       '/administration/material-requests/awaiting-decision',
+      '/administration/material-requests/new',
       '/administration/material-requests/:id',
+      '/administration/material-requests/:id/edit',
     ]);
   });
 });

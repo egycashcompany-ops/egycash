@@ -92,16 +92,20 @@
 //   /administration/material-requests            administrationMaterialRequest.view    P6.W1a
 //   /administration/material-requests/awaiting-decision  administrationMaterialRequest.approve
 //                                                (from the register, the home's count) P6.W1a
+//   /administration/material-requests/new        administrationMaterialRequest.view,   P6.W2
+//                                                nesting .create (from the register)
 //   /administration/material-requests/:id        administrationMaterialRequest.view    P6.W1a
 //                                                or .approve (from the register)
+//   /administration/material-requests/:id/edit   administrationMaterialRequest.view,   P6.W2
+//                                                nesting .edit (from the record)
 //   /administration/procurement-policy  administrationProcurementPolicy.manage             P3.W3
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
 // removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
 // request, a request for quotation, a supplier's quotation, a purchase order, a stock adjustment, an opening
-// balance, a goods receipt and a supplier return are the eight documents whose editor is a page, since each
-// holds up to a hundred lines (P2 plan §9.2, P3 plan §9.4, P4 plan §9.4, P5 plan §9.4); their acts — submit,
-// decide, return and cancel, issue and close the bidding, replace a quotation's file and withdraw it, post —
-// are dialogs on the record. A request for quotation has no `new`: it is made from the queue's lines. A
+// balance, a goods receipt, a supplier return and a material request are the nine documents whose editor is a
+// page, since each holds up to a hundred lines (P2 plan §9.2, P3 plan §9.4, P4 plan §9.4, P5 plan §9.4, P6 plan
+// §9.4); their acts — submit, decide, return and cancel, issue and close the bidding, replace a quotation's
+// file and withdraw it, post — are dialogs on the record. A request for quotation has no `new`: it is made from the queue's lines. A
 // quotation has one, and is read on its RFQ's record alone. An order's `new` names the award it is written
 // from in its address, a receipt's the order and the store it is of, and a return's its receipt. An
 // adjustment, an opening, a receipt and a return are each edited under the key that writes them, for they
@@ -121,6 +125,7 @@ import { ItemCardPage } from './pages/ItemCardPage';
 import { ItemDetailPage } from './pages/ItemDetailPage';
 import { ItemsPage } from './pages/ItemsPage';
 import { MaterialRequestDetailPage } from './pages/MaterialRequestDetailPage';
+import { MaterialRequestEditorPage } from './pages/MaterialRequestEditorPage';
 import { MaterialRequestsPage } from './pages/MaterialRequestsPage';
 import { OpeningBalanceDetailPage } from './pages/OpeningBalanceDetailPage';
 import { OpeningBalanceEditorPage } from './pages/OpeningBalanceEditorPage';
@@ -578,12 +583,22 @@ export default function AdministrationRoutes(): JSX.Element {
             </RequirePermission>
           }
         />
-        {/* The literal `awaiting-decision` before `:id`, which would swallow it. */}
+        {/* The literals `awaiting-decision` and `new` before `:id`, which would swallow them. */}
         <Route
           path="material-requests/awaiting-decision"
           element={
             <RequirePermission permission="administrationMaterialRequest.approve">
               <AwaitingDecisionPage of="material" />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="material-requests/new"
+          element={
+            <RequirePermission permission="administrationMaterialRequest.view">
+              <RequirePermission permission="administrationMaterialRequest.create">
+                <MaterialRequestEditorPage />
+              </RequirePermission>
             </RequirePermission>
           }
         />
@@ -598,6 +613,16 @@ export default function AdministrationRoutes(): JSX.Element {
               ]}
             >
               <MaterialRequestDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="material-requests/:id/edit"
+          element={
+            <RequirePermission permission="administrationMaterialRequest.view">
+              <RequirePermission permission="administrationMaterialRequest.edit">
+                <MaterialRequestEditorPage />
+              </RequirePermission>
             </RequirePermission>
           }
         />

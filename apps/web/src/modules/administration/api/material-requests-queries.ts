@@ -13,21 +13,30 @@
 //
 // WHOEVER HOLDS `.approve` ALONE JOINS NO ROOM (P6 plan §9.3), so no signal reaches them: what awaits
 // their decision and the record they decide on are read again on the return to the tab.
-import { useQuery } from '@tanstack/react-query';
+import {
+  isCancelledError,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   ErrorCodes,
+  type AdministrationMaterialRequestDetailDto,
   type CancelAdministrationMaterialRequest,
+  type CreateAdministrationMaterialRequest,
   type DecideAdministrationMaterialRequest,
   type ReturnAdministrationMaterialRequest,
   type SubmitAdministrationMaterialRequest,
+  type UpdateAdministrationMaterialRequest,
 } from '@ecms/contracts';
 import {
   administrationKeys,
   materialRequestKey,
   materialRequestListKey,
   materialRequestsAwaitingDecisionKey,
+  requestableWarehousesKey,
 } from './administration-keys';
-import { useAdministrationAct } from './catalog-queries';
+import { useAdministrationAct, useStockDocumentSave } from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
 import { documentScanDelay } from './rfqs-queries';
 import * as api from './material-requests-api';
@@ -65,6 +74,31 @@ export const useMaterialRequest = (id: string) =>
     refetchOnWindowFocus: true,
   });
 
+/**
+ * The request as it now is — what the editor rebases on after a stale save. A read dropped with none in its
+ * place is asked again, as an order's (`rereadPurchaseOrder`); only a read that failed rejects.
+ */
+export const rereadMaterialRequest = (
+  qc: QueryClient,
+  id: string,
+): Promise<AdministrationMaterialRequestDetailDto> =>
+  qc
+    .fetchQuery({
+      queryKey: materialRequestKey(id),
+      queryFn: () => api.getMaterialRequest(id),
+      staleTime: 0,
+    })
+    .catch((error: unknown) =>
+      isCancelledError(error) ? rereadMaterialRequest(qc, id) : Promise.reject(error),
+    );
+
+export const useRereadMaterialRequest = (): ((
+  id: string,
+) => Promise<AdministrationMaterialRequestDetailDto>) => {
+  const qc = useQueryClient();
+  return (id) => rereadMaterialRequest(qc, id);
+};
+
 /** What a request's write moves: the requests, and what waits on senior management. */
 export const MATERIAL_REQUEST_SUBTREES = [
   administrationKeys.materialRequests,
@@ -94,6 +128,39 @@ export const MATERIAL_REQUEST_CANCEL_REREADS = [
   ...MATERIAL_REQUEST_ACT_REREADS,
   ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
 ] as const;
+
+/**
+ * What a save moves beside: the items, whose names and units it reads, and the stores it may ask, for one
+ * retired since refuses it.
+ */
+export const MATERIAL_REQUEST_SAVE_SUBTREES = [
+  ...MATERIAL_REQUEST_SUBTREES,
+  administrationKeys.items,
+  administrationKeys.warehouses,
+] as const;
+
+/** The stores a request may ask, read whole, for the API pages none: a new one's, or a draft's. */
+export const useRequestableWarehouses = (materialRequestId?: string) =>
+  useQuery({
+    queryKey: requestableWarehousesKey(materialRequestId),
+    queryFn: () => api.listRequestableWarehouses(materialRequestId),
+    retry: false,
+  });
+
+export const useCreateMaterialRequest = () =>
+  useStockDocumentSave(
+    (body: CreateAdministrationMaterialRequest) => api.createMaterialRequest(body),
+    MATERIAL_REQUEST_SAVE_SUBTREES,
+    MATERIAL_REQUEST_JUDGED_REREADS,
+  );
+
+export const useUpdateMaterialRequest = () =>
+  useStockDocumentSave(
+    ({ id, body }: { id: string; body: UpdateAdministrationMaterialRequest }) =>
+      api.updateMaterialRequest(id, body),
+    MATERIAL_REQUEST_SAVE_SUBTREES,
+    MATERIAL_REQUEST_JUDGED_REREADS,
+  );
 
 export const useSubmitMaterialRequest = () =>
   useAdministrationAct(

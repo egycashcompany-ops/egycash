@@ -7,6 +7,7 @@
 // approve key alone finds that count rather than the no-access panel (P2 plan §9.2). From P4.W3 the
 // same of the purchase orders' approver, and from P5.W1b of the stock adjustments'. From P5.W3a the goods
 // receipts' tile under `.view`, and what is still to come under `.create`, neither with the other's key.
+// From P6.W1a the material requests' tile under `.view` and their count under `.approve`.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +15,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   awaitingDecisionKey,
   itemListKey,
+  materialRequestsAwaitingDecisionKey,
   purchaseOrdersAwaitingDecisionKey,
   purchaseRequestListKey,
   receivableKey,
@@ -23,6 +25,7 @@ import {
 } from '../api/administration-keys';
 import { useAdministrationItems } from '../api/catalog-queries';
 import { useReceivable } from '../api/goods-receipts-queries';
+import { useMaterialRequestsAwaitingDecision } from '../api/material-requests-queries';
 import { usePurchaseOrdersAwaitingDecision } from '../api/purchase-orders-queries';
 import {
   usePurchaseRequests,
@@ -32,6 +35,7 @@ import { useStockAdjustmentsAwaitingDecision } from '../api/stock-adjustments-qu
 import { useAdministrationWarehouses } from '../api/warehouses-queries';
 import { ar, item, pageOf, renderScreen, text, warehouse } from '../screen-fixtures';
 import { receivableOrder } from '../goods-receipt-fixtures';
+import { materialAwaiting } from '../material-request-fixtures';
 import { supplier } from '../supplier-fixtures';
 import { orderAwaiting } from '../purchase-order-fixtures';
 import { requestRow } from '../purchase-request-fixtures';
@@ -97,6 +101,15 @@ vi.mock('../api/stock-adjustments-queries', async () => {
     ),
   };
 });
+vi.mock('../api/material-requests-queries', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('../api/material-requests-queries');
+  return {
+    ...actual,
+    useMaterialRequestsAwaitingDecision: vi.fn(
+      actual.useMaterialRequestsAwaitingDecision as (...args: unknown[]) => unknown,
+    ),
+  };
+});
 vi.mock('../api/goods-receipts-queries', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('../api/goods-receipts-queries');
   return {
@@ -110,6 +123,7 @@ const pendingRead = vi.mocked(usePurchaseRequests);
 const awaitingRead = vi.mocked(usePurchaseRequestsAwaitingDecision);
 const ordersAwaitingRead = vi.mocked(usePurchaseOrdersAwaitingDecision);
 const adjustmentsAwaitingRead = vi.mocked(useStockAdjustmentsAwaitingDecision);
+const materialsAwaitingRead = vi.mocked(useMaterialRequestsAwaitingDecision);
 const receivableRead = vi.mocked(useReceivable);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -129,6 +143,10 @@ const render = (
     [
       stockAdjustmentsAwaitingDecisionKey(AWAITING_DECISION_PARAMS),
       pageOf([adjustmentAwaiting()], 6),
+    ],
+    [
+      materialRequestsAwaitingDecisionKey(AWAITING_DECISION_PARAMS),
+      pageOf([materialAwaiting()], 8),
     ],
     [receivableKey(RECEIVABLE_PARAMS), pageOf([receivableOrder()], 5)],
   ],
@@ -154,6 +172,8 @@ const GR_CREATE = 'administrationGoodsReceipt.create';
 const SR_VIEW = 'administrationSupplierReturn.view';
 const ADJ_VIEW = 'administrationStockAdjustment.view';
 const ADJ_APPROVE = 'administrationStockAdjustment.approve';
+const MR_VIEW = 'administrationMaterialRequest.view';
+const MR_APPROVE = 'administrationMaterialRequest.approve';
 const POLICY_MANAGE = 'administrationProcurementPolicy.manage';
 
 const ALL = [
@@ -172,6 +192,8 @@ const ALL = [
   SR_VIEW,
   ADJ_VIEW,
   ADJ_APPROVE,
+  MR_VIEW,
+  MR_APPROVE,
   POLICY_MANAGE,
 ];
 
@@ -247,6 +269,7 @@ describe('the Administrative Affairs home', () => {
       awaitingDecision: '/administration/purchase-requests/awaiting-decision',
       ordersAwaitingDecision: '/administration/purchase-orders/awaiting-decision',
       adjustmentsAwaitingDecision: '/administration/stock-adjustments/awaiting-decision',
+      materialRequestsAwaitingDecision: '/administration/material-requests/awaiting-decision',
       // Its list remembers filters and takes none that says «all»: the page alone keeps the address
       // from being bare, and a store looked at yesterday from narrowing what was counted.
       receivable: '/administration/goods-receipts/receivable?page=1',
@@ -258,6 +281,7 @@ describe('the Administrative Affairs home', () => {
     expect(html).toContain('href="/administration/purchase-requests/awaiting-decision"');
     expect(html).toContain('href="/administration/purchase-orders/awaiting-decision"');
     expect(html).toContain('href="/administration/stock-adjustments/awaiting-decision"');
+    expect(html).toContain('href="/administration/material-requests/awaiting-decision"');
     expect(html).toContain('href="/administration/goods-receipts/receivable?page=1"');
   });
 
@@ -352,7 +376,7 @@ describe('the Administrative Affairs home', () => {
     // The last of the counts.
     const all = render(ALL);
     expect(all.indexOf(ar('administration.home.dueDeliveries'))).toBeGreaterThan(
-      all.indexOf(ar('administration.home.adjustmentsAwaitingDecision')),
+      all.indexOf(ar('administration.home.materialRequestsAwaitingDecision')),
     );
   });
 
@@ -402,6 +426,43 @@ describe('the Administrative Affairs home', () => {
     const all = render(ALL);
     expect(all.indexOf(ar('administration.home.adjustmentsAwaitingDecision'))).toBeGreaterThan(
       all.indexOf(ar('administration.home.ordersAwaitingDecision')),
+    );
+  });
+
+  it('gives the material requests their tile, after the stock adjustments, and no count under the read key (P6.W1a)', () => {
+    const html = render([MR_VIEW]);
+    expect(html).toContain('href="/administration/material-requests"');
+    expect(html).toContain(ar('administration.nav.materialRequests'));
+    expect(html).toContain(ar('administration.home.cards.materialRequests'));
+    expect(html).not.toContain('data-administration-counts');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    const tiles = ADMINISTRATION_SHORTCUTS.map((card) => card.to);
+    expect(tiles.indexOf('/administration/material-requests')).toBe(
+      tiles.indexOf('/administration/stock-adjustments') + 1,
+    );
+    // Whoever reads the purchase requests does not read these by that, nor whoever writes them.
+    for (const other of [PR_VIEW, 'administrationMaterialRequest.create'])
+      expect(render([other]), other).not.toContain('material-requests');
+  });
+
+  it('counts the material requests awaiting a decision within the reader’s reach, under the approve key alone (P6.W1a)', () => {
+    const html = render([MR_APPROVE]);
+    const name = ar('administration.home.materialRequestsAwaitingDecision');
+    expect(text(html)).toContain(`${name}8`);
+    expect(html).toContain('href="/administration/material-requests/awaiting-decision"');
+    // A manager who approves requests and does not read the register has no tile, and has this count.
+    expect(html).not.toContain('href="/administration/material-requests"');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    // The purchase requests' count says it is theirs, now that two documents are called a request.
+    const purchases = ar('administration.home.awaitingDecision');
+    expect(purchases).toContain('شراء');
+    expect(name).not.toBe(purchases);
+    expect(html).not.toContain(purchases);
+    expect(html).not.toContain(ar('administration.home.adjustmentsAwaitingDecision'));
+    // After the adjustments', as their tiles stand.
+    const all = render(ALL);
+    expect(all.indexOf(name)).toBeGreaterThan(
+      all.indexOf(ar('administration.home.adjustmentsAwaitingDecision')),
     );
   });
 
@@ -460,6 +521,16 @@ describe('the Administrative Affairs home', () => {
     render([ADJ_APPROVE]);
     expect(adjustmentsAwaitingRead).toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
     expect(ordersAwaitingRead).not.toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
+    // The material requests', never under the key that reads their register, nor the purchase requests'
+    // approver's (P6.W1a).
+    materialsAwaitingRead.mockClear();
+    render([PR_APPROVE, MR_VIEW]);
+    expect(materialsAwaitingRead).toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, false);
+    expect(materialsAwaitingRead).not.toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
+    awaitingRead.mockClear();
+    render([MR_APPROVE]);
+    expect(materialsAwaitingRead).toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
+    expect(awaitingRead).not.toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
     // What is still to come, never under the key that reads the receipts (P5.W3a).
     expect(RECEIVABLE_PARAMS).toEqual({ page: 1, pageSize: 1 });
     receivableRead.mockClear();
@@ -476,7 +547,7 @@ describe('the Administrative Affairs home', () => {
     const grid = (html: string): string =>
       /<div class="([^"]*)" data-administration-counts="">/u.exec(html)?.[1] ?? '';
     const REQUEST_GRID = 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3';
-    // However many counts stand beside it: eight; seven (one approval not held); one or two (the
+    // However many counts stand beside it: nine; eight (one approval not held); one or two (the
     // requester, the approve-only reader, whoever receives alone).
     expect(grid(render(ALL))).toBe(REQUEST_GRID);
     expect(grid(render(ALL.filter((key) => key !== PR_APPROVE)))).toBe(REQUEST_GRID);
@@ -486,6 +557,7 @@ describe('the Administrative Affairs home', () => {
     expect(grid(render([PR_APPROVE]))).toBe(REQUEST_GRID);
     expect(grid(render([PO_APPROVE]))).toBe(REQUEST_GRID);
     expect(grid(render([ADJ_APPROVE]))).toBe(REQUEST_GRID);
+    expect(grid(render([MR_APPROVE]))).toBe(REQUEST_GRID);
     expect(grid(render([GR_CREATE]))).toBe(REQUEST_GRID);
     // The registers' counts alone, three at most, sit three a row: a fourth column would stand
     // empty and cut the English «Active warehouses» at 1024 px (measured live).
@@ -517,6 +589,10 @@ describe('the Administrative Affairs home', () => {
     );
     const adjustments = stockAdjustmentsAwaitingDecisionKey(AWAITING_DECISION_PARAMS);
     expect(render([ADJ_APPROVE], [], [adjustments])).toContain(
+      ar('administration.home.countUnavailable'),
+    );
+    const materials = materialRequestsAwaitingDecisionKey(AWAITING_DECISION_PARAMS);
+    expect(render([MR_APPROVE], [], [materials])).toContain(
       ar('administration.home.countUnavailable'),
     );
     const receivable = render([GR_CREATE], [], [receivableKey(RECEIVABLE_PARAMS)]);

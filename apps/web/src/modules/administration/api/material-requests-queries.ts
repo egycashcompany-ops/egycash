@@ -1,0 +1,88 @@
+// TanStack Query hooks for the material requests (ADR-013; P6 plan §9.4, §10). Every write re-reads the
+// `materialRequests` subtree, the register and each record alike, and what waits on senior management
+// (`executive/decisions`). The branch signal of `administration.materialRequest` re-reads both for every
+// other reader.
+//
+// A write refused because the request moved on — a stale version (409 `STALE_DOCUMENT`), a status that no
+// longer allows it (422 `ADMINISTRATION_INVALID_TRANSITION`), or a decision already settled (422
+// `ADMINISTRATION_APPROVAL_NOT_PENDING`) — re-reads them too, so the record behind its dialog shows the
+// request as it now is; and so does one no answer came to, which may have landed (`useAdministrationAct`).
+//
+// No signal says that a file's scan has answered, so the record asks again on the module's scan wait while
+// one of its files is pending, as a stock adjustment's does.
+//
+// WHOEVER HOLDS `.approve` ALONE JOINS NO ROOM (P6 plan §9.3), so no signal reaches them: what awaits
+// their decision and the record they decide on are read again on the return to the tab.
+import { useQuery } from '@tanstack/react-query';
+import { ErrorCodes } from '@ecms/contracts';
+import {
+  administrationKeys,
+  materialRequestKey,
+  materialRequestListKey,
+  materialRequestsAwaitingDecisionKey,
+} from './administration-keys';
+import { useAdministrationAct } from './catalog-queries';
+import { type AdministrationListParams } from './catalog-api';
+import { documentScanDelay } from './rfqs-queries';
+import * as api from './material-requests-api';
+
+export const useMaterialRequests = (params: AdministrationListParams, enabled = true) =>
+  useQuery({
+    queryKey: materialRequestListKey(params),
+    queryFn: () => api.listMaterialRequests(params),
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+
+/** What awaits a decision within the reader's `.approve` reach — paging only. */
+export const useMaterialRequestsAwaitingDecision = (
+  params: AdministrationListParams,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: materialRequestsAwaitingDecisionKey(params),
+    queryFn: () => api.listMaterialRequestsAwaitingDecision(params),
+    placeholderData: (prev) => prev,
+    enabled,
+    refetchOnWindowFocus: true,
+  });
+
+/** One request's record; while a file of it is scanned, it asks again on the scan's own wait. */
+export const useMaterialRequest = (id: string) =>
+  useQuery({
+    queryKey: materialRequestKey(id),
+    queryFn: () => api.getMaterialRequest(id),
+    enabled: id !== '',
+    retry: false,
+    refetchInterval: (query) => documentScanDelay(query, Date.now()),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+  });
+
+/** What a request's write moves: the requests, and what waits on senior management. */
+export const MATERIAL_REQUEST_SUBTREES = [
+  administrationKeys.materialRequests,
+  ['executive', 'decisions'],
+] as const;
+
+/** The refusals of a write that mean the request moved on, so it is re-read. */
+export const MATERIAL_REQUEST_ACT_REREADS = [
+  ErrorCodes.STALE_DOCUMENT,
+  ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
+  ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+] as const;
+
+export const useAddMaterialRequestAttachment = () =>
+  useAdministrationAct(
+    (input: api.AddMaterialRequestAttachmentInput) => api.addMaterialRequestAttachment(input),
+    MATERIAL_REQUEST_SUBTREES,
+    MATERIAL_REQUEST_ACT_REREADS,
+  );
+
+export const useRemoveMaterialRequestAttachment = () =>
+  useAdministrationAct(
+    (input: { id: string; attachmentId: string; version: number }) =>
+      api.removeMaterialRequestAttachment(input),
+    MATERIAL_REQUEST_SUBTREES,
+    MATERIAL_REQUEST_ACT_REREADS,
+  );

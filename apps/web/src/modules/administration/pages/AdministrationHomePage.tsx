@@ -23,7 +23,8 @@
 // tile (P4.W1) and the count of those awaiting a decision (P4.W3, P4 plan §9.2), which their approver
 // too has alone; and so do the stock adjustments (P5.W1b, P5 plan §9.4). The goods receipts add a tile
 // under `.view`, and the count of what is still to come to the reader's stores under `.create`, which a
-// keeper may have alone (P5.W3a, P5 plan §9.4). The supplier returns add a tile and no count (P5.W4a).
+// keeper may have alone (P5.W3a, P5 plan §9.4). The supplier returns add a tile and no count (P5.W4a). The
+// material requests add a tile and the count of those awaiting a decision (P6.W1a, P6 plan §9.4).
 import { type ComponentType, type SVGProps } from 'react';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -41,6 +42,7 @@ import {
   ClipboardIcon,
   CogIcon,
   EditIcon,
+  FileIcon,
   InboxIcon,
   LayersIcon,
   ReturnIcon,
@@ -50,6 +52,7 @@ import {
 import { formatNumber } from '../../../shared/lib/format';
 import { useAdministrationItems } from '../api/catalog-queries';
 import { useReceivable } from '../api/goods-receipts-queries';
+import { useMaterialRequestsAwaitingDecision } from '../api/material-requests-queries';
 import { usePurchaseOrdersAwaitingDecision } from '../api/purchase-orders-queries';
 import {
   usePurchaseRequests,
@@ -149,6 +152,13 @@ export const ADMINISTRATION_SHORTCUTS: Shortcut[] = [
     permission: 'administrationStockAdjustment.view',
   },
   {
+    to: '/administration/material-requests',
+    titleKey: 'administration.nav.materialRequests',
+    descKey: 'administration.home.cards.materialRequests',
+    icon: FileIcon,
+    permission: 'administrationMaterialRequest.view',
+  },
+  {
     to: '/administration/procurement-policy',
     titleKey: 'administration.nav.procurementPolicy',
     descKey: 'administration.home.cards.procurementPolicy',
@@ -190,6 +200,7 @@ export const COUNT_LINKS = {
   awaitingDecision: '/administration/purchase-requests/awaiting-decision',
   ordersAwaitingDecision: '/administration/purchase-orders/awaiting-decision',
   adjustmentsAwaitingDecision: '/administration/stock-adjustments/awaiting-decision',
+  materialRequestsAwaitingDecision: '/administration/material-requests/awaiting-decision',
   receivable: '/administration/goods-receipts/receivable?page=1',
 } as const;
 
@@ -217,6 +228,7 @@ const Counts = ({
   awaitingDecision,
   ordersAwaiting,
   adjustmentsAwaiting,
+  materialsAwaiting,
   receivable,
 }: {
   warehouses: boolean;
@@ -226,6 +238,7 @@ const Counts = ({
   awaitingDecision: boolean;
   ordersAwaiting: boolean;
   adjustmentsAwaiting: boolean;
+  materialsAwaiting: boolean;
   receivable: boolean;
 }): JSX.Element => {
   const t = useT();
@@ -242,6 +255,9 @@ const Counts = ({
   const adjustmentsAwaitingCount = useCountTile(
     useStockAdjustmentsAwaitingDecision(AWAITING_DECISION_PARAMS, adjustmentsAwaiting),
   );
+  const materialsAwaitingCount = useCountTile(
+    useMaterialRequestsAwaitingDecision(AWAITING_DECISION_PARAMS, materialsAwaiting),
+  );
   const receivableCount = useCountTile(useReceivable(RECEIVABLE_PARAMS, receivable));
   // The shared tile draws a name on one line only, and a document count's name is the longest — so
   // wherever one is drawn, however few counts stand beside it, they sit two a row and three from
@@ -251,7 +267,12 @@ const Counts = ({
   // three at most, sit three a row from `lg`: a fourth column would stand empty and cut «Active
   // warehouses» at 1024 px. Two whole literals, so Tailwind finds both.
   const documentCount =
-    pendingRequests || awaitingDecision || ordersAwaiting || adjustmentsAwaiting || receivable;
+    pendingRequests ||
+    awaitingDecision ||
+    ordersAwaiting ||
+    adjustmentsAwaiting ||
+    materialsAwaiting ||
+    receivable;
   return (
     <div
       className={
@@ -317,6 +338,14 @@ const Counts = ({
           {...adjustmentsAwaitingCount}
         />
       )}
+      {materialsAwaiting && (
+        <StatCard
+          label={t('administration.home.materialRequestsAwaitingDecision')}
+          icon={FileIcon}
+          to={COUNT_LINKS.materialRequestsAwaitingDecision}
+          {...materialsAwaitingCount}
+        />
+      )}
       {receivable && (
         <StatCard
           label={t('administration.home.dueDeliveries')}
@@ -340,6 +369,7 @@ export const AdministrationHomePage = (): JSX.Element => {
   const countAwaitingDecision = can('administrationPurchaseRequest.approve');
   const countOrdersAwaiting = can('administrationPurchaseOrder.approve');
   const countAdjustmentsAwaiting = can('administrationStockAdjustment.approve');
+  const countMaterialsAwaiting = can('administrationMaterialRequest.approve');
   // Under the key its list takes: `.view` opens the receipts, and not what is still to come.
   const countReceivable = can('administrationGoodsReceipt.create');
   const anyCount =
@@ -350,6 +380,7 @@ export const AdministrationHomePage = (): JSX.Element => {
     countAwaitingDecision ||
     countOrdersAwaiting ||
     countAdjustmentsAwaiting ||
+    countMaterialsAwaiting ||
     countReceivable;
 
   return (
@@ -371,6 +402,7 @@ export const AdministrationHomePage = (): JSX.Element => {
               awaitingDecision={countAwaitingDecision}
               ordersAwaiting={countOrdersAwaiting}
               adjustmentsAwaiting={countAdjustmentsAwaiting}
+              materialsAwaiting={countMaterialsAwaiting}
               receivable={countReceivable}
             />
           )}

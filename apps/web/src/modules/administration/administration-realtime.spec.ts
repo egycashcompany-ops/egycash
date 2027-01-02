@@ -15,6 +15,9 @@ import {
   awaitingSourcingKey,
   goodsReceiptKey,
   goodsReceiptListKey,
+  materialRequestKey,
+  materialRequestListKey,
+  materialRequestsAwaitingDecisionKey,
   openingBalanceKey,
   openingBalanceListKey,
   orderGoodsReceiptsKey,
@@ -43,6 +46,7 @@ import {
   GOODS_RECEIPT_PRINT_REREADS,
   GOODS_RECEIPT_SIGNED_COPY_REREADS,
 } from './api/goods-receipts-queries';
+import { MATERIAL_REQUEST_SUBTREES } from './api/material-requests-queries';
 import { PROCUREMENT_POLICY_SUBTREES } from './api/procurement-policy-queries';
 import {
   PURCHASE_ORDER_ACT_REREADS,
@@ -69,6 +73,7 @@ const POLICY_QUERIES = readFileSync(join(HERE, 'api/procurement-policy-queries.t
 const ORDER_QUERIES = readFileSync(join(HERE, 'api/purchase-orders-queries.ts'), 'utf8');
 const ADJUSTMENT_QUERIES = readFileSync(join(HERE, 'api/stock-adjustments-queries.ts'), 'utf8');
 const RECEIPT_QUERIES = readFileSync(join(HERE, 'api/goods-receipts-queries.ts'), 'utf8');
+const MATERIAL_QUERIES = readFileSync(join(HERE, 'api/material-requests-queries.ts'), 'utf8');
 const RETURN_QUERIES = readFileSync(join(HERE, 'api/supplier-returns-queries.ts'), 'utf8');
 
 /** The subtrees a write hook hands `useAdministrationWrite`, by the constant it names. */
@@ -578,7 +583,8 @@ describe('the supplier return’s realtime row', () => {
   });
 });
 
-// P6.1: the material requests' topic (P6 plan §10.1), before they have a screen.
+// P6.1: the material requests' topic (P6 plan §10.1), read by their screens (P6.W1a) and by senior
+// management's page.
 describe('the material request’s realtime row', () => {
   const requests = [...administrationKeys.materialRequests];
 
@@ -594,6 +600,29 @@ describe('the material request’s realtime row', () => {
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(requests)),
     );
     expect(reaching).toEqual(['administration.materialRequest']);
+  });
+
+  it('says what its own writes re-read, and reaches the register, what awaits a decision and every record', () => {
+    expect(keysForTopic('administration.materialRequest')).toEqual(
+      MATERIAL_REQUEST_SUBTREES.map((key) => [...key]),
+    );
+    for (const key of [
+      materialRequestListKey({ page: 1 }),
+      materialRequestsAwaitingDecisionKey({ page: 1 }),
+      materialRequestKey('mr-1'),
+    ]) {
+      expect(key.slice(0, 2)).toEqual(requests);
+    }
+  });
+
+  it('is joined by no reader of `.approve` alone, so what they decide is read again on the return to the tab', () => {
+    for (const read of ['useMaterialRequestsAwaitingDecision', 'useMaterialRequest']) {
+      const at = MATERIAL_QUERIES.indexOf(`export const ${read} = (`);
+      expect(at, read).toBeGreaterThan(-1);
+      expect(MATERIAL_QUERIES.slice(at, MATERIAL_QUERIES.indexOf('\n  });', at)), read).toContain(
+        'refetchOnWindowFocus: true',
+      );
+    }
   });
 });
 

@@ -6,6 +6,7 @@
 import { type ReactNode } from 'react';
 import {
   type AdministrationGoodsReceiptLineDto,
+  type AdministrationMaterialRequestLineDto,
   type AdministrationOpeningBalanceLineDto,
   type AdministrationStockAdjustmentLineDto,
   type Locale,
@@ -17,8 +18,8 @@ import { isolatedLabel } from './DocumentAttachments';
 
 /** Whose lines they are, which names their marks: `data-adjustment-moves`, `data-receipt-moves`. */
 type MovingDocument = 'adjustment' | 'opening' | 'receipt' | 'return';
-/** Those whose lines say which unit their item has now. */
-type UnitDocument = Exclude<MovingDocument, 'return'>;
+/** Those whose lines say which unit their item has now: a material request's too, which moves nothing. */
+type UnitDocument = Exclude<MovingDocument, 'return'> | 'material';
 
 /** What a line whose unit changed since is told, in the words of its own document. */
 const UNIT_WORDS: Readonly<Record<UnitDocument, { now: string; unread: string }>> = {
@@ -34,12 +35,16 @@ const UNIT_WORDS: Readonly<Record<UnitDocument, { now: string; unread: string }>
     now: 'administration.goodsReceipts.lines.unitNow',
     unread: 'administration.goodsReceipts.refusals.unitChanged',
   },
+  material: {
+    now: 'administration.materialRequests.lines.unitNow',
+    unread: 'administration.materialRequests.lines.unitChanged',
+  },
 };
 
 /**
  * That a line's item is no longer counted in the unit its quantity was written in, with the one it has now:
- * nothing is posted of it until it is written again, or, on a goods receipt, whose lines are in the order's
- * unit, until the item's unit is put back.
+ * nothing is posted of it, nor a material request sent, until it is written again; or, on a goods receipt,
+ * whose lines are in the order's unit, until the item's unit is put back.
  */
 export const StockUnitMark = ({
   of,
@@ -48,6 +53,7 @@ export const StockUnitMark = ({
   of: UnitDocument;
   line: Pick<
     | AdministrationGoodsReceiptLineDto
+    | AdministrationMaterialRequestLineDto
     | AdministrationOpeningBalanceLineDto
     | AdministrationStockAdjustmentLineDto,
     'unitNow'

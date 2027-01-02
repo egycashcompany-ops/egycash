@@ -6,7 +6,8 @@
 // The purchase orders' (P4 plan §9.4; P4.W3) is the same page of the other document, with its own
 // columns: the supplier, the total, the buyer, and since when it waits, in Cairo's days. The stock
 // adjustments' (P5 plan §9.4; P5.W1b) is the third, with its store and its writer, and asks for its own
-// list and no other's.
+// list and no other's. The material requests' (P6 plan §9.4; P6.W1a) is the fourth: a purchase request's
+// columns, with the store it asks of and since when it waits.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,7 @@ import { DataTable } from '../../../shared/ui/DataTable';
 import { Pagination } from '../../../shared/ui/Pagination';
 import {
   awaitingDecisionKey,
+  materialRequestsAwaitingDecisionKey,
   purchaseOrdersAwaitingDecisionKey,
   stockAdjustmentsAwaitingDecisionKey,
 } from '../api/administration-keys';
@@ -36,6 +38,7 @@ import {
   text,
   withBranchChosen,
 } from '../screen-fixtures';
+import { materialAwaiting } from '../material-request-fixtures';
 import { orderAwaiting } from '../purchase-order-fixtures';
 import { requestRow } from '../purchase-request-fixtures';
 import { adjustmentAwaiting } from '../stock-fixtures';
@@ -522,7 +525,144 @@ describe('the stock adjustments that await a decision (P5.W1b)', () => {
   });
 });
 
-describe('any of the three lists', () => {
+describe('the material requests that await a decision (P6.W1a)', () => {
+  const M = 'administration.materialRequests';
+  const M_VIEW = 'administrationMaterialRequest.view';
+  const M_APPROVE = 'administrationMaterialRequest.approve';
+  const PATH = '/administration/material-requests/awaiting-decision';
+  const LIST = materialRequestsAwaitingDecisionKey(FIRST_PAGE);
+  /** The first submitted waits on a later step since yesterday, longer than the one after it waits. */
+  const FIRST = materialAwaiting({ waitingSince: '2027-01-04T10:00:00.000Z' });
+  const SECOND = materialAwaiting({
+    id: 'mr-2',
+    number: 'MR-2027-000002',
+    requesterName: 'منى حسن',
+    departmentName: null,
+    lineCount: 12,
+    waitingSince: '2027-01-02T10:00:00.000Z',
+  });
+
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-01-05T09:00:00.000Z'));
+  });
+  afterAll(() => void vi.useRealTimers());
+
+  const materials = (
+    rows = [FIRST, SECOND],
+    {
+      keys = [M_APPROVE],
+      me = {},
+      path = PATH,
+      seed = [[LIST, pageOf(rows)]],
+      failing = [],
+    }: {
+      keys?: string[];
+      me?: Partial<MeDto>;
+      path?: string;
+      seed?: readonly (readonly [readonly unknown[], unknown])[];
+      failing?: readonly (readonly unknown[])[];
+    } = {},
+  ): string =>
+    renderScreen({
+      element: <AwaitingDecisionPage of="material" />,
+      route: PATH,
+      path,
+      keys,
+      seed,
+      failing,
+      me,
+    });
+
+  it('asks for the material requests, and never lists another document’s', () => {
+    const others = [
+      [awaitingDecisionKey(FIRST_PAGE), pageOf([OLDER, WAITING])],
+      [stockAdjustmentsAwaitingDecisionKey(FIRST_PAGE), pageOf([adjustmentAwaiting()])],
+    ] as const;
+    const html = materials([], { seed: [...others, [LIST, pageOf([FIRST])]] });
+    expect(html).toContain('MR-2027-000001');
+    expect(html).not.toMatch(/(PR|ADJ)-2026-/u);
+    // Nor in place of its own while that is out.
+    expect(materials([], { seed: others })).not.toMatch(/(PR|ADJ)-2026-/u);
+  });
+
+  it('is titled as the others, under its own register — that crumb a link only for a `.view` holder', () => {
+    const html = materials();
+    expect(html).toMatch(new RegExp(`<h1[^>]*>${ar(`${P}.awaiting.title`)}</h1>`, 'u'));
+    expect(html).toContain(ar('administration.nav.materialRequests'));
+    for (const other of ['purchaseRequests', 'purchaseOrders', 'stockAdjustments'])
+      expect(html, other).not.toContain(ar(`administration.nav.${other}`));
+    expect(html).not.toContain('href="/administration/material-requests"');
+    // The purchase requests' key opens theirs, never this register.
+    expect(materials(undefined, { keys: [M_APPROVE, VIEW] })).not.toContain(
+      'href="/administration/material-requests"',
+    );
+    expect(materials(undefined, { keys: [M_APPROVE, M_VIEW] })).toContain(
+      'href="/administration/material-requests"',
+    );
+  });
+
+  it('shows its columns in order, and the branch to whoever approves more than one branch’s', () => {
+    const adjustments = 'administration.stockAdjustments.columns';
+    const six = [
+      ar(`${P}.columns.number`),
+      ar(`${P}.columns.requester`),
+      ar(`${P}.columns.department`),
+      ar(`${adjustments}.warehouse`),
+      ar(`${P}.columns.lines`),
+      ar(`${adjustments}.waiting`),
+    ];
+    const seven = [...six.slice(0, 4), ar(`${P}.columns.branch`), ...six.slice(4)];
+    // The company's approver, who holds no `.view` of the requests.
+    expect(headings(materials())).toEqual(seven);
+    expect(withBranchChosen(() => headings(materials()))).toEqual(six);
+    // A branch's approver, whatever their other grants reach.
+    const oneBranch = {
+      permissions: { [M_APPROVE]: 'branch', [M_VIEW]: 'organization', [APPROVE]: 'organization' },
+      branchId: 'b-1',
+      branchIds: ['b-1'],
+    } as Partial<MeDto>;
+    expect(headings(materials(undefined, { me: oneBranch }))).toEqual(six);
+  });
+
+  it('shows in each cell what it is, in its own direction, and keeps the server’s order', () => {
+    const html = materials();
+    const first = rowOf(html, 'MR-2027-000001');
+    expect(first[0]).toBe(
+      '<span class="whitespace-nowrap font-mono text-xs" dir="ltr">MR-2027-000001</span>',
+    );
+    expect(first[1]).toBe('<span dir="auto">سمير عادل</span>');
+    expect(text(first[2] ?? '')).toBe('خدمة العملاء');
+    expect(first[3]).toContain('<span class="block">مخزن القاهرة الرئيسي</span>');
+    expect(first[3]).toMatch(/<span dir="ltr" class="[^"]*font-mono[^"]*">CAI-01<\/span>/u);
+    expect(text(first[4] ?? '')).toBe('فرع القاهرة');
+    expect(text(first[5] ?? '')).toBe('2');
+    expect(text(first[6] ?? '')).toBe(formatRelativeTime(-1, 'day', 'ar'));
+    const second = rowOf(html, 'MR-2027-000002');
+    expect([1, 2, 5, 6].map((cell) => text(second[cell] ?? ''))).toEqual([
+      'منى حسن',
+      '—',
+      '12',
+      formatRelativeTime(-3, 'day', 'ar'),
+    ]);
+    expect(html.indexOf('MR-2027-000001')).toBeLessThan(html.indexOf('MR-2027-000002'));
+    const unsaid = materials([materialAwaiting({ number: null, waitingSince: null })]);
+    const cells = rowOf(unsaid, 'CAI-01');
+    expect([0, 6].map((cell) => text(cells[cell] ?? ''))).toEqual(['—', '—']);
+  });
+
+  it('says when there is none, or when it could not be read', () => {
+    const none = text(materials([]));
+    expect(none).toContain(ar(`${M}.awaiting.empty`));
+    expect(none).not.toContain(ar(`${P}.awaiting.empty`));
+    const failed = materials([], { seed: [], failing: [LIST] });
+    expect(failed).toContain(ar('common.error.title'));
+    expect(failed).toContain(ar('common.retry'));
+    expect(text(failed)).not.toContain(ar(`${M}.awaiting.empty`));
+  });
+});
+
+describe('any of the four lists', () => {
   const LISTS = {
     request: {
       path: '/administration/purchase-requests',
@@ -542,6 +682,12 @@ describe('any of the three lists', () => {
       listKey: stockAdjustmentsAwaitingDecisionKey,
       row: adjustmentAwaiting(),
     },
+    material: {
+      path: '/administration/material-requests',
+      key: 'administrationMaterialRequest.approve',
+      listKey: materialRequestsAwaitingDecisionKey,
+      row: materialAwaiting(),
+    },
   } as const;
   const drawn = (of: keyof typeof LISTS, rows: unknown[] = [LISTS[of].row], total = 200): void => {
     const { path, key, listKey } = LISTS[of];
@@ -555,7 +701,7 @@ describe('any of the three lists', () => {
   };
   const address = (): string | undefined => goTo.mock.lastCall?.[0].toString();
 
-  it.each(['request', 'order', 'adjustment'] as const)(
+  it.each(['request', 'order', 'adjustment', 'material'] as const)(
     'opens a row’s own record, and turns its pages in the address — %s',
     (of) => {
       drawn(of);
@@ -573,7 +719,7 @@ describe('any of the three lists', () => {
     },
   );
 
-  it.each(['request', 'order', 'adjustment'] as const)(
+  it.each(['request', 'order', 'adjustment', 'material'] as const)(
     'goes back to the last page there is once its last row is decided — %s',
     (of) => {
       drawn(of, [], 50);

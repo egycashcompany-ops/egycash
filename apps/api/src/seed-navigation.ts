@@ -1620,6 +1620,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'edit',
         permission: 'administrationStockAdjustment.view',
       },
+      // The register of what the departments ask of a store (P6.W1a). A request's record and what awaits a
+      // decision are opened from here.
+      {
+        en: 'Material requests',
+        ar: 'طلبات الصرف',
+        route: '/administration/material-requests',
+        icon: 'file',
+        permission: 'administrationMaterialRequest.view',
+      },
       // The procurement policy (P3.W3) — how many quotations an award of each value needs, and who
       // signs the purchasing papers. One key reads and changes it, for the whole company.
       {

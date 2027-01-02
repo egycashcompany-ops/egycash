@@ -11,6 +11,20 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: material requests, on screen.** P6.W1a of Phase 6
+  ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). They are read here; writing one and deciding it
+  come with the next parts, so the list stays empty until then.
+  - «طلبات الصرف» is in the menu and on the module's home page: each request with its status, how much of it was
+    issued, who asks, their department, the warehouse, how many lines it has and when it was written. It is searched
+    by its number, and filtered by either state, by department, by the days it was written on, to the reader's own,
+    or, for whoever may see the warehouses, by warehouse.
+  - A request's page shows who asks and of which warehouse, each step it went through, its files, its approval with the
+    earlier rounds, and its lines: what was asked, what was lowered, and, once it is approved, what was issued and what
+    is left. On a draft, a line whose item was retired, or is counted in another unit since, says so.
+  - Whoever may approve requests opens those awaiting a decision from the register, or from their count on the home
+    page. The count of the purchase requests there is now named «طلبات شراء بانتظار قرار ضمن نطاقك».
+  - The pages of both kinds of request are ready to name «النظام» as who cancelled one. The system cancels none yet:
+    that comes with the drafts of whoever leaves the company.
 - **Administrative Affairs: material requests, submitted and decided.** P6.2 of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §4.1, §7.2, §11). It still has no screen of its own.
   - A submission gives the request its number, «MR-2027-000001», and sends it to the approval chain of its department.

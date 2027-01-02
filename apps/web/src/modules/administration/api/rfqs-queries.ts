@@ -99,10 +99,10 @@ export const scanDelay = (
   return scanRecheckDelay(papers, now - wait.since);
 };
 
-/** What a stock document's record shows of its files. */
+/** What a stock document's record shows of its files. A material request has no paper to sign (P6.W1a). */
 interface StockDocumentFiles {
   attachments: readonly AdministrationStockDocumentFileDto[];
-  signedCopy: AdministrationStockDocumentSignedCopyDto | null;
+  signedCopy?: AdministrationStockDocumentSignedCopyDto | null;
 }
 
 /** The same of a stock document's record: its files and the signed copy of its paper together (P5.W6a). */

@@ -21434,7 +21434,7 @@ const en: Record<string, string> = {
   'administration.home.cards.purchaseRequests':
     'Purchase requests the departments raise, their approval and their outcome.',
   'administration.home.pendingPurchaseRequests': 'Purchase requests awaiting approval',
-  'administration.home.awaitingDecision': 'Requests within your reach to decide',
+  'administration.home.awaitingDecision': 'Purchase requests to decide',
   'administration.home.ordersAwaitingDecision': 'Orders within your reach to decide',
   'administration.home.adjustmentsAwaitingDecision': 'Stock adjustments to decide',
   'administration.items.fields.stockTracked':
@@ -22619,6 +22619,30 @@ const en: Record<string, string> = {
   'administration.postingStatus.draft': 'Draft',
   'administration.postingStatus.posted': 'Posted',
   'administration.postingStatus.cancelled': 'Cancelled',
+  // The material requests (P6.W1a): their register, the record, what awaits a decision, and the home's tile
+  // and count (administration-module-phase-6.md §9.4). What any request is called by is said in the
+  // purchase requests' words, and a store's name and code in the stock adjustments'.
+  'administration.nav.materialRequests': 'Material requests',
+  'administration.home.cards.materialRequests':
+    'What the departments ask of the warehouses, its approval, and what was issued of it.',
+  'administration.home.materialRequestsAwaitingDecision': 'Material requests to decide',
+  'administration.materialRequests.fields.issueStatus': 'Issue state',
+  'administration.materialRequests.filters.issueStatus': 'All issue states',
+  'administration.materialRequests.issueStatus.notIssued': 'Not issued',
+  'administration.materialRequests.issueStatus.partiallyIssued': 'Partly issued',
+  'administration.materialRequests.issueStatus.fullyIssued': 'Fully issued',
+  'administration.materialRequests.empty.filtered': 'No material requests match these filters.',
+  'administration.materialRequests.empty.none': 'No material requests yet.',
+  'administration.materialRequests.awaiting.empty':
+    'No material request within your reach awaits a decision.',
+  'administration.materialRequests.lines.issued': 'Issued',
+  'administration.materialRequests.lines.left': 'Left to issue',
+  'administration.materialRequests.lines.unitNow':
+    'This item is now counted in {{unit}} — its quantity has to be written again before the request is submitted.',
+  'administration.materialRequests.lines.unitChanged':
+    'Its unit has changed since the request was written, so the quantity no longer holds.',
+  'administration.materialRequests.attachments.labelHint':
+    'What the file is — such as the list of what is needed or the department’s letter.',
   // The opening balances (P5.W2): the register, the record with its evidence and its two acts, what a
   // refusal says, and the draft's editor (§9.4).
   'administration.openingBalances.title': 'Opening balances',
@@ -44807,7 +44831,7 @@ const ar: Record<string, string> = {
   'administration.home.cards.purchaseRequests':
     'طلبات الشراء التي تقدمها الإدارات، واعتمادها، ونتيجتها.',
   'administration.home.pendingPurchaseRequests': 'طلبات شراء بانتظار الاعتماد',
-  'administration.home.awaitingDecision': 'طلبات بانتظار قرار ضمن نطاقك',
+  'administration.home.awaitingDecision': 'طلبات شراء بانتظار قرار ضمن نطاقك',
   'administration.home.ordersAwaitingDecision': 'أوامر شراء بانتظار قرار ضمن نطاقك',
   'administration.home.adjustmentsAwaitingDecision': 'تسويات بانتظار قرار ضمن نطاقك',
   'administration.items.fields.stockTracked':
@@ -45946,6 +45970,28 @@ const ar: Record<string, string> = {
   'administration.postingStatus.draft': 'مسودة',
   'administration.postingStatus.posted': 'مُرحَّل',
   'administration.postingStatus.cancelled': 'ملغى',
+  // طلبات الصرف (P6.W1a): السجل، وصفحة الطلب، وما ينتظر القرار، وبطاقة الرئيسية وعددها. ما يُقال عن أي طلب
+  // يُقال بكلمات طلبات الشراء، واسم المخزن وكوده بكلمات التسويات المخزنية.
+  'administration.nav.materialRequests': 'طلبات الصرف',
+  'administration.home.cards.materialRequests':
+    'ما تطلبه الإدارات من المخازن، واعتماده، وما صُرف منه.',
+  'administration.home.materialRequestsAwaitingDecision': 'طلبات صرف بانتظار قرار ضمن نطاقك',
+  'administration.materialRequests.fields.issueStatus': 'حالة الصرف',
+  'administration.materialRequests.filters.issueStatus': 'كل حالات الصرف',
+  'administration.materialRequests.issueStatus.notIssued': 'لم يُصرف',
+  'administration.materialRequests.issueStatus.partiallyIssued': 'صُرف جزئيًا',
+  'administration.materialRequests.issueStatus.fullyIssued': 'صُرف بالكامل',
+  'administration.materialRequests.empty.filtered': 'لا توجد طلبات صرف مطابقة لعوامل التصفية.',
+  'administration.materialRequests.empty.none': 'لا توجد طلبات صرف بعد.',
+  'administration.materialRequests.awaiting.empty': 'لا يوجد طلب صرف ضمن نطاقك بانتظار قرار.',
+  'administration.materialRequests.lines.issued': 'المصروف',
+  'administration.materialRequests.lines.left': 'المتبقي للصرف',
+  'administration.materialRequests.lines.unitNow':
+    'أصبحت وحدة هذا الصنف {{unit}} — يجب كتابة كميته من جديد قبل إرسال الطلب.',
+  'administration.materialRequests.lines.unitChanged':
+    'تغيَّرت وحدته بعد كتابة الطلب، فلم تعد الكمية المكتوبة صحيحة.',
+  'administration.materialRequests.attachments.labelHint':
+    'ما هذا الملف — مثل كشف الأصناف المطلوبة أو خطاب الإدارة.',
   // الأرصدة الافتتاحية (P5.W2): السجل، وصفحة الرصيد ومستنداته والترحيل والإلغاء، وما يقال عند الرفض،
   // ثم محرر المسودة.
   'administration.openingBalances.title': 'الأرصدة الافتتاحية',

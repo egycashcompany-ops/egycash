@@ -89,6 +89,11 @@
 //                                                or .approve (from the register, a movement)
 //   /administration/stock-adjustments/:id/edit   administrationStockAdjustment.view,   P5.W1c
 //                                                nesting .create (from the record)
+//   /administration/material-requests            administrationMaterialRequest.view    P6.W1a
+//   /administration/material-requests/awaiting-decision  administrationMaterialRequest.approve
+//                                                (from the register, the home's count) P6.W1a
+//   /administration/material-requests/:id        administrationMaterialRequest.view    P6.W1a
+//                                                or .approve (from the register)
 //   /administration/procurement-policy  administrationProcurementPolicy.manage             P3.W3
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
 // removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
@@ -115,6 +120,8 @@ import { GoodsReceiptsPage } from './pages/GoodsReceiptsPage';
 import { ItemCardPage } from './pages/ItemCardPage';
 import { ItemDetailPage } from './pages/ItemDetailPage';
 import { ItemsPage } from './pages/ItemsPage';
+import { MaterialRequestDetailPage } from './pages/MaterialRequestDetailPage';
+import { MaterialRequestsPage } from './pages/MaterialRequestsPage';
 import { OpeningBalanceDetailPage } from './pages/OpeningBalanceDetailPage';
 import { OpeningBalanceEditorPage } from './pages/OpeningBalanceEditorPage';
 import { OpeningBalancesPage } from './pages/OpeningBalancesPage';
@@ -560,6 +567,37 @@ export default function AdministrationRoutes(): JSX.Element {
               <RequirePermission permission="administrationStockAdjustment.create">
                 <StockAdjustmentEditorPage />
               </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="material-requests"
+          element={
+            <RequirePermission permission="administrationMaterialRequest.view">
+              <MaterialRequestsPage />
+            </RequirePermission>
+          }
+        />
+        {/* The literal `awaiting-decision` before `:id`, which would swallow it. */}
+        <Route
+          path="material-requests/awaiting-decision"
+          element={
+            <RequirePermission permission="administrationMaterialRequest.approve">
+              <AwaitingDecisionPage of="material" />
+            </RequirePermission>
+          }
+        />
+        {/* Whoever approves requests opens what they decide, as a purchase request's approver does. */}
+        <Route
+          path="material-requests/:id"
+          element={
+            <RequirePermission
+              anyOf={[
+                'administrationMaterialRequest.view',
+                'administrationMaterialRequest.approve',
+              ]}
+            >
+              <MaterialRequestDetailPage />
             </RequirePermission>
           }
         />

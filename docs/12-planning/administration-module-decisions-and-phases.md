@@ -1953,7 +1953,7 @@ words in «». An answer that changes this design is applied as a revision (§22
 | G1 (P2.W1, P2.W2): the non-stock mark on the record's lines | each line copies its item's kind (no default for a line saved before), and the record and the editor mark a non-stock line; P5's posting reads the item's live kind | 2026-11-29 | «شوف الأصح واعمله» |
 | G2 (P2.W1, P2.W2): who returned or cancelled a request | named on the record, «أعاده» and «ألغاه», from the stamps' ids through the platform's directory, the Arabic name first | 2026-11-29 | «شوف الأصح واعمله» |
 | D3, for P5's re-detail: the item's kind once stock moves | editable until the first stock movement names the item; then a change is refused 422, a sibling of the unit lock's code, through the same checker registry; P5's posting reads the live kind | 2026-11-29 | «شوف الأصح واعمله» |
-| D4: P2's other defaults | kept as built: the sweep's task marked failed each morning while a send keeps failing; «بلا رقم» / "No number"; the lost-race toast «لم يعد هذا الإجراء متاحًا»; the home count «طلبات بانتظار قرار ضمن نطاقك» (its English at 640 and 360 px looked at in the owner's staging run); the P2 UI checklist's questions a to d and proposals P-1 and P-2 as their defaults | 2026-11-29 | «شوف الأصح واعمله» |
+| D4: P2's other defaults | kept as built: the sweep's task marked failed each morning while a send keeps failing; «بلا رقم» / "No number"; the lost-race toast «لم يعد هذا الإجراء متاحًا»; the home count «طلبات بانتظار قرار ضمن نطاقك» (its English at 640 and 360 px looked at in the owner's staging run), which reads «طلبات شراء بانتظار قرار ضمن نطاقك» since P6.W1a (2027-01-02), a second document having such a count; the P2 UI checklist's questions a to d and proposals P-1 and P-2 as their defaults | 2026-11-29 | «شوف الأصح واعمله» |
 | RK-09, the zod 4 migration | started as its own pull request; it removes the `GHSA-mrhx-c7xc-m3w5` waiver | 2026-12-14 | «تمام ابدأ zod 4 في PR لوحده» |
 | Delivery (Status, §18), the start of Phase 3 | P3 starts, its re-detail first, with P2's criteria 8 (the contention run on staging) and 15 (the owner's acceptance) and Phase 1's criterion 9 (the owner's acceptance) still owed | 2026-12-22 | «yes continue phase Three» |
 | P3Q-1 to P3Q-5 (P3 re-detail §2) | each its recommendation: P3Q-1 (a), three valid quotations for any amount and a written reason when fewer, editable on the policy page; P3Q-2 (a), one purchasing department for all branches; P3Q-3, the request signed by «مسؤول المشتريات» and «مدير المشتريات», the award sheet «محضر ترسية عروض الأسعار» signed by those two and «مدير الشئون الإدارية», and the names kept by whoever holds the procurement-policy page, in place of OD-59's (i); P3Q-4 (a), a PR may be cancelled after the award; P3Q-5 (a), no production use before P4 | 2026-12-22 | «yes work with your recommendations» |
@@ -4218,9 +4218,10 @@ Repository-wide findings outside this module are listed for the owner in
     figures by breakpoint (`ItHomePage.tsx:361`, `sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5`), but its names are
     shorter; the UI checklist's "the grid" line, four a row, holds for no reader. *Kept as built, the owner's answer of
     2026-11-29 (§16.12):* «طلبات بانتظار قرار ضمن نطاقك», since a shorter name such as «بانتظار قرارك» would be false
-    (the list holds every pending request within the reader's `.approve` reach). The English name at 640 to about
-    760 px and on a 360 px phone is not measured; the owner's staging run looks at both, and a cut name there is a
-    title for the shared `StatCard`, a platform item, not a rename.
+    (the list holds every pending request within the reader's `.approve` reach). P6.W1a (2027-01-02) put the document's
+    name in it, «طلبات شراء بانتظار قرار ضمن نطاقك», for the material requests have such a count too. The English name
+    at 640 to about 760 px and on a 360 px phone is not measured; the owner's staging run looks at both, and a cut name
+    there is a title for the shared `StatCard`, a platform item, not a rename.
   - *The register's band and figures.* The shared `StatStrip` stands in the board frame between the header and the
     filters, where System Administration's active users put theirs: the total, a plain readout, then one cell per status
     the set holds, each a view that narrows the register to that status and lets it go when pressed again, and pressed
@@ -7956,6 +7957,37 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. A request that was submitted stays in the state it had, under its number,
     and nothing moves it until the change is back; it still holds its store and its items' units. Cancelling those
     that wait first leaves none behind. The chains written for it in Settings stay, and decide nothing.
+- **P6.W1a built** (2027-01-02). The material requests have their register «طلبات الصرف», their record, and their place
+  in the page of what awaits a decision, as the P6 re-detail's §9.3, §9.4 and §13.2 say, with the navigation row, the
+  home page's tile and the count of those awaiting a decision. A purchase request that the system cancelled will say
+  «النظام» too (§7.10). Where the code had to choose, or does other than the re-detail says:
+  - *The screens are read only.* The record draws no button for an act, whatever the server lists: the dialogs come
+    with P6.W1b, and the editor with its two buttons with P6.W2. The one thing written here is a draft's files, whose
+    card every document shares. Until P6.W2 the register is an empty list for whoever holds its key.
+  - *The register takes `departmentIds`,* a comma list, where P6.1 took one `departmentId`. A request is filed on its
+    requester's copy of a department, one a branch, so the box of a company's department asks for all of its copies, as
+    the purchase requests' does. Nothing had read the one it replaces.
+  - *What is the same for any request is said in the purchase requests' words,* and by their pill: the statuses, the
+    facts and steps of a record, the columns, the filters and the words of its files. None of them names the kind. What
+    is the request's own has words of its own: what was issued, what is left, its empty lists, its unit that changed,
+    and what a file of it may be. §13.2's `MaterialRequestStatusBadge` is not written.
+  - *What was issued is said once the request is approved or closed* (`MR_SAYS_ISSUE`), as a state in the register and
+    as two figures on the record. Before that nothing can be issued, and one rejected or cancelled never will be: the
+    register says «—», and the filter by that state does not find it, for every draft is kept as not issued too.
+  - *The register draws no box of warehouses for whoever may not search them.* The stores' own registers say in its
+    place which right is missing. Here that reader is most of the audience, for the coordinator of a department holds
+    no warehouse key (§9.1), and the sentence would stand on every visit. A warehouse that an address holds is a chip.
+  - *The register has no «بانتظار الصرف» button yet.* It is the keeper's list, and comes with the issues it leads to
+    (P6.W3a), as §13.2 has it.
+  - *The home's count of the purchase requests now says which they are:* «طلبات شراء بانتظار قرار ضمن نطاقك», for two
+    documents are called a request since. It replaces the words that the owner's answer D4 kept (§16.12), which were
+    true while there was one; the owner is told in the phase's report.
+  - *Lifted:* `components/DepartmentFilter.tsx`, from the purchase requests' register, which draws it as it did; its
+    spec is unchanged.
+  - *Files §13 did not give this slice,* changed there: the contract of the warehouses and the request's service, for
+    `departmentIds` and for what an issue state finds; and `api/administration-keys.ts`, for the keys of the lists.
+  - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
+    The register's query takes `departmentId` again and refuses `departmentIds`, which only a page left open sends.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

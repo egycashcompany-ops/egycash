@@ -626,6 +626,14 @@ describe('an act whose record shows it done', () => {
     }
   });
 
+  it('says so still where a later press was refused, for the one before it may have landed', async () => {
+    await refusedWith('post', lost);
+    await refusedWith('post', stale);
+    expect(settled('post', done('post', 'u-9'))).toBe(1);
+    expect(told.mock.calls).toEqual([[ar(OUTCOME.post), d('overtaken')]]);
+    expect(failed).not.toHaveBeenCalled();
+  });
+
   it('says nothing over a dialog that is closed, or in which nothing was pressed', () => {
     for (const which of ACTS) {
       expect(settled(which, done(which)), which).toBe(0);

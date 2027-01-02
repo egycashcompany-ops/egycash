@@ -1638,6 +1638,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'upload',
         permission: 'administrationStockIssue.view',
       },
+      // The register of what came back to the stores of those issues (P6.W4a). A return's record is opened
+      // from here, and from its issue's.
+      {
+        en: 'Stock returns',
+        ar: 'مرتجعات الصرف',
+        route: '/administration/stock-returns',
+        icon: 'corner',
+        permission: 'administrationStockReturn.view',
+      },
       // The procurement policy (P3.W3) — how many quotations an award of each value needs, and who
       // signs the purchasing papers. One key reads and changes it, for the whole company.
       {

@@ -328,3 +328,11 @@ export const peopleSearchKey = (
   of: AdministrationPeopleDocument,
   search: string,
 ): readonly unknown[] => listKey(ADMINISTRATION_MODULE, 'people', { for: of, search });
+
+/** The stock returns' register page (P6.W4a). */
+export const stockReturnListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stockReturns', params);
+
+/** One stock return's record (P6.W4a) — under `stockReturns`, so its topic and its acts re-read it. */
+export const stockReturnKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'stockReturns', id);

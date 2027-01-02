@@ -103,6 +103,14 @@ describe('an item’s card on paper', () => {
     expect(party({ kind: 'openingBalance' })).toBe('—');
   });
 
+  it('says the department that asked, of what the store gave out or took back (P6.W4a)', () => {
+    const department = { ar: 'خدمة العملاء', en: 'Customer service' };
+    for (const kind of ['issue', 'issueReturn'] as const) {
+      const row = itemCardRow({ kind, supplier: null, department, reasonCode: 'surplus' });
+      expect(report({ rows: [row] }).rows[1]?.[3], kind).toBe('خدمة العملاء');
+    }
+  });
+
   it('says of every store whose they are and which branch narrowed them, and never «نطاقك»', () => {
     const every = { warehouse: null };
     const branchName = { ar: 'الإسكندرية', en: 'Alexandria' };

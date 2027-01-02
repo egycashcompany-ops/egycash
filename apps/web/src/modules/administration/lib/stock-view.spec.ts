@@ -8,6 +8,7 @@ import {
   ADMINISTRATION_STOCK_BALANCE_LEVELS,
   ADMINISTRATION_STOCK_DOCUMENT_KINDS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
+  ADMINISTRATION_STOCK_RETURN_REASONS,
   ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
   ADMINISTRATION_SUPPLIER_RETURN_REASONS,
   ListAdministrationStockMovementsQuerySchema,
@@ -56,7 +57,7 @@ describe('words and tones', () => {
     for (const word of ['', 'low', 'stockAdjustment']) expect(isMovementKind(word)).toBe(false);
   });
 
-  it('name an adjustment’s reasons and a return’s, each in its own words, and no code that has none', () => {
+  it('name an adjustment’s reasons and those of a return of either kind, each in its own words, and no code that has none', () => {
     expect(ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES).toHaveLength(9);
     for (const kind of ['adjustmentIn', 'adjustmentOut', 'writeOff'] as const) {
       for (const code of ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES) {
@@ -72,22 +73,30 @@ describe('words and tones', () => {
         `administration.supplierReturns.reasonCodes.${code}`,
       );
     }
-    // Three codes are both lists': each is said as its own document says it.
+    expect(ADMINISTRATION_STOCK_RETURN_REASONS).toHaveLength(4);
+    for (const code of ADMINISTRATION_STOCK_RETURN_REASONS) {
+      expect(stockReasonKey(code, 'issueReturn'), code).toBe(
+        `administration.stockReturns.reasonCodes.${code}`,
+      );
+    }
+    // Three codes are both lists', and «other» is the stock return's too: each is said as its own document
+    // says it.
     const shared = ADMINISTRATION_SUPPLIER_RETURN_REASONS.filter((code) =>
       (ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES as readonly string[]).includes(code),
     );
     expect(shared).toEqual(['damaged', 'expired', 'other']);
-    // A code of neither list, none at all, and a kind whose lines give no reason, or none that has its words
-    // yet: a stock return's join with its screens (P6.W4a).
+    // A code of none of the lists, none at all, a kind whose lines give no reason, and a code of another
+    // document's list.
     for (const kind of ADMINISTRATION_STOCK_MOVEMENT_KINDS) {
       for (const code of ['notToSpecification', '', null]) {
         expect(stockReasonKey(code, kind), `${kind} ${String(code)}`).toBeNull();
       }
     }
-    for (const kind of ['openingBalance', 'goodsReceipt', 'issue', 'issueReturn'] as const) {
+    for (const kind of ['openingBalance', 'goodsReceipt', 'issue'] as const) {
       expect(stockReasonKey('damaged', kind), kind).toBeNull();
     }
-    expect(stockReasonKey('surplus', 'issueReturn')).toBeNull();
+    expect(stockReasonKey('damaged', 'issueReturn')).toBeNull();
+    expect(stockReasonKey('surplus', 'supplierReturn')).toBeNull();
   });
 });
 
@@ -218,12 +227,13 @@ describe('where a balance’s row leads', () => {
 });
 
 describe('a movement’s document', () => {
-  it('is a link to its record where its kind has a page, and text until then, whatever the reader may open', () => {
+  it('is a link to its record, whatever its kind', () => {
     expect(STOCK_DOCUMENT_PATHS).toEqual({
       goodsReceipt: '/administration/goods-receipts',
       openingBalance: '/administration/stock/opening-balances',
       stockAdjustment: '/administration/stock-adjustments',
       stockIssue: '/administration/stock-issues',
+      stockReturn: '/administration/stock-returns',
       supplierReturn: '/administration/supplier-returns',
     });
     expect(
@@ -237,11 +247,11 @@ describe('a movement’s document', () => {
       ['openingBalance', '/administration/stock/opening-balances/d-1'],
       ['stockAdjustment', '/administration/stock-adjustments/d-1'],
       ['stockIssue', '/administration/stock-issues/d-1'],
-      ['stockReturn', null],
+      ['stockReturn', '/administration/stock-returns/d-1'],
     ]);
   });
 
-  it('is text to whoever may not open it, its page there or not', () => {
+  it('is text to whoever may not open it', () => {
     const { document } = movementRow();
     expect(stockDocumentPath(document)).toBe('/administration/stock-adjustments/adj-1');
     expect(stockDocumentPath({ ...document, opens: false })).toBeNull();

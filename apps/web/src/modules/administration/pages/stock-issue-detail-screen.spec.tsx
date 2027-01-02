@@ -39,6 +39,7 @@ import { STOCK_ADJUSTMENT_STATUS_TONE } from '../lib/stock-adjustment-view';
 import { act } from '../purchase-request-fixtures';
 import { ar, headings, renderScreen, rowOf, text, withBranchChosen } from '../screen-fixtures';
 import { issueCancelled, issueDraft, issueLine, issuePosted } from '../stock-issue-fixtures';
+import { issueReturn } from '../stock-return-fixtures';
 import { StockIssueDetailPage } from './StockIssueDetailPage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -470,6 +471,32 @@ describe('what it says of the issue', () => {
     ]);
     expect(stamps(render(issueCancelled({ cancelledByUserId: 'u-gone' })))[1]?.[1]).toBe('—');
     expect(render(issueDraft())).not.toContain('data-issue-stamps');
+  });
+});
+
+describe('what came back of it (P6.W4a)', () => {
+  const TITLE = ar(`${P}.returns.title`);
+
+  it('is a card after its lines, each return by its number, its day and whether some of it is damaged', () => {
+    const html = render(
+      issuePosted({
+        returns: [
+          issueReturn({ number: 'RTN-2027-000009', hasDamaged: true }),
+          issueReturn({ opens: false, id: null }),
+        ],
+      }),
+    );
+    const at = html.indexOf(`>${TITLE}<`);
+    expect(at).toBeGreaterThan(html.indexOf('ITM-00001'));
+    const card = html.slice(at);
+    expect(card.match(/RTN-2027-\d+(?=<)/gu)).toEqual(['RTN-2027-000009', 'RTN-2027-000001']);
+    expect(card.split(ar('administration.stockReturns.hasDamaged'))).toHaveLength(2);
+    expect(card).toContain('href="/administration/stock-returns/');
+  });
+
+  it('is no card at all before something came back', () => {
+    for (const issue of [issueDraft(), issuePosted(), issueCancelled()])
+      expect(render(issue), issue.status).not.toContain(TITLE);
   });
 });
 

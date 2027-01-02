@@ -77,6 +77,8 @@ import {
   stockIntegrityKey,
   stockIssueKey,
   stockIssueListKey,
+  stockReturnKey,
+  stockReturnListKey,
   stockMovementListKey,
   supplierListKey,
   supplierReturnKey,
@@ -146,6 +148,7 @@ import { STOCK_ADJUSTMENT_SUBTREES, rereadStockAdjustment } from './stock-adjust
 import * as adjustmentsApi from './stock-adjustments-api';
 import { STOCK_ISSUE_SUBTREES, rereadStockIssue } from './stock-issues-queries';
 import * as issuesApi from './stock-issues-api';
+import { STOCK_RETURN_SUBTREES } from './stock-returns-queries';
 import { SUPPLIER_RETURN_SUBTREES, rereadSupplierReturn } from './supplier-returns-queries';
 import * as returnsApi from './supplier-returns-api';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
@@ -420,6 +423,17 @@ describe('the module’s query keys', () => {
     ]) {
       expect(requestStockIssuesKey('mr-1')).not.toEqual(other);
     }
+    // A stock return's signal reaches its register and its record, and no other document's does (P6.W4a).
+    const takenBack = [stockReturnListKey({ page: 1 }), stockReturnKey('rt-1')];
+    expect(takenBack[0]).not.toEqual(takenBack[1]);
+    for (const key of takenBack) {
+      expect(reachedBy('administration.stockReturn', key), JSON.stringify(key)).toBe(true);
+      for (const topic of ['stockIssue', 'materialRequest', 'supplierReturn', 'stock']) {
+        expect(reachedBy(`administration.${topic}`, key), `${topic} ${JSON.stringify(key)}`).toBe(
+          false,
+        );
+      }
+    }
     // An opening's signal reaches its register and its record, and neither the stock's nor an adjustment's
     // does (P5.W2).
     const ofOpenings = [openingBalanceListKey({ page: 1 }), openingBalanceKey('ob-1')];
@@ -550,6 +564,13 @@ describe('the module’s query keys', () => {
       administrationKeys.stockIssues,
       administrationKeys.materialRequests,
       administrationKeys.stockReturns,
+      administrationKeys.stock,
+    ]);
+    // A return's posting puts its goods back on the stock, and says so on its issue and its request (P6.W4a).
+    expect(STOCK_RETURN_SUBTREES).toEqual([
+      administrationKeys.stockReturns,
+      administrationKeys.stockIssues,
+      administrationKeys.materialRequests,
       administrationKeys.stock,
     ]);
     // An opening's posting moves the stock, and nothing of one waits on senior management (P5.W2).

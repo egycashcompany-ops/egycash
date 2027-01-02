@@ -132,23 +132,27 @@ export const itemCardNotMovedKey = (
 
 /** What stands under «الطرف الآخر» of a movement, or null. */
 export type ItemCardParty =
-  { supplier: LocalizedString } | { reasonKey: string | null; reason: string | null };
+  | { supplier: LocalizedString }
+  | { department: LocalizedString }
+  | { reasonKey: string | null; reason: string | null };
 
 /**
- * Whom the goods came from or went back to, else why an adjustment or a write-off was made. Why goods went
- * back, or came back, is not whom they went to or came from, so a return's reason is not said, as in the
- * card's file.
+ * Whom the goods came from or went to: a supplier, or the department that had asked for what the store gave
+ * out or took back; else why an adjustment or a write-off was made. Why goods went back, or came back, is not
+ * whom they went to or came from, so a return's reason is not said, as in the card's file.
  */
 export const itemCardParty = ({
   supplier,
+  department,
   kind,
   reasonCode,
   reason,
 }: Pick<
   AdministrationItemCardRowDto,
-  'kind' | 'reason' | 'reasonCode' | 'supplier'
+  'department' | 'kind' | 'reason' | 'reasonCode' | 'supplier'
 >): ItemCardParty | null => {
   if (supplier !== null) return { supplier: supplier.name };
+  if (department !== null) return { department };
   if (kind === 'supplierReturn' || kind === 'issueReturn') return null;
   const reasonKey = stockReasonKey(reasonCode, kind);
   return reasonKey === null && reason === null ? null : { reasonKey, reason };

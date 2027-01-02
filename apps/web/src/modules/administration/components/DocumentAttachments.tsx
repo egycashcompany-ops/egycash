@@ -1,8 +1,8 @@
-// The files of a document, one card for six: what a purchase request's requester attaches to explain the
+// The files of a document, one card for seven: what a purchase request's requester attaches to explain the
 // need (P2 plan §4.3; design §11.4–§11.5) and a material request's (P6.W1a), the evidence of a stock
-// adjustment (P5 plan §9.4; P5.W1b), of an opening balance (P5.W2) and of a supplier return (P5.W4), and the
-// papers a delivery came with, on its goods receipt (P5.W3a) — each file with what it is, its name and its
-// scan state. Each document hands in its
+// adjustment (P5 plan §9.4; P5.W1b), of an opening balance (P5.W2), of a supplier return (P5.W4) and of a
+// stock return (P6.W4a), and the papers a delivery came with, on its goods receipt (P5.W3a) — each file with
+// what it is, its name and its scan state. Each document hands in its
 // record, its words, its calls and what a file of it may be, as in the card of a signed copy
 // (`SignedCopyCard.tsx`); what names no document is said in the request's words. Written after the supplier
 // record's documents card (`SupplierDocuments.tsx`), its scan rules read from the same
@@ -91,7 +91,7 @@ interface RecordRead {
 
 export interface DocumentAttachmentsProps extends RecordRead {
   /** Whose files they are, which names the card's marks: `data-request-file`, `data-opening-file`. */
-  of: 'adjustment' | 'material' | 'opening' | 'receipt' | 'request' | 'return';
+  of: 'adjustment' | 'material' | 'opening' | 'receipt' | 'request' | 'return' | 'stock-return';
   /** The record as it now is: its version is what a write sends. */
   record: DocumentRecord;
   /** What names the document where a refused file is told over another page: its number, unless given. */

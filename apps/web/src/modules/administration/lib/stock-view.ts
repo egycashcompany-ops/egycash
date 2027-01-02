@@ -6,13 +6,13 @@
 //     two rules, so the reader is told at once and in words.
 //   • A BALANCE'S ROW OPENS ITS MOVEMENTS, and its button the item's card (P5.W6b), on the same days. An
 //     item that last moved before those thirty brings days of its own, or its row would open on an empty list.
-//   • A DOCUMENT IS A LINK only when the reader may open it and its kind has a page: the API says the
-//     first (`opens`), which is true of a kind whose screens are not built yet.
+//   • A DOCUMENT IS A LINK only when the reader may open it, which the API says (`opens`).
 import {
   ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES,
   ADMINISTRATION_STOCK_BALANCE_LEVELS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
+  ADMINISTRATION_STOCK_RETURN_REASONS,
   ADMINISTRATION_SUPPLIER_RETURN_REASONS,
   addDaysYmd,
   cairoYmd,
@@ -59,10 +59,7 @@ const ADJUSTMENT_REASONS: LineReasons = {
   words: (code) => `administration.stockAdjustments.lineReasons.${code}`,
 };
 
-/**
- * An opening, a receipt and an issue give their lines no reason; a stock return's words join with its screens
- * (P6.W4a).
- */
+/** An opening, a receipt and an issue give their lines no reason. */
 const LINE_REASONS: Readonly<Partial<Record<AdministrationStockMovementKind, LineReasons>>> = {
   adjustmentIn: ADJUSTMENT_REASONS,
   adjustmentOut: ADJUSTMENT_REASONS,
@@ -71,12 +68,16 @@ const LINE_REASONS: Readonly<Partial<Record<AdministrationStockMovementKind, Lin
     codes: ADMINISTRATION_SUPPLIER_RETURN_REASONS,
     words: (code) => `administration.supplierReturns.reasonCodes.${code}`,
   },
+  issueReturn: {
+    codes: ADMINISTRATION_STOCK_RETURN_REASONS,
+    words: (code) => `administration.stockReturns.reasonCodes.${code}`,
+  },
 };
 
 /**
  * The words of a line's reason, or null for a code that has none: a key must not be shown in their place.
- * The kind decides which: an adjustment and a return share three codes, `damaged` among them, and each
- * says them in its own words.
+ * The kind decides which: an adjustment and a supplier return share three codes, `damaged` among them, and
+ * each says them in its own words; `other` is all three's.
  */
 export const stockReasonKey = (
   code: string | null,
@@ -189,14 +190,13 @@ export const stockMovementsPath = (
 
 // ── A movement ──────────────────────────────────────────────────────────────
 
-/** Where each kind of document opens; a kind joins with its screens (P5.W1b, P5.W2, P5.W3a, P5.W4, P6.W3a). */
-export const STOCK_DOCUMENT_PATHS: Readonly<
-  Partial<Record<AdministrationStockDocumentKind, string>>
-> = {
+/** Where each kind of document opens; every kind has its screens since P6.W4a. */
+export const STOCK_DOCUMENT_PATHS: Readonly<Record<AdministrationStockDocumentKind, string>> = {
   goodsReceipt: '/administration/goods-receipts',
   openingBalance: '/administration/stock/opening-balances',
   stockAdjustment: '/administration/stock-adjustments',
   stockIssue: '/administration/stock-issues',
+  stockReturn: '/administration/stock-returns',
   supplierReturn: '/administration/supplier-returns',
 };
 
@@ -205,10 +205,8 @@ export const stockDocumentPath = ({
   kind,
   id,
   opens,
-}: AdministrationStockMovementDto['document']): string | null => {
-  const register = STOCK_DOCUMENT_PATHS[kind];
-  return opens && register !== undefined ? `${register}/${id}` : null;
-};
+}: AdministrationStockMovementDto['document']): string | null =>
+  opens ? `${STOCK_DOCUMENT_PATHS[kind]}/${id}` : null;
 
 /**
  * One item's totals, always the eight kinds in one order, so the band keeps its cells while the filters

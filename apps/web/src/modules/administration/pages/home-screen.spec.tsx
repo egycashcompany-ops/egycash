@@ -185,6 +185,8 @@ const MR_VIEW = 'administrationMaterialRequest.view';
 const MR_APPROVE = 'administrationMaterialRequest.approve';
 const ISS_VIEW = 'administrationStockIssue.view';
 const ISS_CREATE = 'administrationStockIssue.create';
+const RTN_VIEW = 'administrationStockReturn.view';
+const RTN_CREATE = 'administrationStockReturn.create';
 const POLICY_MANAGE = 'administrationProcurementPolicy.manage';
 
 const ALL = [
@@ -207,6 +209,7 @@ const ALL = [
   MR_APPROVE,
   ISS_VIEW,
   ISS_CREATE,
+  RTN_VIEW,
   POLICY_MANAGE,
 ];
 
@@ -499,6 +502,22 @@ describe('the Administrative Affairs home', () => {
     // Whoever reads the requests does not read the issues by that, nor whoever writes them.
     for (const other of [MR_VIEW, ISS_CREATE])
       expect(render([other]), other).not.toContain('stock-issues');
+  });
+
+  it('gives the stock returns their tile, after the stock issues, and no count under any key (P6.W4a)', () => {
+    const html = render([RTN_VIEW]);
+    expect(html).toContain('href="/administration/stock-returns"');
+    expect(html).toContain(ar('administration.nav.stockReturns'));
+    expect(html).toContain(ar('administration.home.cards.stockReturns'));
+    expect(html).not.toContain('data-administration-counts');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    const tiles = ADMINISTRATION_SHORTCUTS.map((card) => card.to);
+    expect(tiles.indexOf('/administration/stock-returns')).toBe(
+      tiles.indexOf('/administration/stock-issues') + 1,
+    );
+    // Whoever reads the issues, or what goes back to suppliers, does not read these by that.
+    for (const other of [ISS_VIEW, 'administrationSupplierReturn.view', RTN_CREATE])
+      expect(render([other]), other).not.toContain('stock-returns');
   });
 
   it('counts the requests awaiting issue for whoever issues and reads them, and for neither alone (P6.W3a)', () => {

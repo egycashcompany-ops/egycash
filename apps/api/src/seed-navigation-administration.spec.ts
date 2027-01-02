@@ -257,6 +257,12 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'pages/StockIssueDetailPage.tsx',
     link: /navigate\(`\/administration\/stock-issues\/\$\{issue\.id\}\/edit`\)/u,
   },
+  // A stock return's record, opened from its register's row — and from its issue's record, and from a
+  // movement (P6.W4a).
+  '/administration/stock-returns/:id': {
+    page: 'pages/StockReturnsPage.tsx',
+    link: /navigate\(`\/administration\/stock-returns\/\$\{stockReturn\.id\}`\)/u,
+  },
 };
 
 describe('the Administrative Affairs category', () => {
@@ -295,7 +301,7 @@ describe('the Administrative Affairs category', () => {
 });
 
 describe('the rows', () => {
-  it('are the five Phase 1 screens, the three procurement registers, the stock, the goods receipts, the supplier returns, the stock adjustments, the material requests, the stock issues and the policy, in order (P2.W1, P3.W1, P4.W1, P5.W1a, P5.W3a, P5.W4a, P5.W1b, P6.W1a, P6.W3a, P3.W3)', () => {
+  it('are the five Phase 1 screens, the three procurement registers, the stock, the goods receipts, the supplier returns, the stock adjustments, the material requests, the stock issues, the stock returns and the policy, in order (P2.W1, P3.W1, P4.W1, P5.W1a, P5.W3a, P5.W4a, P5.W1b, P6.W1a, P6.W3a, P6.W4a, P3.W3)', () => {
     expect(rows.map((row) => [row.en, row.ar, row.route])).toEqual([
       ['Administrative Affairs Home', 'الرئيسية', '/administration'],
       ['Warehouses', 'المخازن', '/administration/warehouses'],
@@ -311,6 +317,7 @@ describe('the rows', () => {
       ['Stock adjustments', 'التسويات المخزنية', '/administration/stock-adjustments'],
       ['Material requests', 'طلبات الصرف', '/administration/material-requests'],
       ['Stock issues', 'أذون الصرف', '/administration/stock-issues'],
+      ['Stock returns', 'مرتجعات الصرف', '/administration/stock-returns'],
       ['Procurement policy', 'سياسة المشتريات', '/administration/procurement-policy'],
     ]);
   });
@@ -359,6 +366,7 @@ describe('the rows', () => {
       'edit',
       'file',
       'upload',
+      'corner',
       'settings',
     ]);
     expect(new Set(rows.map((row) => row.icon)).size).toBe(rows.length);

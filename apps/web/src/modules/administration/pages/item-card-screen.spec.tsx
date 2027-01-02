@@ -315,6 +315,21 @@ describe('an item’s card', () => {
     expect(line(render(IN_ONE, [[oneKey(), cardPage(bare)]]), 'GRN-2026-000001')[3]).toBe('—');
   });
 
+  it('says the department that asked, of what the store gave out or took back, in the reader’s language (P6.W4a)', () => {
+    const department = { ar: 'خدمة العملاء', en: 'Customer service' };
+    const row = itemCardRow({
+      kind: 'issueReturn',
+      document: { kind: 'stockReturn', id: 'rt-1', number: 'RTN-2027-000001', opens: true },
+      supplier: null,
+      department,
+      reasonCode: 'surplus',
+    });
+    const html = render(IN_ONE, [[oneKey(), cardPage(itemCard({ rows: [row] }))]]);
+    const [, number, , party] = rowOf(html, 'RTN-2027-000001');
+    expect(number).toContain('href="/administration/stock-returns/rt-1"');
+    expect(text(party ?? '')).toBe('خدمة العملاء');
+  });
+
   it('gains the store of each movement where it is of every store', () => {
     const html = render(IN_ALL);
     const eight = [...SEVEN.slice(0, 4), ar(`${P}.columns.warehouse`), ...SEVEN.slice(4)];

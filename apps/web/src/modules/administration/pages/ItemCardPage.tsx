@@ -103,12 +103,13 @@ const isBalance = (
 ): line is Extract<ItemCardLine, { is: 'closing' | 'opening' }> =>
   line.is === 'opening' || line.is === 'closing';
 
-/** Whom the goods came from or went back to, else why they were counted or written off. */
+/** Whom the goods came from or went to, else why they were counted or written off. */
 const OtherParty = ({ movement }: { movement: AdministrationItemCardRowDto }): JSX.Element => {
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const party = itemCardParty(movement);
   if (party === null) return <>—</>;
   if ('supplier' in party) return <span dir="auto">{localized(party.supplier, locale)}</span>;
+  if ('department' in party) return <>{localized(party.department, locale)}</>;
   return <MovementReason {...movement} />;
 };
 

@@ -106,6 +106,9 @@
 //                                                (from the register, a request's record, a movement)
 //   /administration/stock-issues/:id/edit        administrationStockIssue.view,        P6.W3b
 //                                                nesting .create (from the record)
+//   /administration/stock-returns                administrationStockReturn.view        P6.W4a
+//   /administration/stock-returns/:id            administrationStockReturn.view        P6.W4a
+//                                                (from the register, an issue's record, a movement)
 //   /administration/procurement-policy  administrationProcurementPolicy.manage             P3.W3
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
 // removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
@@ -159,6 +162,8 @@ import { StockMovementsPage } from './pages/StockMovementsPage';
 import { StockIssueDetailPage } from './pages/StockIssueDetailPage';
 import { StockIssueEditorPage } from './pages/StockIssueEditorPage';
 import { StockIssuesPage } from './pages/StockIssuesPage';
+import { StockReturnDetailPage } from './pages/StockReturnDetailPage';
+import { StockReturnsPage } from './pages/StockReturnsPage';
 import { StockPage } from './pages/StockPage';
 import { SupplierDetailPage } from './pages/SupplierDetailPage';
 import { SupplierReturnDetailPage } from './pages/SupplierReturnDetailPage';
@@ -671,6 +676,22 @@ export default function AdministrationRoutes(): JSX.Element {
               <RequirePermission permission="administrationStockIssue.create">
                 <StockIssueEditorPage />
               </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock-returns"
+          element={
+            <RequirePermission permission="administrationStockReturn.view">
+              <StockReturnsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock-returns/:id"
+          element={
+            <RequirePermission permission="administrationStockReturn.view">
+              <StockReturnDetailPage />
             </RequirePermission>
           }
         />

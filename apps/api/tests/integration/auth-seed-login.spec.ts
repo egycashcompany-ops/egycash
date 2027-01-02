@@ -76,7 +76,8 @@ let app: Express;
 // 191 → 192: HR's «الرئيسية», first in the module (/hr-dashboard).
 // 192 → 193: Administrative Affairs' «طلبات الصرف» (P6.W1a).
 // 193 → 194: its «أذون الصرف» (P6.W3a).
-const SEEDED_APPLICATIONS = 194;
+// 194 → 195: its «مرتجعات الصرف» (P6.W4a).
+const SEEDED_APPLICATIONS = 195;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;

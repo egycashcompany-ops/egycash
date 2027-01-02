@@ -24,12 +24,11 @@ export const STOCK_FIGURE_KEYS: Readonly<Record<AdministrationStockIntegrityFigu
 type DifferenceDocument = NonNullable<AdministrationStockDifferenceDto['document']>;
 
 /**
- * Of each document its name, as its own paper is called; its register's path, none while it has no screens;
- * and the keys its record's route asks for, any one of which opens it. The answer has no `opens`, as a
- * movement has.
+ * Of each document its name, as its own paper is called; its register's path; and the keys its record's route
+ * asks for, any one of which opens it. The answer has no `opens`, as a movement has.
  */
 export const STOCK_DIFFERENCE_DOCUMENTS: Readonly<
-  Record<DifferenceDocument['kind'], { word: string; path: string | undefined; openedBy: string[] }>
+  Record<DifferenceDocument['kind'], { word: string; path: string; openedBy: string[] }>
 > = {
   goodsReceipt: {
     word: 'administration.goodsReceipts.paper.title',
@@ -86,7 +85,7 @@ export const stockDifferencePath = (
   canAny: (keys: string[]) => boolean,
 ): string | null => {
   const { path, openedBy } = STOCK_DIFFERENCE_DOCUMENTS[kind];
-  return path !== undefined && canAny(openedBy) ? `${path}/${id}` : null;
+  return canAny(openedBy) ? `${path}/${id}` : null;
 };
 
 /**

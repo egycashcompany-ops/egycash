@@ -1,5 +1,5 @@
-// One stock issue's record (P6 plan §6.6, §9.4; P6.W3a, P6.W3b): the request and the store it was written on,
-// who takes the goods, and what is given of each line. Written after the goods receipt's record.
+// One stock issue's record (P6 plan §6.6, §9.4; P6.W3a, P6.W3b, P6.W4a): the request and the store it was
+// written on, who takes the goods, and what is given of each line. Written after the goods receipt's record.
 //
 // THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, which opens the editor, and its cancel,
 // a dialog here. An act that is held says why in words under the buttons: a title is read with a mouse alone.
@@ -15,7 +15,8 @@
 // refuses nothing here. The server tells what the store holds to whoever may edit the draft; whoever may not
 // has no column of it.
 //
-// WHAT CAME BACK of a posted issue stands beside each line, once something of one did.
+// WHAT CAME BACK of a posted issue stands beside each line, and its returns in a card of their own after the
+// lines, once something of it did.
 //
 // THE REGISTER'S KEY IS THE RECORD'S, so its crumb is always a link. The record is mounted afresh for each
 // `:id`, so a dialog left open across Back or Forward never acts on another issue.
@@ -42,6 +43,7 @@ import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { useStockIssue } from '../api/stock-issues-queries';
 import { Fact } from '../components/DocumentFacts';
+import { IssueReturns } from '../components/IssueReturns';
 import { PostingStatusBadge } from '../components/PostingStatusBadge';
 import { RecordErrorState } from '../components/RecordErrorState';
 import { CancelStockIssueDialog, StockIssueLineMark } from '../components/StockIssueActionDialogs';
@@ -258,6 +260,21 @@ const LinesCard = ({ issue }: { issue: AdministrationStockIssueDetailDto }): JSX
   );
 };
 
+/** The posted returns of it, once something came back. */
+const ReturnsCard = ({
+  returns,
+}: Pick<AdministrationStockIssueDetailDto, 'returns'>): JSX.Element => {
+  const t = useT();
+  return (
+    <Card className="lg:col-span-3">
+      <CardHeader title={t(`${P}.returns.title`)} />
+      <CardBody>
+        <IssueReturns returns={returns} />
+      </CardBody>
+    </Card>
+  );
+};
+
 // ── The page ────────────────────────────────────────────────────────────────
 
 /** The acts that are dialogs here: the edit has a page of its own. */
@@ -381,6 +398,8 @@ const StockIssueRecord = ({ id }: { id: string }): JSX.Element => {
         <IssueCard issue={issue} />
 
         <LinesCard issue={issue} />
+
+        {issue.returns.length > 0 && <ReturnsCard returns={issue.returns} />}
       </div>
 
       <CancelStockIssueDialog

@@ -11,6 +11,21 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: stock returns, on screen.** P6.W4a of Phase 6
+  ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). What came back of a stock issue is read here, with
+  its files, and a draft is posted or cancelled. Writing one comes with the next part, so the list stays empty until
+  then, and no ready-made role holds the keys before Phase 6 is complete.
+  - «مرتجعات الصرف» is in the menu and on the module's home page: each return with its number, its status, the stock
+    issue it is of, the department that had asked, whoever brought the goods back, the warehouse, whether some of it is
+    damaged, how many lines it has and the day it was posted. It is searched by its number or its issue's, and filtered
+    by status, by that department, by the days of the posting and, for whoever may see them, by warehouse.
+  - A return's page shows the same, with its lines: how much of each came back, in what condition, and why. A draft also
+    says what may still come back of each line, and marks in amber what its posting would be refused for. Files, a photo
+    of the damage among them, are attached to a draft and read afterwards.
+  - Posting adds the quantities to the warehouse's balance, and cannot be undone. What came back damaged is added too:
+    the window says so before the posting, and the page after it, until a write-off takes it off.
+  - The page of a stock issue lists what came back of it. The stock movements, an item's card and the integrity report
+    now open the return that they name, and the card names the department that it came from.
 - **Administrative Affairs: a stock issue is written on screen.** P6.W3b of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). Until the posting comes, with a later part, what is
   written stays a draft and moves no stock.

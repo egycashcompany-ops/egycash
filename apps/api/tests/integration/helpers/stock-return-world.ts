@@ -62,7 +62,7 @@ let here: ReturnWorld;
 
 // ── The issue that a return brings goods back of ────────────────────────────
 
-/** Given out whole, on the day that is asked: no act posts an issue yet, so its posting is planted (P6.5). */
+/** Given out whole, on 1 May 2024: no act posts an issue yet, so its posting is planted (P6.5). */
 const given = async (
   of: MaterialRequest,
   who: Person,

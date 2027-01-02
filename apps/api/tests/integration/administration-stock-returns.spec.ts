@@ -520,6 +520,9 @@ describe('a draft changed (P6 plan §4.2)', () => {
     answered(await edit(taker, doc, { notes: 'x' }));
     refused(await edit(taker, doc, { notes: 'y' }), 409, STALE);
     refused(await letGo(taker, doc), 409, STALE);
+    // Once it has ended the status is said first, whatever the version and the lines.
+    answered(await letGo(taker, { ...doc, version: 1 }));
+    refused(await edit(taker, stale, wrong), 422, NOT_IN_STATUS, ['status:cancelled']);
   });
 
   it('that another act overtook is refused by what the return became', async () => {
@@ -590,7 +593,7 @@ it('a cancel ends a draft for good, by anybody who writes in its store’s branc
   await begun(of, [back(of, 0, 3)]);
 });
 
-describe('what a draft does to its store (P6 plan §7.10)', () => {
+describe('what a draft does to its store (P6 plan §4.4, §7.3; OD-70 B)', () => {
   const retire = (of: Issue) =>
     administrationApi(here.world.app, here.world.adminToken).patch(
       `/warehouses/${of.warehouse.warehouseId}`,

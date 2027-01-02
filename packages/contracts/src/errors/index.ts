@@ -1005,10 +1005,10 @@ export const ErrorCodes = {
   ADMINISTRATION_DEACTIVATION_BLOCKED: 'ADMINISTRATION_DEACTIVATION_BLOCKED',
   /**
    * 422 — a typed attachment list already holds `ADMINISTRATION_MAX_LIST_ATTACHMENTS` (20) entries
-   * (a supplier's papers, a purchase request's files, the evidence of a stock adjustment, of an
-   * opening balance or of a supplier return, what came with a goods receipt; design §11.4); the file
-   * was not linked and nothing of it is kept (an upload that raced past the check is withdrawn). One
-   * detail, `field` 'attachments', `code` 'limit'. Remove an entry first.
+   * (a supplier's papers, a purchase or a material request's files, the evidence of a stock adjustment,
+   * of an opening balance, of a supplier return or of a stock return, what came with a goods receipt;
+   * design §11.4); the file was not linked and nothing of it is kept (an upload that raced past the check
+   * is withdrawn). One detail, `field` 'attachments', `code` 'limit'. Remove an entry first.
    */
   ADMINISTRATION_ATTACHMENT_LIMIT: 'ADMINISTRATION_ATTACHMENT_LIMIT',
 

@@ -282,8 +282,8 @@ export const ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB = 10;
 
 /**
  * The file category of what a document that puts stock right rests on: a write-off's photograph, a
- * handover note, the counted sheet of an opening balance (P5.4), and what shows why goods went back to
- * their supplier (P5.7).
+ * handover note, the counted sheet of an opening balance (P5.4), what shows why goods went back to their
+ * supplier (P5.7), and what shows how goods came back to a store that gave them out (P6.4a).
  */
 export const ADMINISTRATION_EVIDENCE_FILE_CATEGORY = 'administration-evidence';
 

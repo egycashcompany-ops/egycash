@@ -297,7 +297,7 @@ describe('what the record of an issue says of its returns, and offers (P6 plan �
   });
 });
 
-describe('who may hand the goods back (P6 plan §1.3 item 9, §4.1)', () => {
+describe('who may hand the goods back (P6 plan §1.3 item 12, §4.1)', () => {
   const people = (who: Person, query: string): Promise<Answer> =>
     as(who).get(`/people?pageSize=100${query}`);
   const namesIn = async (who: Person, query: string): Promise<string[]> =>

@@ -769,8 +769,10 @@ export const administrationModule: ModuleManifest = {
   // purchase order's signed copy under `administration/purchaseOrder` (P4 plan §4.3, P4.6), an
   // adjustment's evidence and its signed copy under `administration/stockAdjustment` (P5 plan §4.3,
   // P5.3a, P5.3b), an opening's evidence under `administration/openingBalance` (P5.4), what came with a
-  // delivery and the receipt's signed copy under `administration/goodsReceipt` (P5.6, P5.9), and a return's
-  // evidence and its signed copy under `administration/supplierReturn` (P5.7, P5.9).
+  // delivery and the receipt's signed copy under `administration/goodsReceipt` (P5.6, P5.9), a supplier
+  // return's evidence and its signed copy under `administration/supplierReturn` (P5.7, P5.9), a material
+  // request's files under `administration/materialRequest` (P6.1), and a stock return's evidence under
+  // `administration/stockReturn` (P6.4a).
   fileEntityAuthorizers: [
     supplierFileAuthorizer,
     purchaseRequestFileAuthorizer,

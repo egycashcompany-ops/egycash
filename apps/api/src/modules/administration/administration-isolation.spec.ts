@@ -301,7 +301,7 @@ describe('the feature graph inside the module (§3.6)', () => {
     expect([...new Set(importers)].sort()).toEqual(['', 'warehouses/stock-issues']);
   });
 
-  it('`stock-issues` imports the request it is written on, its items, its recipient, its store and the ledger, and nothing of `procurement`; and nothing imports it but the root and the returns written on one, which it asks through a registry (P6 plan §7.3, §12.3)', () => {
+  it('`stock-issues` imports the request it is written on, its items, its recipient, its store and the ledger, and nothing of `procurement`; and nothing imports it but the root and the returns written on one, which it asks through a registry (P6 plan §1.3 item 2, §12.3)', () => {
     const ISSUES = 'warehouses/stock-issues';
     const imported = new Set(
       internal
@@ -324,7 +324,7 @@ describe('the feature graph inside the module (§3.6)', () => {
     expect([...new Set(importers)].sort()).toEqual(['', 'warehouses/stock-returns']);
   });
 
-  it('`stock-returns` imports the issue it is written on, its items, who hands the goods back and its store, and nothing of `procurement`; and nothing imports it but the root (P6 plan §7.3, §12.3)', () => {
+  it('`stock-returns` imports the issue it is written on, its items, who hands the goods back and its store, and nothing of `procurement`; and nothing imports it but the root (P6 plan §1.3 item 2, §12.3)', () => {
     const RETURNS = 'warehouses/stock-returns';
     const imported = new Set(
       internal

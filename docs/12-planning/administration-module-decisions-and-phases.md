@@ -8186,6 +8186,9 @@ Repository-wide findings outside this module are listed for the owner in
   - *The departments of movements are registered,* as §7.11 says: the issues and the returns each tell
     `warehouses/stock/movement-departments.ts` how to name theirs. The item's card asks the same registry, so
     `reports/` imports neither for it.
+  - *`fullyIssued` reads «لم يبقَ منه ما يُصرف»,* as an order's `fullyReceived` does: a request may come to it with part
+    of it issued and the rest cancelled. A purchase request's `fullyOrdered` still says «مدرج بالكامل في أوامر الشراء»,
+    though its remainder can be cancelled too: that is older, and is left for the slice that next touches its screens.
   - *A document that no reader finds leaves its cell empty,* and a read that fails is an error, as of the other names.
   - *The report's two kinds of request are compared by one check,* `requests`, whose words on the page speak of both;
     and `returnedQty` says «المرتجع», for a receipt's line and for an issue's (§3).

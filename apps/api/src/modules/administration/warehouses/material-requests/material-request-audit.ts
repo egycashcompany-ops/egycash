@@ -149,8 +149,8 @@ export const auditMaterialRequestReturned = async (
 
 /**
  * A cancel or a withdrawal (OD-28 A): one `cancel` row — the status's move and the reason, where the cancel
- * gave one; a draft that never took a number is ended without. One that a scheduled task did names that task
- * as its `source`, and no person as its actor (P6 plan §7.10).
+ * gave one; a person ends a draft that never took a number without. One that a scheduled task did names that
+ * task as its `source`, and no person as its actor (P6 plan §7.10).
  */
 export const auditMaterialRequestCancelled = async (
   before: Pick<AdministrationMaterialRequestDoc, 'status'>,

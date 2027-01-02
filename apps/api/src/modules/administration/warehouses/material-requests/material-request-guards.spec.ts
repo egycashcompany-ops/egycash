@@ -29,6 +29,7 @@ const SERVICE = `${FEATURE}material-request.service.ts`;
 const FILES = `${FEATURE}material-request-files.ts`;
 const REPOSITORY = `${FEATURE}material-request.repository.ts`;
 const STORES = `${FEATURE}material-request-warehouses.ts`;
+const LEAVERS = `${FEATURE}material-request-leavers.ts`;
 const ISSUING = `${FEATURE}material-request-issuing.ts`;
 const service = read(SERVICE);
 const repository = read(REPOSITORY);
@@ -68,7 +69,7 @@ describe('one writer of a request’s status (spec 9)', () => {
     ).toEqual(['administration-indexes.ts']);
   });
 
-  it('inside the feature every write is the service’s but the files’ links, and none is raw', () => {
+  it('inside the feature every write is the service’s but the files’ links and a leaver’s drafts, and none is raw', () => {
     const calls =
       /\brepository\.(create|updateById|appendDecision|archiveRound|cancelWrite|cancelRemainderWrite|softDeleteById|restoreById|createManyUnordered)\(/;
     const links = /\brepository\.(pushAttachment|pullAttachment)\(/;
@@ -76,6 +77,12 @@ describe('one writer of a request’s status (spec 9)', () => {
     const feature = sources().filter((file) => file.startsWith(FEATURE));
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
     expect(feature.filter((file) => links.test(read(file)))).toEqual([FILES]);
+    // One file hands the repository on: the cancel of a leaver's drafts is written for both kinds of request at
+    // once, in `shared/leaver-drafts.ts`, whose own spec holds what it writes (P6.7).
+    const handed = feature.filter((file) =>
+      /: administrationMaterialRequestRepository\b/.test(read(file)),
+    );
+    expect(handed).toEqual([LEAVERS]);
     // Four raw writes, the repository's own: the cancel of a request past draft, the cancel of what is left of
     // one, what an issue gives out of its lines, and what those then say of it.
     expect(feature.filter((file) => raw.test(read(file)))).toEqual([REPOSITORY]);

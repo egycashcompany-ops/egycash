@@ -11,7 +11,7 @@
 // name is copied here, it is read from HR when the warehouse is read, so HR's permanent delete has
 // nothing of the person's to rewrite on this row, and a workforce reset (which keeps the row,
 // OD-64 A) leaves an id that resolves to nobody until a keeper is named again. One who leaves the
-// company stays named, and the store's history says the day (`warehouse-keeper-exit.ts`).
+// company stays named, and the store's history has a row that says so (`warehouse-keeper-exit.ts`).
 import { Schema, model, type Types } from 'mongoose';
 import {
   ADMINISTRATION_WAREHOUSE_TYPES,

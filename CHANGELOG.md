@@ -13,9 +13,9 @@ its entry here in the same PR.
 
 - **Administrative Affairs: what somebody who has left the company leaves behind.** P6.7 of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §7.9, §7.10).
-  - Every morning at six, the draft purchase and material requests of whoever HR has marked as having left are
-    cancelled, with the reason «انتهاء خدمة مقدم الطلب», by no person: the record says «ألغاه: النظام», its history says
-    so too, and nobody is notified. A request that was returned for amendment is a draft, and is cancelled with them;
+  - Every morning at 06:00 UTC (08:00 or 09:00 in Cairo), the draft purchase and material requests of whoever HR has
+    marked as having left are cancelled, with the reason «انتهاء خدمة مقدم الطلب», by no person: the record says «ألغاه:
+    النظام», its history says so too, and nobody is notified. A request that was returned for amendment is a draft, and is cancelled with them;
     one that awaits a decision, or was approved, goes on. While HR gives no answer about somebody, nothing of theirs is
     cancelled. **The first morning also cancels the drafts of purchase requests that earlier leavers had left.**
   - When HR ends the service of a warehouse's named keeper, the history of each warehouse that names them has a row

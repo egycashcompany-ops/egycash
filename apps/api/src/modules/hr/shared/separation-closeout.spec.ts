@@ -76,6 +76,11 @@ describe('the exit reaches all eight consumers', () => {
     // person off the machines they are registered on, due after the grace period. Listed by name
     // like the other two, so a fourth still has to be accounted for here.
     expect(it).toContain("handlerId: 'it.scheduleFingerprintRemovalForExitedEmployee'");
+    // Administrative Affairs' arrived with the material requests (2027-01-02): a row in the history of each
+    // warehouse whose keeper has left. It names the event by its constant.
+    const stores = readFileSync(resolve(HR, '../administration/administration.module.ts'), 'utf8');
+    expect(stores.match(/event: HrEmployeeEvents\.EmployeeExited\b/g) ?? []).toHaveLength(1);
+    expect(stores).toContain("handlerId: 'administration.recordKeeperExit'");
   });
 
   it('wires the performance closeout by handler id and calls the service', () => {

@@ -24,6 +24,7 @@ import {
   type AdministrationPurchaseOrderDraftProblem,
   type AdministrationPurchaseOrderPrintProblem,
   type AdministrationPurchaseOrderReceiveProblem,
+  type AdministrationMaterialRequestRemainderProblem,
   type AdministrationPurchaseOrderRemainderProblem,
   type AdministrationPurchaseOrderSubmitProblem,
   type AdministrationPurchaseRequestCancelProblem,
@@ -1362,28 +1363,34 @@ export const ORDER_REFUSAL_KEYS: readonly string[] = [
   `${RFQ}.onSource`,
 ];
 
-// ── The refusals of a cancel of a part (P4 plan §4.4, §7.7; P4.W3) ──────────
+// ── The refusals of a cancel of a part (P4 plan §4.4, §7.7; P6 plan §4.4, §7.5; P4.W3, P6.W5a) ──
 //
 // An order's and a request's name their lines alike, by their index in the body sent, and each says
 // what is left in its own words: a family of its own, since `lines.<i>.qty` is a draft's too much in the
 // order's family, and `cited` is of the whole request in the request's. An RFQ that holds a chosen line
-// is named by its number, and a draft of one, which has none, is said once.
+// is named by its number, and a draft of one, which has none, is said once. A stock issue in draft holds a
+// material request that nothing would be left of: it has no number either, and is named by who wrote it and
+// the day.
 
 const REMAINDER_LINE_DETAIL = /^lines\.(\d+)\.(lineId|qty)$/u;
-const REMAINDER_UNKNOWN = 'unknownLine' satisfies AdministrationPurchaseOrderRemainderProblem &
+/** What the server refuses of each document alike. */
+type RemainderProblem = AdministrationMaterialRequestRemainderProblem &
+  AdministrationPurchaseOrderRemainderProblem &
   AdministrationPurchaseRequestRemainderProblem;
-const REMAINDER_TWICE = 'duplicateLine' satisfies AdministrationPurchaseOrderRemainderProblem &
-  AdministrationPurchaseRequestRemainderProblem;
-const REMAINDER_QTY = 'qtyTooLarge' satisfies AdministrationPurchaseOrderRemainderProblem &
-  AdministrationPurchaseRequestRemainderProblem;
+const REMAINDER_UNKNOWN = 'unknownLine' satisfies RemainderProblem;
+const REMAINDER_TWICE = 'duplicateLine' satisfies RemainderProblem;
+const REMAINDER_QTY = 'qtyTooLarge' satisfies RemainderProblem;
 const REMAINDER_CITED = 'cited' satisfies AdministrationPurchaseRequestRemainderProblem;
-/** What a cancel of a part finds wrong with its lines together, of an order and of a request. */
+const REMAINDER_DRAFT_ISSUE = 'draft' satisfies AdministrationMaterialRequestRemainderProblem;
+/** What a cancel of a part finds wrong with its lines together, of each document. */
 const REMAINDER_WHOLE = {
   order: ['nothingLeft'],
   request: ['nothingOrdered', 'nothingOpen'],
+  material: ['nothingIssued', 'nothingOpen'],
 } as const satisfies {
   order: readonly AdministrationPurchaseOrderRemainderProblem[];
   request: readonly AdministrationPurchaseRequestRemainderProblem[];
+  material: readonly AdministrationMaterialRequestRemainderProblem[];
 };
 
 /** What the server names, as that detail's message, where the act that ends the order is its short-close. */
@@ -1391,6 +1398,14 @@ const ENDS_SHORT = 'close' satisfies AdministrationPurchaseOrderAction;
 
 /** Whose part is cancelled. */
 export type RemainderOf = keyof typeof REMAINDER_WHOLE;
+
+const MATERIAL = 'administration.materialRequests.refusals';
+/** Where what is said of each document alone is worded. */
+const REMAINDER_REFUSALS = {
+  order: ORDER,
+  request: REQUEST,
+  material: MATERIAL,
+} as const satisfies Record<RemainderOf, string>;
 
 const REMAINDER_WORDS = {
   order: {
@@ -1403,6 +1418,12 @@ const REMAINDER_WORDS = {
     left: `${ORDER_LINES}.takenSource`,
     leftNone: `${ORDER_LINES}.takenSourceNone`,
   },
+  // An order's say what is left to cancel of a line, and name neither buying nor an order.
+  material: {
+    unknownLine: `${REQUEST}.unknownLine`,
+    left: `${ORDER}.leftOnLine`,
+    leftNone: `${ORDER}.leftOnLineNone`,
+  },
 } as const satisfies Record<RemainderOf, Record<'left' | 'leftNone' | 'unknownLine', string>>;
 
 export interface RemainderRefusalWord {
@@ -1414,6 +1435,8 @@ export interface RemainderRefusalWord {
   left?: number;
   /** The RFQ that holds a chosen line, by its number. */
   rfq?: { id: string; number: string };
+  /** The stock issue in draft that holds the request: who wrote it, and the day. */
+  issue?: string;
 }
 
 /** What is left of a line that a cancel asks more of, in the words of its document. */
@@ -1452,7 +1475,14 @@ const remainderWording = (
     // By the server's word and not the record's: the page may show the order as it was before the answer.
     return of === 'order' && detail.message === ENDS_SHORT
       ? { key: `${ORDER}.nothingLeftClose`, place: null }
-      : { key: `${of === 'order' ? ORDER : REQUEST}.${detail.code}`, place: null };
+      : { key: `${REMAINDER_REFUSALS[of]}.${detail.code}`, place: null };
+  }
+  if (of === 'material' && field === 'issues' && detail.code === REMAINDER_DRAFT_ISSUE) {
+    return {
+      key: `${REMAINDER_REFUSALS.material}.remainderDraftIssue`,
+      place: null,
+      issue: detail.message,
+    };
   }
   const rfqId = RFQ_DETAIL.exec(field)?.[1];
   if (of === 'request' && rfqId !== undefined && detail.code === REMAINDER_CITED) {
@@ -1476,15 +1506,17 @@ export const remainderRefusalWords = (error: unknown, of: RemainderOf): Remainde
   });
 };
 
-/** One detail in words: a quantity or an RFQ's number stands inside its sentence. */
+/** One detail in words: a quantity, an RFQ's number or a draft's writer stands inside its sentence. */
 export const remainderRefusalSentence = (
-  { key, left, rfq }: RemainderRefusalWord,
+  { key, left, rfq, issue }: RemainderRefusalWord,
   locale: Locale,
   t: Translate,
 ): string =>
   t(key, {
     ...(left === undefined ? {} : { qty: formatNumber(left, locale) }),
     ...(rfq === undefined ? {} : { number: rfq.number }),
+    // Laid out in its own direction, as the cancel of a whole request says it.
+    ...(issue === undefined ? {} : { issue: `\u2068${issue}\u2069` }),
   });
 
 /**
@@ -1529,6 +1561,8 @@ export const REMAINDER_REFUSAL_KEYS: readonly string[] = [
   ...REMAINDER_WHOLE.order.map((code) => `${ORDER}.${code}`),
   `${ORDER}.nothingLeftClose`,
   ...REMAINDER_WHOLE.request.map((code) => `${REQUEST}.${code}`),
+  ...REMAINDER_WHOLE.material.map((code) => `${REMAINDER_REFUSALS.material}.${code}`),
+  `${REMAINDER_REFUSALS.material}.remainderDraftIssue`,
   `${REQUEST}.remainderCited`,
   `${REQUEST}.remainderCitedDraft`,
   `${RFQ}.onItem`,

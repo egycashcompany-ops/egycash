@@ -1,9 +1,11 @@
-// The cancel of a part, of a purchase order or of a purchase request (P4 plan §7.7, §9.4; P4.W3): what
-// each line has left, what the boxes say, and the body they send. Pure, so a spec proves each rule
-// without a browser. The server judges every cancel again (`remainderRefusal`, one for each document).
+// The cancel of a part, of a purchase order or of a request of either kind (P4 plan §7.7, §9.4; P4.W3; P6
+// plan §7.5; P6.W5a): what each line has left, what the boxes say, and the body they send. Pure, so a spec
+// proves each rule without a browser. The server judges every cancel again (`remainderRefusal`, one for each
+// document).
 //
-//   • WHAT IS LEFT IS NOT THE SAME THING ON THE TWO. An order's line has what is still to come of it, so
-//     what was received stays; a request's has what no order holds yet.
+//   • WHAT IS LEFT IS NOT THE SAME THING ON THE THREE. An order's line has what is still to come of it, so
+//     what was received stays; a purchase request's has what no order holds yet; and a material request's
+//     what its store has still to give (`leftToIssue`), so what was issued stays.
 //   • ONLY WHAT THE READER TYPED IS KEPT. A request's boxes open filled with all that is left, so an
 //     untouched box follows the record when it is read again, and one typed in stays as it was typed.
 //   • A CANCEL THAT WOULD LEAVE NOTHING TO COME ON AN ORDER is not one of a part, whatever came of it
@@ -109,7 +111,7 @@ export const remainderHeld = (
   return sent.every(({ lineId, qty, before }) => (cancelled.get(lineId) ?? 0) >= before + qty);
 };
 
-/** The body either document's act takes; null while a box asks for too much, or none cancels any. */
+/** The body each document's act takes; null while a box asks for too much, or none cancels any. */
 export const remainderBody = (
   version: number,
   reason: string,

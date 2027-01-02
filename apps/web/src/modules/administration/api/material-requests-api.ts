@@ -1,7 +1,8 @@
 // The material requests' calls (ADR-013; P6 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/warehouses/material-requests/material-request.routes.ts` serves
 // for the register, the record, what awaits a decision, the files of a draft (P6.W1a), the acts of a
-// request (P6.W1b), and a draft's create and edit with the stores it may ask (P6.W2).
+// request (P6.W1b), a draft's create and edit with the stores it may ask (P6.W2), and the cancel of what is
+// left to issue of one (P6.W5a).
 //
 // A write answers the request it wrote, with this reader's acts, so a screen that wrote it holds its new
 // version — except to a caller who may write and not read: the API answers 204 with no body, which these
@@ -12,6 +13,7 @@ import {
   type AdministrationMaterialRequestDto,
   type AdministrationRequestableWarehouseDto,
   type CancelAdministrationMaterialRequest,
+  type CancelAdministrationRequestRemainder,
   type CreateAdministrationMaterialRequest,
   type DecideAdministrationMaterialRequest,
   type Paginated,
@@ -111,6 +113,12 @@ export const cancelMaterialRequest = (
   id: string,
   body: CancelAdministrationMaterialRequest,
 ): Acted => act(id, 'cancel', body);
+
+/** The cancel of what is left to issue, whole or in part, under either of its two keys: the one route. */
+export const cancelMaterialRequestRemainder = (
+  id: string,
+  body: CancelAdministrationRequestRemainder,
+): Acted => act(id, 'cancel-remainder', body);
 
 /** What attaching a file sends: the file, what it is, and the version its reader was looking at. */
 export interface AddMaterialRequestAttachmentInput {

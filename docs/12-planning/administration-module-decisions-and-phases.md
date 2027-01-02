@@ -8362,6 +8362,28 @@ Repository-wide findings outside this module are listed for the owner in
   - *Files §13 did not give this slice,* added there: the calls and the keys, the acts of an issue, the headers of the
     parts that the stock documents' editors share, and the supplier return's form, mended as said above.
   - *Rollback* (RK-30): revert the change. Drafts that were written stay, and are posted, cancelled and read as before.
+- **P6.W5a built** (2027-01-02). The posting of a stock issue, the cancel of what is left of a material request, and the
+  home page's count of the balances at their minimum, as the P6 re-detail's §7.5, §9.4 and §13.2 say. No route, key or
+  contract of the API changes. Where the code had to choose, or does other than the re-detail says:
+  - *The posting is the fifth on `usePosting`,* after an opening's, a receipt's and the two returns'. It names the
+    request's other drafts, as a receipt's names its order's: two drafts of one request are how it is given twice.
+  - *A posting that finds nothing says of whom,* as the save does: the recipient may have been erased from the employee
+    records since the draft was written.
+  - *The cancel of an issue says why it is held,* where the record lists it so, and no more that the issue «moved on»:
+    a top bar moved to another branch under an open window holds it with the issue as it was.
+  - *The button's name comes with the act's key,* which the record lists: the department's where the reader holds both.
+    An open window keeps the name it opened with though the record, read again, lists the act no more; and the request
+    says under which name it was last done. An older cancel of a part is in the audit log alone.
+  - *The boxes open filled with all that is left,* as a purchase request's do, and what is sent never covers more than
+    the record said was left: the server refuses a line of which more was issued meanwhile.
+  - *What was left may be all a draft issue would give.* The window then says to have the warehouse cancel that draft,
+    or to keep what it is to issue; the act stays listed meanwhile, for a part may still be cancelled.
+  - *The count is of balances, and not of items,* as the register under the same filter lists them: an item short in two
+    warehouses counts twice. The re-detail said «the items»; the home's words say the balances.
+  - *Files §13 did not give this slice,* added there: the calls and the keys, what each record lists and words, and
+    the headers that named the slice to come.
+  - *Rollback* (RK-30): revert the change. What was posted stays posted, what was cancelled stays cancelled, and the
+    API goes on answering both acts.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -22,6 +22,7 @@ import { returnDraft } from '../supplier-return-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { AwardDialog } from './AwardDialog';
 import {
+  CancelMaterialRequestRemainderDialog,
   CancelPurchaseOrderRemainderDialog,
   CancelPurchaseRequestRemainderDialog,
 } from './CancelRemainderDialog';
@@ -60,7 +61,7 @@ import {
   ReturnStockAdjustmentDialog,
   SubmitStockAdjustmentDialog,
 } from './StockAdjustmentActionDialogs';
-import { CancelStockIssueDialog } from './StockIssueActionDialogs';
+import { CancelStockIssueDialog, PostStockIssueDialog } from './StockIssueActionDialogs';
 import { CancelStockReturnDialog, PostStockReturnDialog } from './StockReturnActionDialogs';
 import { SubmitPurchaseOrderDialog } from './SubmitPurchaseOrderDialog';
 import {
@@ -163,6 +164,11 @@ const DIALOGS = [
     'withdraw',
     <CancelMaterialRequestDialog {...read} request={material} act="withdraw" />,
   ],
+  [
+    'materialRequests',
+    'cancel the rest',
+    <CancelMaterialRequestRemainderDialog {...read} request={material} />,
+  ],
   ['rfqs', 'issue', <IssueRfqDialog {...read} rfq={rfq} />],
   ['rfqs', 'close the bidding', <CloseRfqBiddingDialog {...read} rfq={rfq} />],
   ['rfqs', 'cancel', <CancelRfqDialog {...read} rfq={rfq} />],
@@ -204,6 +210,7 @@ const DIALOGS = [
     'cancel a return',
     <CancelSupplierReturnDialog {...read} supplierReturn={supplierReturn} />,
   ],
+  ['stockIssues', 'post an issue', <PostStockIssueDialog {...read} issue={stockIssue} />],
   ['stockIssues', 'cancel an issue', <CancelStockIssueDialog {...read} issue={stockIssue} />],
   [
     'stockReturns',
@@ -243,6 +250,7 @@ const NOTHING_TYPED: readonly string[] = [
   'cancel a receipt',
   'post a return',
   'cancel a return',
+  'post an issue',
   'cancel an issue',
   'post a stock return',
   'cancel a stock return',
@@ -269,7 +277,7 @@ describe('a refusal that comes after its dialog was closed', () => {
       quotation,
       receipt,
       supplierReturn,
-      stockIssue,
+      issue: stockIssue,
       stockReturn,
       record: order,
       comparison: rfqComparison(),

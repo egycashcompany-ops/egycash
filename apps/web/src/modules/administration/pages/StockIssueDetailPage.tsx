@@ -1,10 +1,10 @@
-// One stock issue's record (P6 plan §6.6, §9.4; P6.W3a to P6.W4b): the request and the store it was
+// One stock issue's record (P6 plan §6.6, §9.4; P6.W3a to P6.W5a): the request and the store it was
 // written on, who takes the goods, and what is given of each line. Written after the goods receipt's record.
 //
-// THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, which opens the editor, and its cancel,
-// a dialog here; and a posted one's return, which opens the form of a new stock return. That form opens for
-// whoever reads returns too, and so is the button drawn. An act that is held says why in words under the
-// buttons: a title is read with a mouse alone.
+// THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, which opens the editor, and its posting
+// and its cancel, two dialogs here; and a posted one's return, which opens the form of a new stock return. That
+// form opens for whoever reads returns too, and so is the button drawn. An act that is held says why in words
+// under the buttons: a title is read with a mouse alone.
 //
 // TWO DEPARTMENTS MAY STAND ON IT: the one that asked, whose consumption this is (OD-41 A), and the
 // recipient's own, as HR had it. Each is named as such.
@@ -48,7 +48,11 @@ import { Fact } from '../components/DocumentFacts';
 import { IssueReturns } from '../components/IssueReturns';
 import { PostingStatusBadge } from '../components/PostingStatusBadge';
 import { RecordErrorState } from '../components/RecordErrorState';
-import { CancelStockIssueDialog, StockIssueLineMark } from '../components/StockIssueActionDialogs';
+import {
+  CancelStockIssueDialog,
+  PostStockIssueDialog,
+  StockIssueLineMark,
+} from '../components/StockIssueActionDialogs';
 import { StockIssueNotes } from '../components/StockIssueNotes';
 import { StockUnitMark } from '../components/StockMoves';
 import { nameOf } from '../lib/purchase-request-view';
@@ -329,7 +333,7 @@ const StockIssueRecord = ({ id }: { id: string }): JSX.Element => {
       <Button
         key={key}
         size="sm"
-        variant="secondary"
+        variant={key === 'post' ? 'primary' : 'secondary'}
         disabled={!act.enabled}
         data-issue-act={key}
         {...(why === undefined ? {} : { title: why })}
@@ -410,6 +414,13 @@ const StockIssueRecord = ({ id }: { id: string }): JSX.Element => {
         {issue.returns.length > 0 && <ReturnsCard returns={issue.returns} />}
       </div>
 
+      <PostStockIssueDialog
+        open={open === 'post'}
+        onClose={close('post')}
+        issue={issue}
+        unread={unread}
+        rereading={rereading}
+      />
       <CancelStockIssueDialog
         open={open === 'cancel'}
         onClose={close('cancel')}

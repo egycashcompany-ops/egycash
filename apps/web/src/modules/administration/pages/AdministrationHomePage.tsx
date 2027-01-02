@@ -19,17 +19,22 @@
 // no-access panel shows only when there is neither a tile nor a count.
 //
 // The requests for quotation (P3.W1, P3 plan §9.4) add a tile and no count, and so does the procurement
-// policy (P3.W3), which is one record, and the stock (P5.W1a, P5 plan §9.4). The purchase orders add a
-// tile (P4.W1) and the count of those awaiting a decision (P4.W3, P4 plan §9.2), which their approver
-// too has alone; and so do the stock adjustments (P5.W1b, P5 plan §9.4). The goods receipts add a tile
-// under `.view`, and the count of what is still to come to the reader's stores under `.create`, which a
-// keeper may have alone (P5.W3a, P5 plan §9.4). The supplier returns add a tile and no count (P5.W4a). The
-// material requests add a tile and the count of those awaiting a decision (P6.W1a, P6 plan §9.4). The stock
-// issues add a tile, and the count of the requests awaiting issue (P6.W3a): a count of the requests' own
-// register, so it takes the key that reads them as well as the one that issues. The stock returns add a tile
-// and no count (P6.W4a).
+// policy (P3.W3), which is one record. The stock adds a tile (P5.W1a, P5 plan §9.4) and the count of its
+// balances at or below the minimum (P6.W5a): a balance is of one item in one store, so an item short in two
+// stores counts twice, as its register lists it.
+//
+// The purchase orders add a tile (P4.W1) and the count of those awaiting a decision (P4.W3, P4 plan §9.2),
+// which their approver too has alone; and so do the stock adjustments (P5.W1b, P5 plan §9.4). The goods
+// receipts add a tile under `.view`, and the count of what is still to come to the reader's stores under
+// `.create`, which a keeper may have alone (P5.W3a, P5 plan §9.4). The supplier returns add a tile and no
+// count (P5.W4a).
+//
+// The material requests add a tile and the count of those awaiting a decision (P6.W1a, P6 plan §9.4). The
+// stock issues add a tile, and the count of the requests awaiting issue (P6.W3a): a count of the requests'
+// own register, so it takes the key that reads them as well as the one that issues. The stock returns add a
+// tile and no count (P6.W4a).
 import { type ComponentType, type SVGProps } from 'react';
-import { type Locale } from '@ecms/contracts';
+import { type AdministrationStockBalanceLevel, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
@@ -67,6 +72,7 @@ import {
   usePurchaseRequestsAwaitingDecision,
 } from '../api/purchase-requests-queries';
 import { useStockAdjustmentsAwaitingDecision } from '../api/stock-adjustments-queries';
+import { useStockBalances } from '../api/stock-queries';
 import { useAdministrationSuppliers } from '../api/suppliers-queries';
 import { useAdministrationWarehouses } from '../api/warehouses-queries';
 import { AWAITING_ISSUE, awaitingIssuePath } from '../lib/material-request-view';
@@ -212,6 +218,13 @@ export const AWAITING_ISSUE_PARAMS = { page: 1, pageSize: 1, ...AWAITING_ISSUE }
 /** What is still to come to the reader's stores: one for each order at each store, as its list pages them. */
 export const RECEIVABLE_PARAMS = { page: 1, pageSize: 1 } as const;
 
+/** The balances at or below their item's minimum, as the stock's register filters them. */
+export const LOW_STOCK_PARAMS = {
+  page: 1,
+  pageSize: 1,
+  level: 'low' satisfies AdministrationStockBalanceLevel,
+} as const;
+
 /**
  * Where a count opens: its register under the view it counts. A bare URL would restore the
  * reader's remembered filters (a branch, a kind, «retired»), so the list could disagree with the
@@ -229,6 +242,7 @@ export const COUNT_LINKS = {
   materialRequestsAwaitingDecision: '/administration/material-requests/awaiting-decision',
   awaitingIssue: awaitingIssuePath(),
   receivable: '/administration/goods-receipts/receivable?page=1',
+  lowStock: '/administration/stock?level=low',
 } as const;
 
 /** A count tile's figure, its loading, or the caption that says it could not be read. */
@@ -258,6 +272,7 @@ const Counts = ({
   materialsAwaiting,
   awaitingIssue,
   receivable,
+  lowStock,
 }: {
   warehouses: boolean;
   items: boolean;
@@ -269,6 +284,7 @@ const Counts = ({
   materialsAwaiting: boolean;
   awaitingIssue: boolean;
   receivable: boolean;
+  lowStock: boolean;
 }): JSX.Element => {
   const t = useT();
   const warehouseCount = useCountTile(useAdministrationWarehouses(COUNT_PARAMS, warehouses));
@@ -291,6 +307,7 @@ const Counts = ({
     useMaterialRequests(AWAITING_ISSUE_PARAMS, awaitingIssue),
   );
   const receivableCount = useCountTile(useReceivable(RECEIVABLE_PARAMS, receivable));
+  const lowStockCount = useCountTile(useStockBalances(LOW_STOCK_PARAMS, lowStock));
   // The shared tile draws a name on one line only, and a document count's name is the longest — so
   // wherever one is drawn, however few counts stand beside it, they sit two a row and three from
   // `xl` (measured: two fit every name at 1024 px, three at 1280, 1440 and 1920, in both
@@ -305,7 +322,8 @@ const Counts = ({
     adjustmentsAwaiting ||
     materialsAwaiting ||
     awaitingIssue ||
-    receivable;
+    receivable ||
+    lowStock;
   return (
     <div
       className={
@@ -395,6 +413,14 @@ const Counts = ({
           {...receivableCount}
         />
       )}
+      {lowStock && (
+        <StatCard
+          label={t('administration.home.lowStock')}
+          icon={LayersIcon}
+          to={COUNT_LINKS.lowStock}
+          {...lowStockCount}
+        />
+      )}
     </div>
   );
 };
@@ -415,6 +441,7 @@ export const AdministrationHomePage = (): JSX.Element => {
     can('administrationStockIssue.create') && can('administrationMaterialRequest.view');
   // Under the key its list takes: `.view` opens the receipts, and not what is still to come.
   const countReceivable = can('administrationGoodsReceipt.create');
+  const countLowStock = can('administrationStock.view');
   const anyCount =
     countWarehouses ||
     countItems ||
@@ -425,7 +452,8 @@ export const AdministrationHomePage = (): JSX.Element => {
     countAdjustmentsAwaiting ||
     countMaterialsAwaiting ||
     countAwaitingIssue ||
-    countReceivable;
+    countReceivable ||
+    countLowStock;
 
   return (
     <PageContainer>
@@ -449,6 +477,7 @@ export const AdministrationHomePage = (): JSX.Element => {
               materialsAwaiting={countMaterialsAwaiting}
               awaitingIssue={countAwaitingIssue}
               receivable={countReceivable}
+              lowStock={countLowStock}
             />
           )}
           {shortcuts.length > 0 && (

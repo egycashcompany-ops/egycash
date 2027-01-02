@@ -1,9 +1,9 @@
 // The lines that a stock document's posting moves, as the dialog that posts it lists them (P5 plan §9.4): a
 // stock adjustment's last approval (P5.W1b), an opening balance's posting (P5.W2), a supplier return's and a
-// goods receipt's (P5.W4), and a stock return's (P6.W4a). Each line is its item, its quantity in the unit it
-// was written in, and what stands in its way. No cost is among them (OD-37 A). The mark of a unit that changed
-// since stands on the records too. A supplier return says nothing of a unit: the server names none on its
-// lines.
+// goods receipt's (P5.W4), a stock return's (P6.W4a), and a stock issue's (P6.W5a). Each line is its item, its
+// quantity in the unit it was written in, and what stands in its way. No cost is among them (OD-37 A). The mark
+// of a unit that changed since stands on the records too. A supplier return says nothing of a unit: the server
+// names none on its lines.
 import { type ReactNode } from 'react';
 import {
   type AdministrationGoodsReceiptLineDto,
@@ -23,9 +23,9 @@ import { isolatedLabel } from './DocumentAttachments';
  * Whose lines they are, which names their marks: `data-adjustment-moves`, `data-receipt-moves`. `return` is a
  * supplier return, and `stock-return` what came back of a stock issue.
  */
-type MovingDocument = 'adjustment' | 'opening' | 'receipt' | 'return' | 'stock-return';
+type MovingDocument = 'adjustment' | 'issue' | 'opening' | 'receipt' | 'return' | 'stock-return';
 /** Those whose lines say which unit their item has now: a material request's too, which moves nothing. */
-type UnitDocument = Exclude<MovingDocument, 'return'> | 'issue' | 'material';
+type UnitDocument = Exclude<MovingDocument, 'return'> | 'material';
 
 /** What a line whose unit changed since is told, in the words of its own document. */
 const UNIT_WORDS: Readonly<Record<UnitDocument, { now: string; unread: string }>> = {

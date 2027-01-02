@@ -928,8 +928,9 @@ string is in `apps/web/src/platform/localization/i18n.ts`, in both languages, wi
   themselves (P6.4b, P6.5). P6.W4a adds what compiles without them: their links (`lib/stock-view.ts:188`), a return's
   reasons in words (`LINE_REASONS`, `:61-82`), and the department as the other side on an item's card.
 - **The home page** gains three tiles and three counts: the requests awaiting my decision, the requests awaiting issue,
-  and the items at or under their minimum (§1.4). Each is a list's own total, asked with `pageSize: 1`, and is shown to
-  whoever holds that list's key. The issues posted today are a tile of P9's board (design §14.3).
+  and the balances at or under their item's minimum (§1.4), one for each store. Each is a list's own total, asked with
+  `pageSize: 1`, and is shown to whoever holds that list's key. The issues posted today are a tile of P9's board (design
+  §14.3).
 - **The sentence about paper issues,** on the four stock pages, is not taken off at the start but changed (P6.8): what
   was handed out on paper before issues were recorded here is still on the balance until an approved adjustment takes it
   off. A small change takes it off when the owner says that the stores were put right (§15 step 2).
@@ -1179,7 +1180,7 @@ Under `apps/web/src/modules/administration/` unless the path says otherwise.
 | `components/use-posting.ts`, new, and the action dialogs of receipts, supplier returns and openings; `components/DocumentAttachments.tsx`, `StockMoves.tsx`; `lib/stock-view.ts`, `stock-card-view.ts`, `stock-card-print.ts`, `stock-integrity-view.ts`; `api/administration-keys.ts`; `pages/StockIssueDetailPage.tsx`, `AdministrationHomePage.tsx`, `ItemCardPage.tsx`; `routes.tsx`; `app-icon.tsx` | changed | P6.W4a | the posting's hook; the return's evidence; the links and the words among the movements; the other side on an item's card; a tile and its icon |
 | `pages/StockReturnEditorPage.tsx`; `components/StockReturnLineFields.tsx`; `lib/stock-return-form.ts` | new | P6.W4b | the editor |
 | `routes.tsx`; `pages/StockIssueDetailPage.tsx`, `StockReturnDetailPage.tsx`; `lib/stock-return-refusals.ts`, `stock-return-view.ts`, `stock-issue-view.ts`; `api/stock-returns-api.ts`, `-queries.ts`, `stock-issues-api.ts`, `-queries.ts`, `administration-keys.ts`; `lib/supplier-return-form.ts`; the headers of `components/StockLineBoxes.tsx`, `StockDraftParts.tsx`, `EmployeePicker.tsx`, `editor-save.ts` | changed | P6.W4b | the buttons that open it; where each refusal stands beside its box; the calls, and what may still come back of an issue; a stale save over an emptied card |
-| `components/StockIssueActionDialogs.tsx`, `CancelRemainderDialog.tsx`; `lib/remainder-form.ts`, `refusals.ts`; the two records; `AdministrationHomePage.tsx` | changed | P6.W5a | the posting; the remainder cancel; the items at their minimum |
+| `components/StockIssueActionDialogs.tsx`, `CancelRemainderDialog.tsx`, `StockMoves.tsx`; `lib/remainder-form.ts`, `refusals.ts`, `stock-issue-refusals.ts`, `stock-issue-view.ts`, `material-request-view.ts`; `api/stock-issues-api.ts`, `-queries.ts`, `material-requests-api.ts`, `-queries.ts`; the two records; `AdministrationHomePage.tsx` | changed | P6.W5a | the posting, and where each refusal of it stands; the remainder cancel under its two names; the balances at their minimum |
 | `lib/stock-issue-print.ts`, `stock-return-print.ts`; `components/StockDocumentSignedCopies.tsx`; the two records and their `api/` | new; changed | P6.W5b | the two papers and their signed copies |
 | `components/IssuedOnPaperNote.tsx`; `i18n.ts` | changed | P6.8 | §9.4 |
 

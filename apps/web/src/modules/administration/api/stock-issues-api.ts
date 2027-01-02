@@ -1,8 +1,8 @@
 // The stock issues' calls (ADR-013; P6 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/warehouses/stock-issues/stock-issue.routes.ts` serves and a screen asks
 // for: the register, the record, the issues of a request, and a draft's cancel (P6.W3a); what is left to
-// issue of a request, a draft's create and its edit (P6.W3b); and what may still come back of a posted one
-// (P6.W4b). No issue is deleted: each ends in a terminal status.
+// issue of a request, a draft's create and its edit (P6.W3b); what may still come back of a posted one
+// (P6.W4b); and a draft's posting (P6.W5a). No issue is deleted: each ends in a terminal status.
 //
 // A write answers the issue it wrote, with this reader's acts, so a screen that wrote it holds its new version
 // — except to a caller who may write and not read: the API answers 204 with no body, which these calls hand
@@ -16,6 +16,7 @@ import {
   type CancelAdministrationStockDocument,
   type CreateAdministrationStockIssue,
   type Paginated,
+  type PostAdministrationStockDocument,
   type UpdateAdministrationStockIssue,
 } from '@ecms/contracts';
 import { buildQuery, get, getPage, patch, post } from '../../../shared/lib/api-client';
@@ -72,6 +73,16 @@ export const updateStockIssue = (
   body: UpdateAdministrationStockIssue,
 ): Promise<AdministrationStockIssueDetailDto | undefined> =>
   patch<AdministrationStockIssueDetailDto | undefined>(`/administration/stock-issues/${id}`, body);
+
+/** The posting of a draft, which takes its lines off the stock and is never taken back. No body for a 204. */
+export const postStockIssue = (
+  id: string,
+  body: PostAdministrationStockDocument,
+): Promise<AdministrationStockIssueDetailDto | undefined> =>
+  post<AdministrationStockIssueDetailDto | undefined>(
+    `/administration/stock-issues/${id}/post`,
+    body,
+  );
 
 /** The cancel of a draft, final. No body for a 204. */
 export const cancelStockIssue = (

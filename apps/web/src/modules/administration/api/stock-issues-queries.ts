@@ -7,8 +7,9 @@
 // An act refused because the issue moved on — a stale version (409 `STALE_DOCUMENT`), or a status that no
 // longer allows it (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads them too, so the record behind its
 // dialog shows the issue as it now is. So does a save refused for what its request still gives (422
-// `ADMINISTRATION_TRANSITION_BLOCKED`), which moves no version of the issue's; and an act no answer came to,
-// which may have landed (`useAdministrationAct`).
+// `ADMINISTRATION_TRANSITION_BLOCKED`), which moves no version of the issue's; a posting refused for what its
+// store holds or how its items are counted, no more than that; and an act no answer came to, which may have
+// landed (`useAdministrationAct`).
 //
 // NO SIGNAL SAYS WHAT ELSE A DRAFT IS SHOWN WITH: what its store holds, and whether its request still takes
 // one. So its record is read again on the return to the tab, and what is left to issue of its request with it;
@@ -25,6 +26,7 @@ import {
   type AdministrationStockIssueDetailDto,
   type CancelAdministrationStockDocument,
   type CreateAdministrationStockIssue,
+  type PostAdministrationStockDocument,
   type UpdateAdministrationStockIssue,
 } from '@ecms/contracts';
 import {
@@ -140,6 +142,14 @@ export const STOCK_ISSUE_SAVE_REREADS = [
   ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
 ] as const;
 
+/** The same, and what can refuse a posting: what its store holds, an item's unit, the store itself. */
+export const STOCK_ISSUE_POST_REREADS = [
+  ...STOCK_ISSUE_SAVE_REREADS,
+  ErrorCodes.ADMINISTRATION_INSUFFICIENT_STOCK,
+  ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
+  ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE,
+] as const;
+
 // Not `useStockDocumentSave`, which forgets what the item box found: an issue's lines are its request's.
 export const useCreateStockIssue = () =>
   useAdministrationAct(
@@ -154,6 +164,14 @@ export const useUpdateStockIssue = () =>
       api.updateStockIssue(id, body),
     STOCK_ISSUE_SUBTREES,
     STOCK_ISSUE_SAVE_REREADS,
+  );
+
+export const usePostStockIssue = () =>
+  useAdministrationAct(
+    ({ id, body }: { id: string; body: PostAdministrationStockDocument }) =>
+      api.postStockIssue(id, body),
+    STOCK_ISSUE_SUBTREES,
+    STOCK_ISSUE_POST_REREADS,
   );
 
 export const useCancelStockIssue = () =>

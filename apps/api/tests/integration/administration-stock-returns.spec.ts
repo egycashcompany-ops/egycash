@@ -41,7 +41,6 @@ import {
 import {
   BLOCKED,
   NOT_IN_STATUS,
-  plant as plantRequest,
   stored as requestStored,
   trail as requestTrail,
 } from './helpers/material-request-world';
@@ -606,9 +605,8 @@ describe('what a draft does to its store (P6 plan §4.4, §7.3; OD-70 B)', () =>
 
   it('holds it in service till it ends, and is written all the same in one that has retired', async () => {
     const { taker } = here;
+    // All that was asked for went out, which closed its request: that holds the store no more.
     const of = await givenOut([5]);
-    // The request that asked for the goods holds the store too, until it is over.
-    await plantRequest({ id: of.materialRequestId }, { status: 'closed' });
     const doc = await begun(of, [back(of, 0, 2)]);
     held(await retire(of));
     answered(await letGo(taker, doc));

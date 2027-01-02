@@ -1643,6 +1643,7 @@ export const toAdministrationMaterialRequestDetailDto = (
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
+  closedAt: isoOrNull(doc.closedAt),
   availableActions: actions,
 });
 

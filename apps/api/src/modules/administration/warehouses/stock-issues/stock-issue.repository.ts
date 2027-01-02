@@ -17,6 +17,7 @@ import {
 } from '../../shared/document-number';
 import { statusesWhere } from '../../shared/lifecycle';
 import { counterMoves, everyLineHasRoom, type LineMove } from '../../shared/line-moves';
+import { readForReport, type ReportRead } from '../../shared/report-read';
 import { invalidTransition } from './stock-issue-rules';
 import {
   AdministrationStockIssueModel,
@@ -39,6 +40,12 @@ export type StockIssueRef = Pick<
   | 'createdBy'
   | 'createdAt'
 > & { lines: Pick<AdministrationStockIssueLineSub, 'mrLineId' | 'qty' | 'returnedQty'>[] };
+
+/** An issue as the integrity report reads it: its store, and what of each line. */
+export type ReportedStockIssue = Pick<
+  AdministrationStockIssueDoc,
+  '_id' | 'number' | 'warehouseId'
+> & { lines: Pick<AdministrationStockIssueLineSub, '_id' | 'itemId' | 'qty'>[] };
 
 class AdministrationStockIssueRepository extends BaseRepository<AdministrationStockIssueDoc> {
   /** Awaited before every write: `ux_number` is what two postings taking one number would meet. */
@@ -153,6 +160,20 @@ class AdministrationStockIssueRepository extends BaseRepository<AdministrationSt
       )
       .lean<AdministrationStockIssueDoc>()
       .exec();
+  }
+
+  /** The issues that the report asks for, each with what it should have moved (P6 plan §7.11). */
+  async forReport(
+    read: ReportRead,
+    filter: QueryFilter<AdministrationStockIssueDoc>,
+  ): Promise<ReportedStockIssue[]> {
+    return readForReport(this.model, this.baseFilter(undefined, filter), read, [
+      'number',
+      'warehouseId',
+      'lines._id',
+      'lines.itemId',
+      'lines.qty',
+    ]);
   }
 
   // ── What its request asks, whoever asks. Served by `ix_mr` ──

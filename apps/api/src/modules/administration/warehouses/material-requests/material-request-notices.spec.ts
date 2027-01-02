@@ -21,6 +21,7 @@ const {
   notifyApproved,
   notifyAwaitingDecision,
   notifyCancelled,
+  notifyIssued,
   notifyReadyToIssue,
   notifyRejected,
   notifyReturned,
@@ -128,6 +129,7 @@ describe('those it waits on, as the engine named them', () => {
 describe('whoever asked for it', () => {
   it.each([
     ['approved', notifyApproved],
+    ['issued', notifyIssued],
     ['rejected', notifyRejected],
     ['returned', notifyReturned],
   ])('%s: the requester alone, by login, whoever acted', async (template, tell) => {
@@ -232,6 +234,7 @@ describe('what never undoes an act, and what fails a run', () => {
     ['cancelled', () => notifyCancelled(sent(), [APPROVER])],
     ['approved', () => notifyApproved(sent())],
     ['ready to issue', () => notifyReadyToIssue(sent())],
+    ['issued', () => notifyIssued(sent())],
     ['rejected', () => notifyRejected(sent())],
     ['returned', () => notifyReturned(sent())],
     ['cancelled unissued', () => notifyUnissuedCancelled(sent(), DIRECTOR)],
@@ -270,6 +273,7 @@ describe('what never undoes an act, and what fails a run', () => {
     await notifyCancelled(draft, [APPROVER]);
     await notifyApproved(draft);
     await notifyReadyToIssue(draft);
+    await notifyIssued(draft);
     await notifyRejected(draft);
     await notifyReturned(draft);
     await notifyUnissuedCancelled(draft, DIRECTOR);

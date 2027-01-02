@@ -7,6 +7,7 @@ import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
 import { type Cut, type FoldedLine } from '../../shared/line-cuts';
+import type { IssuedMaterialRequest } from './material-request-issuing';
 import type { AdministrationMaterialRequestDoc } from './material-request.model';
 
 /** The audited request — a LITERAL pair, so the realtime registry's scan can classify it. */
@@ -55,7 +56,7 @@ export const signalMaterialRequest = (id: string, branchId: string): void => {
 /** One row of an act, then its signal. */
 const recordAct = async (
   doc: AdministrationMaterialRequestDoc,
-  action: 'create' | 'update' | 'statusChange' | 'approvalDecision' | 'cancel',
+  action: 'create' | 'update' | 'statusChange' | 'approvalDecision' | 'cancel' | 'complete',
   changes: AuditChange[],
 ): Promise<void> => {
   const id = String(doc._id);
@@ -149,6 +150,26 @@ export const auditMaterialRequestCancelled = async (
     ...(after.cancelReason === null
       ? []
       : [{ field: 'reason', old: null, new: after.cancelReason }]),
+  ]);
+};
+
+/**
+ * What a posted stock issue leaves on its request, after its commit (P6 plan §10.1, §10.2). One that still has
+ * something to issue takes no row: its status did not change, and the issue's own row says what went out. One
+ * that the issue completed takes one `complete` row, with the issue's id and number. Its signal either way.
+ */
+export const auditMaterialRequestIssued = async (
+  { request, closed }: IssuedMaterialRequest,
+  stockIssue: { id: string; number: string },
+): Promise<void> => {
+  if (!closed) {
+    signalMaterialRequest(String(request._id), String(request.branchId));
+    return;
+  }
+  await recordAct(request, 'complete', [
+    // Goods are issued of an approved request alone.
+    { field: 'status', old: 'approved', new: request.status },
+    { field: 'stockIssue', old: null, new: { ...stockIssue } },
   ]);
 };
 

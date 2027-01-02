@@ -296,6 +296,7 @@ import {
   AdministrationItemBelowMinPayloadV1,
   AdministrationMaterialRequestApprovedPayloadV1,
   AdministrationMaterialRequestCancelledPayloadV1,
+  AdministrationMaterialRequestClosedPayloadV1,
   AdministrationMaterialRequestRejectedPayloadV1,
   AdministrationMaterialRequestSubmittedPayloadV1,
   AdministrationPurchaseOrderApprovedPayloadV1,
@@ -316,6 +317,7 @@ import {
   AdministrationStockAdjustmentPostedPayloadV1,
   AdministrationStockAdjustmentRejectedPayloadV1,
   AdministrationStockAdjustmentSubmittedPayloadV1,
+  AdministrationStockIssuePostedPayloadV1,
   AdministrationStockReturnPostedPayloadV1,
   AdministrationSupplierReturnPostedPayloadV1,
 } from '../modules/administration.js';
@@ -917,6 +919,7 @@ export const EVENT_ENTITY_NAMES: Readonly<Record<string, LocalizedString>> = {
   goodsReceipt: { en: 'Goods receipt', ar: 'إذن استلام' },
   supplierReturn: { en: 'Supplier return', ar: 'مرتجع مشتريات' },
   materialRequest: { en: 'Material request', ar: 'طلب صرف' },
+  stockIssue: { en: 'Stock issue', ar: 'إذن صرف' },
   stockReturn: { en: 'Stock return', ar: 'مرتجع صرف' },
   item: { en: 'Item', ar: 'صنف' },
 };
@@ -1707,6 +1710,8 @@ export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   [AdministrationEvents.MaterialRequestApproved]: AdministrationMaterialRequestApprovedPayloadV1,
   [AdministrationEvents.MaterialRequestRejected]: AdministrationMaterialRequestRejectedPayloadV1,
   [AdministrationEvents.MaterialRequestCancelled]: AdministrationMaterialRequestCancelledPayloadV1,
+  [AdministrationEvents.MaterialRequestClosed]: AdministrationMaterialRequestClosedPayloadV1,
+  [AdministrationEvents.StockIssuePosted]: AdministrationStockIssuePostedPayloadV1,
   [AdministrationEvents.StockReturnPosted]: AdministrationStockReturnPostedPayloadV1,
 };
 

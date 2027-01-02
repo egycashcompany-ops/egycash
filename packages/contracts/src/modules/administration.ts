@@ -442,7 +442,8 @@ export interface AdministrationSignatoryDto {
 // four and an item gone down to its minimum come together, with the first posting (P5.3b); the close
 // of an order and of a request, with the act that ends an order short (P5.5); a supplier return's one,
 // with its posting (P5.7b); a goods receipt's one, with its own (P5.8); a material request's four, with its
-// decision (P6.2); and a stock return's one, with its posting (P6.4b).
+// decision (P6.2); a stock return's one, with its posting (P6.4b); and a stock issue's one, with its own,
+// beside the close of the request that it completes (P6.5).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
@@ -470,6 +471,8 @@ export const AdministrationEvents = {
   MaterialRequestApproved: 'administration.materialRequest.approved',
   MaterialRequestRejected: 'administration.materialRequest.rejected',
   MaterialRequestCancelled: 'administration.materialRequest.cancelled',
+  MaterialRequestClosed: 'administration.materialRequest.closed',
+  StockIssuePosted: 'administration.stockIssue.posted',
   StockReturnPosted: 'administration.stockReturn.posted',
 } as const;
 export type AdministrationEventName =
@@ -776,6 +779,7 @@ export const AdministrationItemBelowMinPayloadV1 = z.object({
     'supplierReturn',
     'openingBalance',
     'stockAdjustment',
+    'stockIssue',
     'stockReturn',
   ]),
   docId: objectId(),
@@ -852,6 +856,39 @@ export type AdministrationMaterialRequestCancelledPayload = z.infer<
 >;
 
 /**
+ * Nothing is left to issue of a material request, by the stock issue that gave out the last of it. What was
+ * cancelled of it counts as settled, and goods that come back later open nothing again.
+ */
+export const AdministrationMaterialRequestClosedPayloadV1 = z.object({
+  ...materialRequestFacts,
+  status: z.literal('closed'),
+});
+export type AdministrationMaterialRequestClosedPayload = z.infer<
+  typeof AdministrationMaterialRequestClosedPayloadV1
+>;
+
+/**
+ * A store gave goods out of a material request (phase-6 §10.3). `departmentId` is the department that asked
+ * for them, and `recipientDepartmentId` that of whoever received them, null where HR had given none. `at` is
+ * the instant of the posting. No item, no quantity and nobody's name.
+ */
+export const AdministrationStockIssuePostedPayloadV1 = z.object({
+  stockIssueId: objectId(),
+  number: z.string(),
+  branchId: objectId(),
+  lineCount: zod3Number().check(integer()).min(0),
+  warehouseId: objectId(),
+  materialRequestId: objectId(),
+  departmentId: objectId(),
+  recipientEmployeeId: objectId(),
+  recipientDepartmentId: objectId().nullable(),
+  at: z.string(),
+});
+export type AdministrationStockIssuePostedPayload = z.infer<
+  typeof AdministrationStockIssuePostedPayloadV1
+>;
+
+/**
  * Goods of a stock issue came back to the store that gave them out (phase-6 §10.3). `departmentId` is the
  * department that had asked for them, and `recipientDepartmentId` that of whoever received them, as the issue
  * names both, the second null where HR had given none. `at` is the instant of the posting. No quantity, no
@@ -890,7 +927,8 @@ export type AdministrationStockReturnPostedPayload = z.infer<
  * delivery date has passed; whoever receives at a store that something late is still to come to; and the
  * requesters it bought for, of what arrived for them and of what will not. The material request's eight
  * (P6.2; phase-6 §11.1): a purchase request's seven in its own words, and one to whoever asked, when
- * somebody else ended what the store had not given out.
+ * somebody else ended what the store had not given out. And two with the stock issue: an approved request, to
+ * whoever may give it out (P6.3), and what was given out of one, to whoever asked for it (P6.5).
  */
 export const AdministrationTemplates = {
   PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
@@ -944,6 +982,8 @@ export const AdministrationTemplates = {
   MaterialRequestUnissuedCancelled: 'administration.materialRequest.unissuedCancelled',
   // P6.3: an approved one, to whoever may give it out.
   MaterialRequestReadyToIssue: 'administration.materialRequest.readyToIssue',
+  // P6.5: what the store gave out of one, to its requester.
+  MaterialRequestIssued: 'administration.materialRequest.issued',
 } as const;
 export type AdministrationTemplateKey =
   (typeof AdministrationTemplates)[keyof typeof AdministrationTemplates];

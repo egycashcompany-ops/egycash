@@ -45,7 +45,7 @@ export interface StockLeg {
   unitId: Types.ObjectId;
   kind: AdministrationStockMovementKind;
   qty: number;
-  /** On a return of either kind and an adjustment alone. */
+  /** On a return of either kind and an adjustment alone: an issue, which its request explains, has none. */
   reasonCode: string | null;
   reason: string | null;
   /** On a receipt and an opening alone, what one unit cost, with its currency: null together. */
@@ -119,6 +119,7 @@ export const STOCK_KIND_RULES: Readonly<Record<AdministrationStockMovementKind, 
     onlyFirst: false,
     keeps: 'reason',
   },
+  issue: { notStocked: 'refused', retiredItem: 'taken', onlyFirst: false, keeps: 'reason' },
   issueReturn: { notStocked: 'notAsked', retiredItem: 'taken', onlyFirst: false, keeps: 'reason' },
   adjustmentIn: {
     notStocked: 'refused',
@@ -295,8 +296,8 @@ const shortRefusal = (short: readonly ShortLine[]): AppError =>
 
 /**
  * The lines that ask more than is there now, refused as their posting would refuse them, or null. Asked
- * before a document's transaction, so that an approver is told before anything is decided; it binds
- * nobody, since the write is the guard.
+ * before a document's transaction, so that an approver is told before anything is decided, and a keeper
+ * before an issue takes its number; it binds nobody, since the write is the guard.
  */
 export const stockShortageRefusal = async (
   legs: readonly ShortLineAsk[],

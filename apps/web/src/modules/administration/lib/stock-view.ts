@@ -34,6 +34,7 @@ export const STOCK_MOVEMENT_TONE: Readonly<Record<AdministrationStockMovementKin
   openingBalance: 'neutral',
   goodsReceipt: 'success',
   supplierReturn: 'brand',
+  issue: 'info',
   issueReturn: 'brand',
   adjustmentIn: 'success',
   adjustmentOut: 'info',
@@ -206,7 +207,7 @@ export const stockDocumentPath = ({
 };
 
 /**
- * One item's totals, always the seven kinds in one order, so the band keeps its cells while the filters
+ * One item's totals, always the eight kinds in one order, so the band keeps its cells while the filters
  * change. A kind the filters asked for and found none of is 0; one they left out is unknown, as every
  * kind is before the totals are read. No kind named asks for all.
  */

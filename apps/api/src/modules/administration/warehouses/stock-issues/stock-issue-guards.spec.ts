@@ -2,9 +2,10 @@
 // `supplier-return-guards.spec.ts`. Each holds a rule no type can: a status written from a second place, a
 // write that skips its version or its draft condition, a filter that spells statuses a guard set already
 // names, a request, a store or a department that an edit changes, lines that an act stores without asking
-// the request first, an act that answers in another order than P6 plan §4.2's, a draft that moves stock or a
-// request, or tells anybody, or what the store holds told to a reader who asked about a request. How the
-// service answers is `stock-issue.service.spec.ts`'s.
+// the request first, an act that answers in another order than P6 plan §4.2's, an act other than the posting
+// that moves stock or a request, or tells anybody, a posting that writes outside its one transaction or tells
+// before its commit, or what the store holds told to a reader who asked about a request. How the service
+// answers is `stock-issue.service.spec.ts`'s.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,28 +76,99 @@ describe('spec 9: one writer of an issue’s status', () => {
     expect(service).not.toMatch(/softDelete|restoreById/);
   });
 
-  it('writes a status where an act of the table does, each once, and posts nothing yet (P6.5)', () => {
+  it('writes a status where an act of the table does, each once', () => {
     const written = (text: string) => [...text.matchAll(/\bstatus: '(\w+)'/g)].map((m) => m[1]);
-    expect(written(service)).toHaveLength(2);
+    expect(written(service)).toHaveLength(3);
     expect(written(method('create'))).toEqual(['draft']);
+    expect(written(method('post'))).toEqual(['posted']);
     expect(written(method('cancel'))).toEqual(['cancelled']);
     expect(service).not.toMatch(/set\.status/);
     expect(repository).not.toMatch(/set\.status/);
   });
 });
 
-describe('a draft moves nothing and tells nobody (P6 plan §7.3)', () => {
-  it('writes no movement and no request, opens no transaction, and is no event and no notice', () => {
-    for (const file of feature) {
+describe('the posting (ADR-050; P6 plan §7.3, §7.6, §10.3, §11.1)', () => {
+  const post = method('post');
+  const [outside = '', rest = ''] = post.split('unitOfWork(async (session) => {');
+  const inside = rest.slice(0, rest.indexOf('\n    });'));
+  const committed = rest.slice(rest.indexOf('\n    });'));
+
+  it('it alone moves stock and a request, takes a number, and tells anybody of it: a draft moves nothing', () => {
+    // The service past its imports, without the one method.
+    const others = service.slice(service.indexOf('const ensureSeriesCounter = ')).replace(post, '');
+    expect(others).toContain('async cancel(');
+    expect(others).not.toContain('async post(');
+    expect(others).not.toMatch(
+      /StockLegs\(|StockRows\(|stockReady\(|issueMaterialRequestLines\(|unitOfWork\(|runAdministrationHook\(/,
+    );
+    expect(others).not.toMatch(
+      /nextNumber\(|businessDate:|postedAt:|keeperName:|\b(?:announce|notify)\w*\(|\bsignal\w+\(/,
+    );
+    for (const file of feature.filter((name) => name !== SERVICE)) {
       expect(read(file), file).not.toMatch(
-        /postStockLegs|ensureStockRows|issueMaterialRequestLines|issuedQty|unitOfWork|runAdministrationHook/,
-      );
-      expect(read(file), file).not.toMatch(
-        /kernel\/event-bus|platform\/notifications|\bemit\(|\bannounce\w*\(|\bnotify\w*\(/,
+        /postStockLegs|issueMaterialRequestLines|issuedQty|unitOfWork|runAdministrationHook/,
       );
     }
-    // Its number is the posting's to take: here its counter is only made ready.
-    expect(service).not.toMatch(/nextNumber|businessDate:|postedAt:|keeperName:/);
+    // What it emits is one file's to say; whom a notice goes to is the request's.
+    const naming = (what: RegExp) => feature.filter((file) => what.test(read(file)));
+    expect(naming(/kernel\/event-bus|\bemit\(/)).toEqual([`${FEATURE}stock-issue-events.ts`]);
+    expect(naming(/platform\/notifications/)).toEqual([]);
+  });
+
+  it('makes everything ready before its transaction: what refuses it, its collections, its people, its number’s counter and its rows', () => {
+    inOrder(outside, [
+      'await standing()',
+      'await recipientNow(String(before.recipientEmployeeId))',
+      'recipientRefusal(person)',
+      'await this.refusalOf(before)',
+      'await stockShortageRefusal(legs)',
+      'await standing();',
+      'throw refused;',
+      'await repository.ensureCollection();',
+      'await materialRequestsReady();',
+      'await warehouseToFileOn(String(before.warehouseId))',
+      'administrationPeopleService.nameOfKeeper(',
+      'await recipientCopied(person)',
+      "documentNumberAt('stockIssue', new Date())",
+      'await ensureSeriesCounter(series);',
+      'await stockReady();',
+      'await ensureStockRows(',
+      "await runAdministrationHook('stockIssue.post.beforeWrite');",
+    ]);
+  });
+
+  it('moves the issue, then its request, then the stock, each on the one session and at the one instant', () => {
+    inOrder(inside, [
+      'const at = new Date();',
+      'await nextNumber(series.key, session)',
+      'await repository.moveStatus(',
+      '...recipient,',
+      'if (posted === null) throw await this.moveMiss(id, POSTING_CONTENT_EDITABLE, scope);',
+      'await issueMaterialRequestLines(',
+      'if (issued === null) {',
+      'await this.refusalOf(posted, session)',
+      'new InternalError(',
+      'await postStockLegs(',
+    ]);
+    expect(inside).toContain('postedAt: at,');
+    expect(inside).toContain('{ userId: ctx.userId, at },');
+    expect(inside).toContain('{ at, byUserId: by }, session)');
+    expect(inside.match(/\bsession,?(?=\n|\))/g)?.length).toBeGreaterThanOrEqual(5);
+    // Nobody hears of it before its commit, and no catch turns a refusal of the ledger into a posting.
+    expect(inside).not.toMatch(/audit\w*\(|signal\w*\(|notify\w*\(|announce\w*\(|\bcatch\b/);
+  });
+
+  it('then tells it: its rows, the stock’s room, whoever asked, its request’s end, its own event, and last what ran down', () => {
+    inOrder(committed, [
+      'await auditStockIssuePosted(before, after, issued.request);',
+      'await auditMaterialRequestIssued(issued, {',
+      'signalStock(branchId)',
+      'await notifyIssued(issued.request);',
+      'if (issued.closed) await announceMaterialRequestClosed(issued.request);',
+      'await announceStockIssuePosted(after);',
+      'await announceItemsBelowMin(',
+      'return after;',
+    ]);
   });
 });
 
@@ -115,13 +187,17 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
     expect(loadFor).toContain('if (!from[before.status]) throw invalidTransition(before.status);');
     expect(method('update')).toContain(`const standing = () => ${load};`);
     expect(method('update')).toContain('const { before, scope } = await standing();');
+    expect(method('post')).toContain(`const standing = () => ${load};`);
+    expect(method('post')).toContain('const { before, scope } = await standing();');
     expect(method('cancel')).toContain(`const { before, scope } = await ${load};`);
-    expect(method('cancel')).toContain(
-      '{ version: input.version, from: POSTING_CONTENT_EDITABLE },',
-    );
-    expect(method('cancel')).toContain(
-      'if (after === null) throw await this.moveMiss(id, POSTING_CONTENT_EDITABLE, scope);',
-    );
+    for (const act of ['post', 'cancel']) {
+      expect(method(act), act).toContain(
+        '{ version: input.version, from: POSTING_CONTENT_EDITABLE },',
+      );
+      expect(method(act), act).toMatch(
+        /if \((?:after|posted) === null\) throw await this\.moveMiss\(id, POSTING_CONTENT_EDITABLE, scope\);/,
+      );
+    }
     expect(body(repository, 'async moveStatus')).toContain(
       'status: { $in: statusesWhere(read.from) },',
     );
@@ -246,11 +322,13 @@ describe('spec 10: every write is version-checked, and answers in one order (P6 
     expect(updates[0]).toMatch(
       /^id, set, \{\s*by: ctx\.userId,\s*version: input\.version,\s*scope,/,
     );
+    // The posting's in the transaction that takes its number and moves its stock; a cancel's alone.
     const moves = [...service.matchAll(/repository\.moveStatus\(([\s\S]*?)\n {4,6}\);/g)];
-    expect(moves).toHaveLength(1);
-    expect(moves[0]?.[1]).toMatch(
-      /^\s*id,\s*\{ version: input\.version[\s\S]*ctx\.userId,\s*scope,$/,
+    expect(moves).toHaveLength(2);
+    expect(moves.map(([, args = '']) => /ctx\.userId,\s*scope,([\s\S]*)$/.exec(args)?.[1])).toEqual(
+      ['\n        session,', ''],
     );
+    for (const [, args] of moves) expect(args).toMatch(/^\s*id,\s*\{ version: input\.version/);
     expect(body(repository, 'async moveStatus')).toContain('__v: read.version,');
   });
 
@@ -312,14 +390,31 @@ describe('spec 10: every write is version-checked, and answers in one order (P6 
   });
 
   it('whoever is named is found, then reached, then asked whether they still work here', () => {
-    inOrder(body(service, 'private async recipientNamed'), [
+    inOrder(service.slice(service.indexOf('const recipientNow = ')), [
       'administrationPeopleService.find(employeeId)',
       "new NotFoundError('employee not found')",
+      'personCopied(person)',
+      'class AdministrationStockIssueService',
+    ]);
+    inOrder(body(service, 'private async recipientNamed'), [
+      'await recipientNow(employeeId)',
       "administrationPeopleService.get(employeeId, peopleScopesOf(ctx, 'stockIssue'))",
       'refuseIf(recipientRefusal(person))',
-      'personCopied(person)',
+      'recipientCopied(person)',
     ]);
     expect(service.match(/this\.recipientNamed\(/g)).toHaveLength(2);
+    // A posting copies them once more, and asks no reach of whoever posts: a save had chosen them within its own.
+    expect(service.match(/\brecipientNow\(/g)).toHaveLength(2);
+    expect(method('post')).not.toContain('recipientNamed');
+  });
+
+  it('the request judges the lines of a posting as it stands, before its transaction and in it, by the one rule of a save', () => {
+    inOrder(body(service, 'private async refusalOf'), [
+      'materialRequestForIssue(String(materialRequestId), session)',
+      "new NotFoundError('material request not found')",
+      'postingRefusal(lines, issuingProblems(request, goingOut(lines)))',
+    ]);
+    expect(method('post').match(/this\.refusalOf\(/g)).toHaveLength(2);
   });
 
   it('a cancel asks nothing of its request, and is audited after its write', () => {

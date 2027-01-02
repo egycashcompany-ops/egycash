@@ -187,6 +187,7 @@ describe('a leg’s guarded write (ADR-050 decisions 3 and 6)', () => {
     openingBalance: { lastMovementAt: null },
     goodsReceipt: {},
     supplierReturn: { onHandQty: { $gte: 3 } },
+    issue: { onHandQty: { $gte: 3 } },
     issueReturn: {},
     adjustmentIn: {},
     adjustmentOut: { onHandQty: { $gte: 3 } },
@@ -321,7 +322,7 @@ describe('the movements (P5 plan §6.1)', () => {
 describe('what refuses a posting (P5 plan §4.4)', () => {
   const REFUSED: Record<'retired' | 'notStocked', readonly AdministrationStockMovementKind[]> = {
     retired: ['openingBalance', 'goodsReceipt'],
-    notStocked: ['openingBalance', 'adjustmentIn', 'adjustmentOut', 'writeOff'],
+    notStocked: ['openingBalance', 'issue', 'adjustmentIn', 'adjustmentOut', 'writeOff'],
   };
 
   it.each(ADMINISTRATION_STOCK_MOVEMENT_KINDS)('%s of a retired item (OD-70 A)', async (kind) => {

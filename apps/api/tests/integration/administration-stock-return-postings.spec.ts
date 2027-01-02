@@ -31,7 +31,6 @@ import { roomsOf, toldBy } from './helpers/order-closing-world';
 import {
   BLOCKED,
   NOT_IN_STATUS,
-  plant as plantRequest,
   stored as requestStored,
   trail as requestTrail,
 } from './helpers/material-request-world';
@@ -234,8 +233,8 @@ describe('what a posted return does (P6 plan §7.7)', () => {
   it('a request that closed as its goods went out stays closed, and another department’s recipient is said beside the one that asked', async () => {
     const { neighbour, takerOfB, wh } = here;
     const of = await givenOut([5], { recipientEmployeeId: neighbour.employeeId });
-    await plantRequest(requestOf(of), { status: 'closed', closedAt: new Date() });
     const before = await requestStored(requestOf(of));
+    expect(before.status).toBe('closed');
     const from = heard.length;
     const doc = await posted(await begun(of, [back(of, 0, 5)]));
     expect(await requestStored(requestOf(of))).toEqual(before);
@@ -441,9 +440,8 @@ describe('who posts one, and what it is refused for (P6 plan §4.2, §4.4)', () 
   it('a store that has retired, until it is opened again; and an item counted in another unit since, which no route allows of one that has moved', async () => {
     const { box, taker, world } = here;
     const admin = administrationApi(world.app, world.adminToken);
+    // All that was asked for went out, which closed its request: nothing else holds the store.
     const of = await givenOut([5, 4]);
-    // The request that asked for the goods holds the store, until it is over.
-    await plantRequest(requestOf(of), { status: 'closed' });
     const inService = async (isActive: boolean): Promise<void> => {
       const path = `/warehouses/${of.warehouse.warehouseId}`;
       const { version } = answered<{ version: number }>(await admin.get(path));

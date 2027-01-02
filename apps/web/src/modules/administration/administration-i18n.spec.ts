@@ -860,6 +860,7 @@ describe('the stock’s words that would mislead by another', () => {
     ['stock.kind.adjustmentOut', 'تسوية بالنقص', 'Adjustment out'],
     ['stock.kind.goodsReceipt', 'توريد', 'Receipt'],
     ['stock.kind.supplierReturn', 'مرتجع مشتريات', 'Supplier return'],
+    ['stock.kind.issue', 'صرف', 'Issue'],
     ['stock.kind.issueReturn', 'مرتجع صرف', 'Stock return'],
     ['stock.level.low', 'بلغ الحد الأدنى', 'At or below minimum'],
     ['stock.belowMin', 'بلغ الحد الأدنى', 'At or below minimum'],

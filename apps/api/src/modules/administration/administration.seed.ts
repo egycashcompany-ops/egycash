@@ -619,6 +619,19 @@ const ensureMaterialRequestTemplates = async (): Promise<void> => {
     defaultExpiryHours: null,
   });
   await notificationTemplateService.ensure({
+    key: AdministrationTemplates.MaterialRequestIssued,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'صُرفت بنود من طلبك', en: 'Items of your request were issued' },
+    body: {
+      ar: 'صرف المخزن بنودًا من طلب الصرف {{number}}، وتعرض صفحته ما صُرف وما بقي.',
+      en: 'The warehouse issued items of material request {{number}}. Its record shows what was issued and what is left.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
     key: AdministrationTemplates.MaterialRequestRejected,
     category: 'workflow',
     priority: 'normal',

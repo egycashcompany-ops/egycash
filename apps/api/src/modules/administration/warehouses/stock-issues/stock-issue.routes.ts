@@ -1,9 +1,9 @@
 // Stock issues (P6 plan §4.1): `administrationStockIssue.view` reads the register and a record, within its
 // branch; `administrationStockIssue.create` reads what is left to issue of a request at a store of a branch it
-// reaches, writes a draft on it, changes it and cancels it. Both are asked of the store's branch. The issues of
-// one request are for whoever reads that request, and no key of issues is asked; what may still come back of an
-// issue is for whoever reads issues or writes returns. No issue is deleted: it ends in a terminal status. Its
-// posting, its paper and its signed copy come with their slices.
+// reaches, writes a draft on it, changes it, posts it and cancels it. Both are asked of the store's branch. The
+// issues of one request are for whoever reads that request, and no key of issues is asked; what may still come
+// back of an issue is for whoever reads issues or writes returns. No issue is deleted: it ends in a terminal
+// status. Its paper and its signed copy come with their slice (P6.6).
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -12,6 +12,7 @@ import {
   CancelAdministrationStockDocumentSchema,
   CreateAdministrationStockIssueSchema,
   ListAdministrationStockIssuesQuerySchema,
+  PostAdministrationStockDocumentSchema,
   UpdateAdministrationStockIssueSchema,
   objectId,
 } from '@ecms/contracts';
@@ -26,6 +27,7 @@ import {
   listAdministrationIssueReturnableLines,
   listAdministrationRequestStockIssues,
   listAdministrationStockIssues,
+  postAdministrationStockIssue,
   updateAdministrationStockIssue,
 } from './stock-issue.controller';
 
@@ -84,6 +86,13 @@ export const buildAdministrationStockIssuesRouter = (): Router => {
     authorize('administrationStockIssue.create'),
     validate({ params: IdParamSchema, body: UpdateAdministrationStockIssueSchema }),
     asyncHandler(updateAdministrationStockIssue),
+  );
+  router.post(
+    '/:id/post',
+    authenticate,
+    authorize('administrationStockIssue.create'),
+    validate({ params: IdParamSchema, body: PostAdministrationStockDocumentSchema }),
+    asyncHandler(postAdministrationStockIssue),
   );
   router.post(
     '/:id/cancel',

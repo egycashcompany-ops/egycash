@@ -124,6 +124,7 @@ export const materialDetail = (
   cancelledAt: null,
   cancelledByUserId: null,
   cancelReason: null,
+  closedAt: null,
   availableActions: [],
   ...over,
 });

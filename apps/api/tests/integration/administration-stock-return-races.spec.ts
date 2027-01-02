@@ -1,8 +1,7 @@
 // Two acts at once around the posting of a stock return, over real HTTP and a real database (P6 plan §7.7,
 // §12.2; P6.4b; ADR-050): the same draft posted, edited and cancelled; two returns of one issue; and what else
-// writes the same store and the same balance. The posting itself is
-// `administration-stock-return-postings.spec.ts`'s, over the same world. An issue and a return of one item in
-// one store wait for the issue's own posting (P6.5).
+// writes the same store and the same balance, an issue of the same item among it. The posting itself is
+// `administration-stock-return-postings.spec.ts`'s, over the same world.
 //
 // A race run freely may end either way, so what is asserted is the set of its answers, and what every case is
 // held to after it (`returnsHeldAfterEach`). Where one order of the two is the point, the hook of the posting
@@ -16,8 +15,16 @@ import { administrationStockIssueRepository as issues } from '../../src/modules/
 import { AdministrationWarehouseModel } from '../../src/modules/administration/warehouses/warehouses/warehouse.model';
 import { stopAdministration } from './helpers/administration-fixtures';
 import { movementsOf } from './helpers/goods-receipt-world';
-import { BLOCKED, NOT_IN_STATUS } from './helpers/material-request-world';
+import {
+  BLOCKED,
+  NOT_IN_STATUS,
+  approved,
+  draft as draftRequest,
+  line as requestLine,
+  stored as requestStored,
+} from './helpers/material-request-world';
 import { answered, refused, type Answer } from './helpers/stock-adjustment-world';
+import { begun as issueBegun, post as postIssue, some } from './helpers/stock-issue-world';
 import {
   back,
   begun,
@@ -58,6 +65,7 @@ afterAll(async () => {
 }, 60_000);
 
 const STALE = 'STALE_DOCUMENT';
+const SHORT = 'ADMINISTRATION_INSUFFICIENT_STOCK';
 const statuses = (all: readonly Answer[]): number[] => all.map(({ status }) => status).sort();
 /** What is done while the next posting stands before its transaction. */
 const meanwhile = (act: () => Promise<unknown>): void => {
@@ -210,6 +218,33 @@ describe('beside another act on its store or its stock', () => {
     const [res] = await Promise.all([post(taker, doc), heldBy(of, 0, 4)]);
     answered(res);
     expect(await onHandOf(of, 0)).toBe(1 + 4 + 2);
+  });
+
+  it('an issue of the same item, in the same store: each waits for the other’s write, and both are on the balance', async () => {
+    const { asker, giver, taker } = here;
+    const of = await givenOut([6]);
+    await heldBy(of, 0, 4);
+    const { itemId: id = '', unitId = '' } = of.lines[0] ?? {};
+    const more = await approved(
+      await draftRequest({ id: of.warehouse.warehouseId }, [requestLine({ id, unitId }, 9)], asker),
+    );
+    // Four are there before either, so the four go out whichever of the two is first.
+    const [doc, out] = [
+      await begun(of, [back(of, 0, 2)]),
+      await issueBegun(more, [some(more, 0, 4)]),
+    ] as const;
+    const [came, went] = await Promise.all([post(taker, doc), postIssue(giver, out)]);
+    answered(came);
+    answered(went);
+    expect(await onHandOf(of, 0)).toBe(4 + 2 - 4);
+
+    // What comes back may go out again at once; more than is there by then may not.
+    const late = await issueBegun(more, [some(more, 0, 5)]);
+    refused(await postIssue(giver, late), 422, SHORT, ['lines.0.qty:insufficientStock:2']);
+    await posted(await begun(of, [back(of, 0, 4)]));
+    answered(await postIssue(giver, late));
+    expect(await onHandOf(of, 0)).toBe(1);
+    expect((await requestStored(more)).status).toBe('closed');
   });
 
   it('its store retired or its item counted anew meanwhile, which no route does while the draft is there: refused as they then stand', async () => {

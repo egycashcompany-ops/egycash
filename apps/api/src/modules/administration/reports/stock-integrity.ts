@@ -38,6 +38,7 @@ import {
 } from '../warehouses/goods-receipts/index';
 import { postedOpeningLines } from '../warehouses/opening-balances/index';
 import { postedAdjustmentLines } from '../warehouses/stock-adjustments/index';
+import { postedStockIssueLines } from '../warehouses/stock-issues/index';
 import { postedStockReturnLines } from '../warehouses/stock-returns/index';
 import {
   booksOfBalances,
@@ -125,6 +126,7 @@ const POSTED: Record<
   supplierReturn: postedReturnLines,
   openingBalance: postedOpeningLines,
   stockAdjustment: postedAdjustmentLines,
+  stockIssue: postedStockIssueLines,
   stockReturn: postedStockReturnLines,
 };
 

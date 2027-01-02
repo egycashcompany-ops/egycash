@@ -986,8 +986,8 @@ export const ErrorCodes = {
    * 422 — a warehouse is given a keeper whom HR answers as having left (IT's rule: a positive
    * `exited` only; an id the directory cannot read passes), or a purchase or a material request is
    * raised, or an RFQ or a purchase order drafted, by an employee HR answers as having left, or a stock
-   * issue names one as its recipient; nothing was written. A warehouse whose keeper left later keeps them
-   * until the keeper is changed. One detail, `code` 'exited': `field` 'responsibleEmployeeId' on a
+   * issue names one as its recipient, when it is written and when it is posted; nothing was written. A
+   * warehouse whose keeper left later keeps them until the keeper is changed. One detail, `code` 'exited': `field` 'responsibleEmployeeId' on a
    * warehouse, 'recipientEmployeeId' on a stock issue, 'requester' on the four documents.
    */
   ADMINISTRATION_EMPLOYEE_EXITED: 'ADMINISTRATION_EMPLOYEE_EXITED',
@@ -1087,8 +1087,9 @@ export const ErrorCodes = {
    * `ADMINISTRATION_MATERIAL_REQUEST_CANCEL_PROBLEMS`: 'approvalSteps' with 'decided',
    * 'lines.<i>.issuedQty' with 'issued', or 'issues' with 'draft' (`message` who wrote the stock issue and
    * the day). On a stock issue's create or draft edit, one of `ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS`,
-   * as listed there; on a stock return's, one of `ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS`, and on its
-   * posting one of `ADMINISTRATION_STOCK_RETURN_POST_PROBLEMS`; the read of what may still come back of an
+   * as listed there, and on its posting one of `ADMINISTRATION_STOCK_ISSUE_POST_PROBLEMS`; on a stock
+   * return's, one of `ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS`, and on its posting one of
+   * `ADMINISTRATION_STOCK_RETURN_POST_PROBLEMS`; the read of what may still come back of an
    * issue also answers 'stockIssueId' with 'notPosted'.
    * Later acts add theirs as they ship.
    */

@@ -2,8 +2,7 @@
 // P6.4a): the register; what may still come back of a posted issue, which a return of it starts from; what the
 // record of an issue says of its returns and offers, and what its request's page says of them; and the box that
 // whoever hands the goods back is picked from. What writes a draft, its evidence and its hold on its store are
-// `administration-stock-returns.spec.ts`'s, over the same world. No act posts an issue yet, so the posted ones
-// are planted (P6.5).
+// `administration-stock-returns.spec.ts`'s, over the same world.
 //
 // What a mocked spec cannot see: two keys that each open the same list, neither within the other's reach; a day
 // of posting read as Cairo's; a return named on its issue to whoever may not open it; and a leaver found by the

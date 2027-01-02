@@ -132,6 +132,18 @@ export const notifyReadyToIssue = async (doc: AdministrationMaterialRequestDoc):
     .catch(() => undefined);
 };
 
+/** The store gave some of it out: whoever asked for it, whether or not something is left. */
+export const notifyIssued = async (doc: AdministrationMaterialRequestDoc): Promise<void> => {
+  if (!numbered(doc)) return;
+  await notificationsService
+    .notify({
+      template: AdministrationTemplates.MaterialRequestIssued,
+      to: requesterOf(doc),
+      ...about(doc),
+    })
+    .catch(() => undefined);
+};
+
 /** The chain rejected it: whoever asked for it. */
 export const notifyRejected = async (doc: AdministrationMaterialRequestDoc): Promise<void> => {
   if (!numbered(doc)) return;

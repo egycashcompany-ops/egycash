@@ -2,7 +2,8 @@
 // row of its facts, its lines summarized; an `update` row of what an edit changed, and nothing at all (no
 // row, no signal) for a save that changed none; an `update` row of a file linked or taken off; a submission's
 // move and its number, a decision's with the engine's own changes, and a return's with what it folded; a
-// `cancel` row with its reason where there is one; and after each row one `update` signal carrying the
+// `cancel` row with its reason where there is one; a `complete` row of the issue that left nothing of it, and
+// none of one that did; and after each row one `update` signal carrying the
 // request's branch, which the rooms of its department and its store hear and the audit row alone never
 // reaches. The platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
@@ -23,6 +24,7 @@ const {
   auditMaterialRequestCreated,
   auditMaterialRequestDecided,
   auditMaterialRequestEdited,
+  auditMaterialRequestIssued,
   auditMaterialRequestReturned,
   auditMaterialRequestSubmitted,
   materialRequestEntityRef,
@@ -248,6 +250,21 @@ describe('the rows', () => {
     vi.clearAllMocks();
     await auditMaterialRequestCancelled(request(), request({ status: 'cancelled' }));
     oneRow('cancel', [{ field: 'status', old: 'draft', new: 'cancelled' }]);
+  });
+
+  it('an issue that completed it says so, and which one it was; one that left something signals it, and writes no row', async () => {
+    const issue = { id: '64a0000000000000000000d9', number: 'ISS-2027-000004' };
+    const closed = request({ number: NUMBER, status: 'closed', issueStatus: 'fullyIssued' });
+    await auditMaterialRequestIssued({ request: closed, closed: true }, issue);
+    oneRow('complete', [
+      { field: 'status', old: 'approved', new: 'closed' },
+      { field: 'stockIssue', old: null, new: issue },
+    ]);
+    vi.clearAllMocks();
+    const open = request({ number: NUMBER, status: 'approved', issueStatus: 'partiallyIssued' });
+    await auditMaterialRequestIssued({ request: open, closed: false }, issue);
+    expect(mocks.record).not.toHaveBeenCalled();
+    expect(mocks.publish.mock.calls).toEqual([[expect.objectContaining(SIGNAL)]]);
   });
 
   it('a file linked, or taken off, says its category and its label', async () => {

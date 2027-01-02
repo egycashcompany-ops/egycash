@@ -290,6 +290,7 @@ describe('what a store’s card asks of the ledger', () => {
         openingBalance: inRange('kind', 'openingBalance'),
         goodsReceipt: inRange('kind', 'goodsReceipt'),
         supplierReturn: inRange('kind', 'supplierReturn'),
+        issue: inRange('kind', 'issue'),
         issueReturn: inRange('kind', 'issueReturn'),
         adjustmentIn: inRange('kind', 'adjustmentIn'),
         adjustmentOut: inRange('kind', 'adjustmentOut'),
@@ -311,7 +312,7 @@ describe('what a store’s card asks of the ledger', () => {
       ...{ openingQty: 1, inQty: 1, outQty: 1 },
       byKind: {
         ...{ openingBalance: '$openingBalance', goodsReceipt: '$goodsReceipt' },
-        ...{ supplierReturn: '$supplierReturn', issueReturn: '$issueReturn' },
+        ...{ supplierReturn: '$supplierReturn', issue: '$issue', issueReturn: '$issueReturn' },
         ...{
           adjustmentIn: '$adjustmentIn',
           adjustmentOut: '$adjustmentOut',
@@ -321,7 +322,7 @@ describe('what a store’s card asks of the ledger', () => {
     },
   };
   const NONE = {
-    ...{ openingBalance: 0, goodsReceipt: 0, supplierReturn: 0, issueReturn: 0 },
+    ...{ openingBalance: 0, goodsReceipt: 0, supplierReturn: 0, issue: 0, issueReturn: 0 },
     ...{ adjustmentIn: 0, adjustmentOut: 0, writeOff: 0 },
   };
 

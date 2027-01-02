@@ -2,7 +2,8 @@
 // its facts, its lines summarized, with no name of a person among them; an `update` row of what an edit
 // changed, and nothing at all — no row, no signal — for a save that changed none; a `cancel` row; and after
 // each row one `update` signal of the issue and one of its REQUEST, each carrying the store's branch, which a
-// branch's room hears and the audit row alone never reaches. The platform's audit and realtime mocked.
+// branch's room hears and the audit row alone never reaches. And an `assign` row of its posting, whose signal
+// is the issue's alone: its request writes its own. The platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +21,7 @@ const {
   auditStockIssueCancelled,
   auditStockIssueCreated,
   auditStockIssueEdited,
+  auditStockIssuePosted,
   signalStockIssueAndRequest,
   stockIssueEntityRef,
   stockIssueSnapshot,
@@ -160,6 +162,57 @@ describe('the rows', () => {
     oneRow('update', [
       { field: 'lines', old: [LINE_FACTS], new: [{ ...LINE_FACTS, mrLineId: ASKED_TOO }] },
     ]);
+  });
+
+  it('a posting says its number, its store, its request and how much of it is issued, who took the goods by id, code and department, and of each line what went out', async () => {
+    const theirs = new Types.ObjectId();
+    const lines = [
+      line({ notes: 'الرف 2' }),
+      line({ mrLineId: new Types.ObjectId(ASKED_TOO), qty: 1 }),
+    ];
+    const recipient = { employeeCode: 'E-7', departmentId: theirs };
+    const posted = { status: 'posted', number: 'ISS-2027-000001', keeperName: 'نبيل' };
+    const post = async (over: object) => {
+      await auditStockIssuePosted(
+        stockIssue({ lines }),
+        stockIssue({ ...posted, lines, recipient: { ...recipient, ...over } }),
+        { issueStatus: 'partiallyIssued' },
+      );
+    };
+    await post({});
+    const changes = [
+      { field: 'status', old: 'draft', new: 'posted' },
+      { field: 'number', old: null, new: 'ISS-2027-000001' },
+      { field: 'warehouse', old: null, new: 'WH-01' },
+      { field: 'materialRequest', old: null, new: 'MR-2026-000004' },
+      { field: 'issueStatus', old: null, new: 'partiallyIssued' },
+      { field: 'recipientEmployeeId', old: null, new: HALA },
+      { field: 'recipientCode', old: null, new: 'E-7' },
+      { field: 'recipientDepartmentId', old: null, new: String(theirs) },
+      {
+        field: 'lines',
+        old: null,
+        new: [
+          { mrLineId: ASKED, itemCode: 'ITM-00001', qty: 3 },
+          { mrLineId: ASKED_TOO, itemCode: 'ITM-00001', qty: 1 },
+        ],
+      },
+    ];
+    expect(recorded()).toEqual([{ entityRef: ref, action: 'assign', changes }]);
+    const at = expect.stringMatching(/^\d{4}-\d\d-\d\dT/) as string;
+    expect(mocks.publish.mock.calls).toEqual([
+      [{ entityRef: ref, action: 'update', branchId: BRANCH, at }],
+    ]);
+    // What it gave of its request is the request's to signal, with the row that is its own.
+    expect(mocks.signalRequest).not.toHaveBeenCalled();
+    // One whom HR has placed nowhere has none.
+    vi.resetAllMocks();
+    await post({ departmentId: null });
+    expect(recorded()[0]?.changes).toContainEqual({
+      field: 'recipientDepartmentId',
+      old: null,
+      new: null,
+    });
   });
 
   it('a cancel says the status it left, and no reason', async () => {

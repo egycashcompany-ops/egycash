@@ -18,8 +18,9 @@
 // THE BRANCH IS SHOWN ONLY TO WHOEVER READS MORE THAN ONE (`seesSeveralBranches`), as on the stock
 // adjustments' register. The store's code stands under its name, since two stores may share one.
 //
-// THE HEADER opens those awaiting a decision, for whoever may decide them, and a new request, for whoever
-// writes them.
+// THE HEADER opens those awaiting a decision, for whoever may decide them; those awaiting issue, for whoever
+// issues goods (P6.W3a): this same register, of the chosen store, with both states set; and a new request,
+// for whoever writes them.
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES,
@@ -53,7 +54,7 @@ import { LinkChip } from '../components/LinkChip';
 import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusBadge';
 import { ReferencePicker } from '../components/ReferencePicker';
 import { useWarehouseFilter } from '../components/WarehousePicker';
-import { issueStatusKey, showsIssue } from '../lib/material-request-view';
+import { awaitingIssuePath, issueStatusKey, showsIssue } from '../lib/material-request-view';
 import { seesSeveralBranches } from '../lib/purchase-order-view';
 import { unnumberedKey } from '../lib/purchase-request-view';
 import { readDay } from '../lib/stock-view';
@@ -280,6 +281,17 @@ export const MaterialRequestsPage = (): JSX.Element => {
                   onClick={() => navigate('/administration/material-requests/awaiting-decision')}
                 >
                   {t(`${ANY}.awaiting.title`)}
+                </Button>
+              </Can>
+              <Can permission="administrationStockIssue.create">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<InboxIcon className="h-4 w-4" />}
+                  data-awaiting-issue=""
+                  onClick={() => navigate(awaitingIssuePath(warehouseId))}
+                >
+                  {t(`${P}.awaitingIssue`)}
                 </Button>
               </Can>
               <Can permission="administrationMaterialRequest.create">

@@ -59,6 +59,7 @@ import {
 import { GOODS_RECEIPT_RECORD_ACTS } from './lib/goods-receipt-view';
 import { MATERIAL_REFUSAL_KEYS } from './lib/material-request-refusals';
 import { MATERIAL_RECORD_ACTS } from './lib/material-request-view';
+import { STOCK_ISSUE_RECORD_ACTS } from './lib/stock-issue-view';
 import { PURCHASE_ORDER_RECORD_ACTS } from './lib/purchase-order-view';
 import { REQUEST_RECORD_ACTS } from './lib/purchase-request-view';
 import { OFFER_MARKS, RFQ_RECORD_ACTS } from './lib/rfq-view';
@@ -310,6 +311,32 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     ),
   },
   { name: 'a material request refusal’s detail', keys: MATERIAL_REFUSAL_KEYS },
+  // A stock issue's acts that its record draws and why the API holds one, what an empty register of them
+  // says, what its cancel says when it is refused, and what became of one no answer came to (P6.W3a).
+  {
+    name: 'stock issue act',
+    keys: STOCK_ISSUE_RECORD_ACTS.map((act) => `administration.stockIssues.acts.${act}`),
+  },
+  {
+    // Its cancel needs no request that takes one, and no order: what is said of those joins the acts that do.
+    name: 'stock issue act reason',
+    keys: ['outOfReach'].map((reason) => `administration.stockIssues.reasons.${reason}`),
+  },
+  {
+    name: 'an empty register of stock issues',
+    keys: ['filtered', 'none', 'noneCreate'].map(
+      (word) => `administration.stockIssues.empty.${word}`,
+    ),
+  },
+  {
+    name: 'a stock issue’s cancel refused, or answered by none',
+    keys: [
+      'refusals.stale',
+      'refusals.staleUnread',
+      'dialogs.cancel.landed',
+      'dialogs.cancel.overtaken',
+    ].map((word) => `administration.stockIssues.${word}`),
+  },
   // An adjustment's pill, the acts its record draws and why the API holds one of them, its steps, what
   // its refusals say, what became of an act no answer came to, and what its evidence lacks (P5.W1b).
   {
@@ -684,6 +711,7 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'supplierReturns',
       'stockAdjustments',
       'materialRequests',
+      'stockIssues',
       'procurementPolicy',
     ].map((page) => `administration.nav.${page}`),
   },
@@ -803,6 +831,8 @@ describe('a toast’s title is read whole on a phone', () => {
       // P5.W4b.
       'goodsReceipts.outcomes.posted',
       'supplierReturns.updated',
+      // P6.W3a.
+      'stockIssues.outcomes.cancelled',
       // P5.W6a.
       'stock.exportFailed',
       'stock.movements.exportFailed',
@@ -1419,6 +1449,13 @@ describe('the stock’s words that would mislead by another', () => {
         expect(say(key), key).toContain(say('receivable.title'));
       }
     }
+  });
+
+  it('name the department that asked, beside whoever took the goods, as the movements’ file does (P6.W3a)', () => {
+    expect(translate('en', 'administration.stockIssues.fields.department')).toBe(
+      'Asking department',
+    );
+    expect(translate('ar', 'administration.stockIssues.fields.department')).toBe('الإدارة الطالبة');
   });
 
   it('name, of an item’s card, the box that is left empty for its whole history (P5.W6b)', () => {

@@ -90,9 +90,8 @@ describe('the record of a difference’s document', () => {
     'materialRequest',
   ] as const;
 
-  // Their records join with their screens: an issue's in P6.W3a, a stock return's in P6.W4a.
+  // Its record joins with its screens, in P6.W4a.
   const TEXT = {
-    stockIssue: ['administrationStockIssue.view'],
     stockReturn: ['administrationStockReturn.view'],
   };
   const SHOWN = KINDS.filter((kind) => !(kind in TEXT));
@@ -115,7 +114,7 @@ describe('the record of a difference’s document', () => {
   });
 
   it('is text for a kind that has no screens yet, whatever the reader holds', () => {
-    for (const kind of ['stockIssue', 'stockReturn'] as const) {
+    for (const kind of ['stockReturn'] as const) {
       expect(STOCK_DIFFERENCE_DOCUMENTS[kind].openedBy, kind).toEqual(TEXT[kind]);
       expect(
         stockDifferencePath({ kind, id: 'd-1' }, () => true),

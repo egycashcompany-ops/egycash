@@ -24,7 +24,9 @@
 // too has alone; and so do the stock adjustments (P5.W1b, P5 plan §9.4). The goods receipts add a tile
 // under `.view`, and the count of what is still to come to the reader's stores under `.create`, which a
 // keeper may have alone (P5.W3a, P5 plan §9.4). The supplier returns add a tile and no count (P5.W4a). The
-// material requests add a tile and the count of those awaiting a decision (P6.W1a, P6 plan §9.4).
+// material requests add a tile and the count of those awaiting a decision (P6.W1a, P6 plan §9.4). The stock
+// issues add a tile, and the count of the requests awaiting issue (P6.W3a): a count of the requests' own
+// register, so it takes the key that reads them as well as the one that issues.
 import { type ComponentType, type SVGProps } from 'react';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -47,12 +49,16 @@ import {
   LayersIcon,
   ReturnIcon,
   TagIcon,
+  UploadIcon,
   WarehouseIcon,
 } from '../../../shared/ui/icons';
 import { formatNumber } from '../../../shared/lib/format';
 import { useAdministrationItems } from '../api/catalog-queries';
 import { useReceivable } from '../api/goods-receipts-queries';
-import { useMaterialRequestsAwaitingDecision } from '../api/material-requests-queries';
+import {
+  useMaterialRequests,
+  useMaterialRequestsAwaitingDecision,
+} from '../api/material-requests-queries';
 import { usePurchaseOrdersAwaitingDecision } from '../api/purchase-orders-queries';
 import {
   usePurchaseRequests,
@@ -61,6 +67,7 @@ import {
 import { useStockAdjustmentsAwaitingDecision } from '../api/stock-adjustments-queries';
 import { useAdministrationSuppliers } from '../api/suppliers-queries';
 import { useAdministrationWarehouses } from '../api/warehouses-queries';
+import { AWAITING_ISSUE, awaitingIssuePath } from '../lib/material-request-view';
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -159,6 +166,13 @@ export const ADMINISTRATION_SHORTCUTS: Shortcut[] = [
     permission: 'administrationMaterialRequest.view',
   },
   {
+    to: '/administration/stock-issues',
+    titleKey: 'administration.nav.stockIssues',
+    descKey: 'administration.home.cards.stockIssues',
+    icon: UploadIcon,
+    permission: 'administrationStockIssue.view',
+  },
+  {
     to: '/administration/procurement-policy',
     titleKey: 'administration.nav.procurementPolicy',
     descKey: 'administration.home.cards.procurementPolicy',
@@ -183,6 +197,9 @@ export const PENDING_REQUESTS_PARAMS = {
 /** What awaits a decision within the reader's reach, of any document: a page and nothing else. */
 export const AWAITING_DECISION_PARAMS = { page: 1, pageSize: 1 } as const;
 
+/** The requests a store has something to give of, as the register's own button asks them. */
+export const AWAITING_ISSUE_PARAMS = { page: 1, pageSize: 1, ...AWAITING_ISSUE } as const;
+
 /** What is still to come to the reader's stores: one for each order at each store, as its list pages them. */
 export const RECEIVABLE_PARAMS = { page: 1, pageSize: 1 } as const;
 
@@ -201,6 +218,7 @@ export const COUNT_LINKS = {
   ordersAwaitingDecision: '/administration/purchase-orders/awaiting-decision',
   adjustmentsAwaitingDecision: '/administration/stock-adjustments/awaiting-decision',
   materialRequestsAwaitingDecision: '/administration/material-requests/awaiting-decision',
+  awaitingIssue: awaitingIssuePath(),
   receivable: '/administration/goods-receipts/receivable?page=1',
 } as const;
 
@@ -229,6 +247,7 @@ const Counts = ({
   ordersAwaiting,
   adjustmentsAwaiting,
   materialsAwaiting,
+  awaitingIssue,
   receivable,
 }: {
   warehouses: boolean;
@@ -239,6 +258,7 @@ const Counts = ({
   ordersAwaiting: boolean;
   adjustmentsAwaiting: boolean;
   materialsAwaiting: boolean;
+  awaitingIssue: boolean;
   receivable: boolean;
 }): JSX.Element => {
   const t = useT();
@@ -258,6 +278,9 @@ const Counts = ({
   const materialsAwaitingCount = useCountTile(
     useMaterialRequestsAwaitingDecision(AWAITING_DECISION_PARAMS, materialsAwaiting),
   );
+  const awaitingIssueCount = useCountTile(
+    useMaterialRequests(AWAITING_ISSUE_PARAMS, awaitingIssue),
+  );
   const receivableCount = useCountTile(useReceivable(RECEIVABLE_PARAMS, receivable));
   // The shared tile draws a name on one line only, and a document count's name is the longest — so
   // wherever one is drawn, however few counts stand beside it, they sit two a row and three from
@@ -272,6 +295,7 @@ const Counts = ({
     ordersAwaiting ||
     adjustmentsAwaiting ||
     materialsAwaiting ||
+    awaitingIssue ||
     receivable;
   return (
     <div
@@ -346,6 +370,14 @@ const Counts = ({
           {...materialsAwaitingCount}
         />
       )}
+      {awaitingIssue && (
+        <StatCard
+          label={t('administration.home.materialRequestsAwaitingIssue')}
+          icon={UploadIcon}
+          to={COUNT_LINKS.awaitingIssue}
+          {...awaitingIssueCount}
+        />
+      )}
       {receivable && (
         <StatCard
           label={t('administration.home.dueDeliveries')}
@@ -370,6 +402,8 @@ export const AdministrationHomePage = (): JSX.Element => {
   const countOrdersAwaiting = can('administrationPurchaseOrder.approve');
   const countAdjustmentsAwaiting = can('administrationStockAdjustment.approve');
   const countMaterialsAwaiting = can('administrationMaterialRequest.approve');
+  const countAwaitingIssue =
+    can('administrationStockIssue.create') && can('administrationMaterialRequest.view');
   // Under the key its list takes: `.view` opens the receipts, and not what is still to come.
   const countReceivable = can('administrationGoodsReceipt.create');
   const anyCount =
@@ -381,6 +415,7 @@ export const AdministrationHomePage = (): JSX.Element => {
     countOrdersAwaiting ||
     countAdjustmentsAwaiting ||
     countMaterialsAwaiting ||
+    countAwaitingIssue ||
     countReceivable;
 
   return (
@@ -403,6 +438,7 @@ export const AdministrationHomePage = (): JSX.Element => {
               ordersAwaiting={countOrdersAwaiting}
               adjustmentsAwaiting={countAdjustmentsAwaiting}
               materialsAwaiting={countMaterialsAwaiting}
+              awaitingIssue={countAwaitingIssue}
               receivable={countReceivable}
             />
           )}

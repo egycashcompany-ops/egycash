@@ -223,6 +223,7 @@ describe('a movement’s document', () => {
       goodsReceipt: '/administration/goods-receipts',
       openingBalance: '/administration/stock/opening-balances',
       stockAdjustment: '/administration/stock-adjustments',
+      stockIssue: '/administration/stock-issues',
       supplierReturn: '/administration/supplier-returns',
     });
     expect(
@@ -235,7 +236,7 @@ describe('a movement’s document', () => {
       ['supplierReturn', '/administration/supplier-returns/d-1'],
       ['openingBalance', '/administration/stock/opening-balances/d-1'],
       ['stockAdjustment', '/administration/stock-adjustments/d-1'],
-      ['stockIssue', null],
+      ['stockIssue', '/administration/stock-issues/d-1'],
       ['stockReturn', null],
     ]);
   });

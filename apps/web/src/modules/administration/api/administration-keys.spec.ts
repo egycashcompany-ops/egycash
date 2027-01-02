@@ -63,6 +63,7 @@ import {
   purchaseOrderListKey,
   purchaseOrdersAwaitingDecisionKey,
   receivableKey,
+  requestStockIssuesKey,
   returnableLinesKey,
   rfqListKey,
   rfqQuotationsKey,
@@ -71,6 +72,8 @@ import {
   stockAdjustmentsAwaitingDecisionKey,
   stockBalanceListKey,
   stockIntegrityKey,
+  stockIssueKey,
+  stockIssueListKey,
   stockMovementListKey,
   supplierListKey,
   supplierReturnKey,
@@ -138,6 +141,7 @@ import {
 import * as rfqsApi from './rfqs-api';
 import { STOCK_ADJUSTMENT_SUBTREES, rereadStockAdjustment } from './stock-adjustments-queries';
 import * as adjustmentsApi from './stock-adjustments-api';
+import { STOCK_ISSUE_SUBTREES } from './stock-issues-queries';
 import { SUPPLIER_RETURN_SUBTREES, rereadSupplierReturn } from './supplier-returns-queries';
 import * as returnsApi from './supplier-returns-api';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
@@ -375,6 +379,31 @@ describe('the module’s query keys', () => {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
       }
     }
+    // A stock issue's signal reaches its register and its record; a return's does too, and a request's does
+    // not (P6.W3a).
+    const ofIssues = [stockIssueListKey({ page: 1 }), stockIssueKey('si-1')];
+    expect(new Set(ofIssues.map((key) => JSON.stringify(key))).size).toBe(2);
+    for (const key of ofIssues) {
+      for (const topic of ['administration.stockIssue', 'administration.stockReturn']) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(true);
+      }
+      for (const topic of ['administration.materialRequest', 'administration.stock']) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
+      }
+    }
+    // A request's issues are reached by all three, for who asked may hear the request's signal alone. The
+    // request's id names them, and neither its record nor a page of the register is taken for them.
+    for (const topic of ['materialRequest', 'stockIssue', 'stockReturn']) {
+      expect(reachedBy(`administration.${topic}`, requestStockIssuesKey('mr-1')), topic).toBe(true);
+    }
+    expect(reachedBy('administration.stock', requestStockIssuesKey('mr-1'))).toBe(false);
+    for (const other of [
+      materialRequestKey('mr-1'),
+      materialRequestListKey({ page: 1 }),
+      requestStockIssuesKey('mr-2'),
+    ]) {
+      expect(requestStockIssuesKey('mr-1')).not.toEqual(other);
+    }
     // An opening's signal reaches its register and its record, and neither the stock's nor an adjustment's
     // does (P5.W2).
     const ofOpenings = [openingBalanceListKey({ page: 1 }), openingBalanceKey('ob-1')];
@@ -498,6 +527,14 @@ describe('the module’s query keys', () => {
       ...MATERIAL_REQUEST_SUBTREES,
       administrationKeys.items,
       administrationKeys.warehouses,
+    ]);
+    // An issue's posting moves the stock and its request's quantities, and its returns say what may come back
+    // (P6.W3a).
+    expect(STOCK_ISSUE_SUBTREES).toEqual([
+      administrationKeys.stockIssues,
+      administrationKeys.materialRequests,
+      administrationKeys.stockReturns,
+      administrationKeys.stock,
     ]);
     // An opening's posting moves the stock, and nothing of one waits on senior management (P5.W2).
     expect(OPENING_BALANCE_SUBTREES).toEqual([

@@ -2,13 +2,15 @@
 // words of one without, as the title under the module and the register; who asks, of which store, and each
 // step it went through, a cancel of the system's own among them; each line, with what was lowered of it
 // and, once it is approved, what the store gave and has still to give; its files; the chain and the earlier
-// rounds; a returned draft's notice; each act the server listed, and the dialog its button opens; and a record
-// that outlives a re-read which failed, says so with a retry, and goes once one is refused. What an act's
-// dialog asks and sends is `material-request-action-dialogs.spec.tsx`'s.
+// rounds; a returned draft's notice; each act the server listed, and the dialog its button opens; the issues
+// written of it (P6.W3a), which `request-issues.spec.tsx` proves by themselves; and a record that outlives a
+// re-read which failed, says so with a retry, and goes once one is refused. What an act's dialog asks and
+// sends is `material-request-action-dialogs.spec.tsx`'s.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page: what each part was handed is read,
 // and a case runs what a press would run. React's `useState` is replaced by one that keeps which dialog is
-// open in `state.open`, and the buttons and the dialogs are watched.
+// open in `state.open`, `useEffect` by one that keeps what each drawing would run, and the buttons and the
+// dialogs are watched.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +19,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as QueriesModule from '../api/material-requests-queries';
+import type * as IssuesModule from '../api/stock-issues-queries';
 import type * as FilesModule from '../components/DocumentAttachments';
 import type * as DialogsModule from '../components/MaterialRequestActionDialogs';
 import type * as ErrorModule from '../components/RecordErrorState';
@@ -27,6 +30,7 @@ import {
   ADMINISTRATION_REQUEST_ATTACHMENT_MIMES,
   ErrorCodes,
   type AdministrationMaterialRequestDetailDto,
+  type AdministrationRequestStockIssueDto,
 } from '@ecms/contracts';
 import { directoryKey } from '../../../platform/directory';
 import { ApiError } from '../../../shared/lib/api-client';
@@ -34,9 +38,10 @@ import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatNumber } from '../../../shared/lib/format';
 import { StatusBadge } from '../../../shared/ui/Badge';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { materialRequestKey } from '../api/administration-keys';
+import { materialRequestKey, requestStockIssuesKey } from '../api/administration-keys';
 import * as requestsApi from '../api/material-requests-api';
 import { useMaterialRequest } from '../api/material-requests-queries';
+import { useRequestStockIssues } from '../api/stock-issues-queries';
 import { DocumentAttachments } from '../components/DocumentAttachments';
 import {
   CancelMaterialRequestDialog,
@@ -58,6 +63,7 @@ import {
 import { returnedRound } from '../purchase-order-fixtures';
 import { act, requestFile } from '../purchase-request-fixtures';
 import { ar, headings, renderScreen, rowOf, text, withBranchChosen } from '../screen-fixtures';
+import { requestIssue } from '../stock-issue-fixtures';
 import { MaterialRequestDetailPage } from './MaterialRequestDetailPage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -70,6 +76,8 @@ const state = vi.hoisted(() => ({
   open: null as string | null,
   /** The page's own `useState(null)` is the first of a drawing. */
   asked: false,
+  /** What the last drawing would run once it is on screen, with what each waits for. */
+  effects: [] as { effect: () => unknown; deps: readonly unknown[] }[],
 }));
 /** The buttons as the last drawing drew them. */
 const page = vi.hoisted(() => ({ buttons: [] as Record<string, unknown>[] }));
@@ -82,6 +90,8 @@ vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
     ...actual,
+    useEffect: (effect: () => unknown, deps: readonly unknown[] = []) =>
+      void state.effects.push({ effect, deps }),
     useState: (initial: unknown) => {
       if (initial !== null || state.asked) return actual.useState(initial);
       state.asked = true;
@@ -132,6 +142,10 @@ vi.mock('../api/material-requests-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof QueriesModule>();
   return { ...actual, useMaterialRequest: vi.fn(actual.useMaterialRequest) };
 });
+vi.mock('../api/stock-issues-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof IssuesModule>();
+  return { ...actual, useRequestStockIssues: vi.fn(actual.useRequestStockIssues) };
+});
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'MaterialRequestDetailPage.tsx'), 'utf8');
@@ -175,13 +189,17 @@ const render = (
   {
     failure,
     rereading = false,
+    issues = [],
   }: {
     /** What the last read of the record met, over the one held: a re-read that came to nothing. */
     failure?: Error;
     rereading?: boolean;
+    /** The issues written of it, as their own read answers. */
+    issues?: AdministrationRequestStockIssueDto[];
   } = {},
 ): string => {
   state.asked = false;
+  state.effects = [];
   page.buttons = [];
   const key = materialRequestKey('mr-1');
   return renderScreen({
@@ -189,7 +207,12 @@ const render = (
     route: '/administration/material-requests/:id',
     path: '/administration/material-requests/mr-1',
     keys,
-    seed: [...(request === null ? [] : [[key, request] as const]), MANAGER, REQUESTER],
+    seed: [
+      ...(request === null ? [] : [[key, request] as const]),
+      [requestStockIssuesKey('mr-1'), issues],
+      MANAGER,
+      REQUESTER,
+    ],
     fetching: rereading ? [key] : [],
     failing: request === null || failure !== undefined ? [key] : [],
     failure: failure ?? new Error('boom'),
@@ -545,6 +568,47 @@ describe('its lines', () => {
     expect(cells(html, 'ITM-00001')[1]).toBe('ورق تصوير');
     expect(cells(html, 'ITM-00002')[1]).toBe(`أقلام جاف${ar('administration.status.inactive')}`);
     expect(render(materialDraft())).not.toContain('data-material-unit');
+  });
+});
+
+describe('the issues written of it', () => {
+  const TITLE = ar('administration.nav.stockIssues');
+  /** Whether they were asked for on the last drawing. */
+  const asked = (): unknown => vi.mocked(useRequestStockIssues).mock.lastCall;
+
+  it('stand under its lines once it is approved or closed, and are not asked for before', () => {
+    for (const status of ADMINISTRATION_MATERIAL_REQUEST_STATUSES) {
+      const html = render(materialDetail({ status }), [VIEW], { issues: [requestIssue()] });
+      const said = status === 'approved' || status === 'closed';
+      expect(asked(), status).toEqual(['mr-1', said]);
+      expect(html.includes(`>${TITLE}</h3>`), status).toBe(said);
+      expect(html.includes('ISS-2027-000001'), status).toBe(said);
+    }
+    const html = render(undefined, undefined, { issues: [requestIssue()] });
+    expect(html.indexOf(`>${TITLE}</h3>`)).toBeGreaterThan(html.indexOf('ITM-00002'));
+  });
+
+  it('have the record asked again where their read is refused, for the request is out of reach then', async () => {
+    const reread = vi.mocked(requestsApi.getMaterialRequest);
+    reread.mockResolvedValue(materialDetail());
+    /** What the page runs once their read came to `error`. */
+    const after = (error: Error | null, request = materialDetail()): void => {
+      vi.mocked(useRequestStockIssues).mockReturnValueOnce({
+        data: undefined,
+        error,
+        isFetching: false,
+        refetch: vi.fn(),
+      } as unknown as ReturnType<typeof useRequestStockIssues>);
+      render(request);
+      for (const { effect, deps } of state.effects) if (deps[0] === error) effect();
+    };
+    after(new ApiError(ErrorCodes.INTERNAL, 'x', 503));
+    after(null);
+    expect(reread).not.toHaveBeenCalled();
+    after(new ApiError(ErrorCodes.FORBIDDEN, 'x', 403));
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledExactlyOnceWith('mr-1'));
+    after(new ApiError(ErrorCodes.NOT_FOUND, 'x', 404));
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledTimes(2));
   });
 });
 

@@ -123,7 +123,8 @@ describe('the seeded navigation catalog', () => {
     // 190 → 191: its supplier returns, «مرتجعات المشتريات» (P5.W4a).
     // 191 → 192: «الرئيسية», first in HR (/hr-dashboard).
     // 192 → 193: Administrative Affairs' register of material requests, «طلبات الصرف» (P6.W1a).
-    expect(rows).toHaveLength(193);
+    // 193 → 194: its register of stock issues, «أذون الصرف» (P6.W3a).
+    expect(rows).toHaveLength(194);
   });
 
   /**

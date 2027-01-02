@@ -24,7 +24,8 @@
 // the order, and the order's topic does not reach `supplierReturns`. `materialRequests` is for the
 // material-request topic, the stock-issue topic and the stock-return topic (P6.1, P6.3, P6.4a): each one keeps
 // its store's names and its items' as its last save copied them, and its page names the issues on it and what
-// came back of each. `stockIssues` is for the stock-issue topic and the stock-return topic, whose returns an
+// came back of each. A request's own issues sit there too (P6.W3a), for a reader of the request who joins no
+// issue's room. `stockIssues` is for the stock-issue topic and the stock-return topic, whose returns an
 // issue's record names: nothing cancels a request while a draft issue stands on it, and what another issue
 // takes of it arrives by that issue's own signal. `stockReturns` is for the stock-return topic alone: what
 // another return brings back of an issue arrives by that return's own signal.
@@ -67,9 +68,9 @@ export const administrationKeys = {
   goodsReceipts: featureKey(ADMINISTRATION_MODULE, 'goodsReceipts'),
   /** The supplier returns' register and each one's record (P5.7, P5.W4). */
   supplierReturns: featureKey(ADMINISTRATION_MODULE, 'supplierReturns'),
-  /** The material requests' register, each one's record, and what awaits a decision (P6.1, P6.W1a). */
+  /** The material requests' register, each one's record with its issues, and what awaits a decision (P6.1). */
   materialRequests: featureKey(ADMINISTRATION_MODULE, 'materialRequests'),
-  /** The stock issues' register and each one's record (P6.3). */
+  /** The stock issues' register and each one's record: a request's issues are the request's (P6.3). */
   stockIssues: featureKey(ADMINISTRATION_MODULE, 'stockIssues'),
   /** The stock returns' register and each one's record (P6.4a). */
   stockReturns: featureKey(ADMINISTRATION_MODULE, 'stockReturns'),
@@ -269,6 +270,22 @@ export const orderGoodsReceiptsKey = (id: string): readonly unknown[] =>
 /** One goods receipt's record (P5.W3) — under `goodsReceipts`, so its topic and its acts re-read it. */
 export const goodsReceiptKey = (id: string): readonly unknown[] =>
   detailKey(ADMINISTRATION_MODULE, 'goodsReceipts', id);
+
+/** The stock issues' register page (P6.W3a). */
+export const stockIssueListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stockIssues', params);
+
+/** One stock issue's record (P6.W3a) — under `stockIssues`, so its topic and its acts re-read it. */
+export const stockIssueKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'stockIssues', id);
+
+/**
+ * A material request's issues, by the REQUEST's id (P6.W3a) — under `materialRequests`, so the topic of the
+ * request, of an issue and of a return each re-read it. Its first reader is who asked for the materials, who
+ * may hold no permission on the issues and then hears the request's signal alone.
+ */
+export const requestStockIssuesKey = (id: string): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'materialRequests', { issuesOf: id });
 
 /**
  * What is left to return of a receipt, by the RECEIPT's id (P5.W4) — under `goodsReceipts`: what would

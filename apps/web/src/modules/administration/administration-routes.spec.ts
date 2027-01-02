@@ -128,6 +128,8 @@ describe('the Administrative Affairs routes', () => {
         'material-requests/new',
         'material-requests/:id',
         'material-requests/:id/edit',
+        'stock-issues',
+        'stock-issues/:id',
       ].sort(),
     );
     // A request of either kind, an RFQ, a quotation, an order, a stock adjustment, an opening balance, a goods
@@ -328,6 +330,9 @@ describe('the Administrative Affairs routes', () => {
       'administrationMaterialRequest.view',
       'administrationMaterialRequest.edit',
     ]);
+    // One key reads the stock issues, the register's and the record's (P6.W3a).
+    expect(guardOf('stock-issues')).toEqual(['administrationStockIssue.view']);
+    expect(guardOf('stock-issues/:id')).toEqual(['administrationStockIssue.view']);
     // One key reads the policy and changes it (P3.W3).
     expect(guardOf('procurement-policy')).toEqual(['administrationProcurementPolicy.manage']);
     for (const path of paths) {
@@ -360,7 +365,7 @@ describe('the pages that no guard tells apart', () => {
   const drawnAt = (path: string): string | undefined =>
     /<(\w+Page) \/>/u.exec(ROUTES.slice(ROUTES.indexOf(`path="${path}"`)))?.[1];
 
-  it('are each drawn at their own address: the stock, its movements, its two cards, its opening balances and its integrity report, which one key guards, and the goods receipts and a receipt’s record, which another does, and the supplier returns and theirs, which a third does', () => {
+  it('are each drawn at their own address: the stock, its movements, its two cards, its opening balances and its integrity report, which one key guards, and the goods receipts and a receipt’s record, which another does, and the supplier returns and theirs, which a third does, and the stock issues and theirs, which a fourth does', () => {
     expect(
       [
         'stock',
@@ -374,6 +379,8 @@ describe('the pages that no guard tells apart', () => {
         'goods-receipts/:id',
         'supplier-returns',
         'supplier-returns/:id',
+        'stock-issues',
+        'stock-issues/:id',
       ].map(drawnAt),
     ).toEqual([
       'StockPage',
@@ -387,6 +394,8 @@ describe('the pages that no guard tells apart', () => {
       'GoodsReceiptDetailPage',
       'SupplierReturnsPage',
       'SupplierReturnDetailPage',
+      'StockIssuesPage',
+      'StockIssueDetailPage',
     ]);
   });
 
@@ -443,7 +452,7 @@ describe('the mount', () => {
 });
 
 describe('the sidebar rows match the routes that exist', () => {
-  it('finds the module’s fourteen rows — the procurement policy last (P3.W3)', () => {
+  it('finds the module’s fifteen rows — the procurement policy last (P3.W3)', () => {
     expect(NAV_ROWS.map((row) => row.route)).toEqual([
       '/administration',
       '/administration/warehouses',
@@ -458,6 +467,7 @@ describe('the sidebar rows match the routes that exist', () => {
       '/administration/supplier-returns',
       '/administration/stock-adjustments',
       '/administration/material-requests',
+      '/administration/stock-issues',
       '/administration/procurement-policy',
     ]);
   });
@@ -497,6 +507,7 @@ describe('the sidebar rows match the routes that exist', () => {
       '/administration/supplier-returns': 'administration.nav.supplierReturns',
       '/administration/stock-adjustments': 'administration.nav.stockAdjustments',
       '/administration/material-requests': 'administration.nav.materialRequests',
+      '/administration/stock-issues': 'administration.nav.stockIssues',
       '/administration/procurement-policy': 'administration.nav.procurementPolicy',
     };
     for (const row of NAV_ROWS) {
@@ -589,6 +600,7 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
       '/administration/material-requests/new',
       '/administration/material-requests/:id',
       '/administration/material-requests/:id/edit',
+      '/administration/stock-issues/:id',
     ]);
   });
 });

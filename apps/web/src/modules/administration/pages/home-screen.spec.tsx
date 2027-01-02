@@ -7,7 +7,8 @@
 // approve key alone finds that count rather than the no-access panel (P2 plan §9.2). From P4.W3 the
 // same of the purchase orders' approver, and from P5.W1b of the stock adjustments'. From P5.W3a the goods
 // receipts' tile under `.view`, and what is still to come under `.create`, neither with the other's key.
-// From P6.W1a the material requests' tile under `.view` and their count under `.approve`.
+// From P6.W1a the material requests' tile under `.view` and their count under `.approve`. From P6.W3a the
+// stock issues' tile under `.view`, and the requests awaiting issue for whoever issues and reads them.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +16,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   awaitingDecisionKey,
   itemListKey,
+  materialRequestListKey,
   materialRequestsAwaitingDecisionKey,
   purchaseOrdersAwaitingDecisionKey,
   purchaseRequestListKey,
@@ -25,7 +27,10 @@ import {
 } from '../api/administration-keys';
 import { useAdministrationItems } from '../api/catalog-queries';
 import { useReceivable } from '../api/goods-receipts-queries';
-import { useMaterialRequestsAwaitingDecision } from '../api/material-requests-queries';
+import {
+  useMaterialRequests,
+  useMaterialRequestsAwaitingDecision,
+} from '../api/material-requests-queries';
 import { usePurchaseOrdersAwaitingDecision } from '../api/purchase-orders-queries';
 import {
   usePurchaseRequests,
@@ -35,7 +40,7 @@ import { useStockAdjustmentsAwaitingDecision } from '../api/stock-adjustments-qu
 import { useAdministrationWarehouses } from '../api/warehouses-queries';
 import { ar, item, pageOf, renderScreen, text, warehouse } from '../screen-fixtures';
 import { receivableOrder } from '../goods-receipt-fixtures';
-import { materialAwaiting } from '../material-request-fixtures';
+import { materialAwaiting, materialRow } from '../material-request-fixtures';
 import { supplier } from '../supplier-fixtures';
 import { orderAwaiting } from '../purchase-order-fixtures';
 import { requestRow } from '../purchase-request-fixtures';
@@ -43,6 +48,7 @@ import { adjustmentAwaiting } from '../stock-fixtures';
 import {
   ADMINISTRATION_SHORTCUTS,
   AWAITING_DECISION_PARAMS,
+  AWAITING_ISSUE_PARAMS,
   AdministrationHomePage,
   COUNT_LINKS,
   PENDING_REQUESTS_PARAMS,
@@ -105,6 +111,7 @@ vi.mock('../api/material-requests-queries', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('../api/material-requests-queries');
   return {
     ...actual,
+    useMaterialRequests: vi.fn(actual.useMaterialRequests as (...args: unknown[]) => unknown),
     useMaterialRequestsAwaitingDecision: vi.fn(
       actual.useMaterialRequestsAwaitingDecision as (...args: unknown[]) => unknown,
     ),
@@ -124,6 +131,7 @@ const awaitingRead = vi.mocked(usePurchaseRequestsAwaitingDecision);
 const ordersAwaitingRead = vi.mocked(usePurchaseOrdersAwaitingDecision);
 const adjustmentsAwaitingRead = vi.mocked(useStockAdjustmentsAwaitingDecision);
 const materialsAwaitingRead = vi.mocked(useMaterialRequestsAwaitingDecision);
+const awaitingIssueRead = vi.mocked(useMaterialRequests);
 const receivableRead = vi.mocked(useReceivable);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -148,6 +156,7 @@ const render = (
       materialRequestsAwaitingDecisionKey(AWAITING_DECISION_PARAMS),
       pageOf([materialAwaiting()], 8),
     ],
+    [materialRequestListKey(AWAITING_ISSUE_PARAMS), pageOf([materialRow()], 2)],
     [receivableKey(RECEIVABLE_PARAMS), pageOf([receivableOrder()], 5)],
   ],
   failing: readonly (readonly unknown[])[] = [],
@@ -174,6 +183,8 @@ const ADJ_VIEW = 'administrationStockAdjustment.view';
 const ADJ_APPROVE = 'administrationStockAdjustment.approve';
 const MR_VIEW = 'administrationMaterialRequest.view';
 const MR_APPROVE = 'administrationMaterialRequest.approve';
+const ISS_VIEW = 'administrationStockIssue.view';
+const ISS_CREATE = 'administrationStockIssue.create';
 const POLICY_MANAGE = 'administrationProcurementPolicy.manage';
 
 const ALL = [
@@ -194,6 +205,8 @@ const ALL = [
   ADJ_APPROVE,
   MR_VIEW,
   MR_APPROVE,
+  ISS_VIEW,
+  ISS_CREATE,
   POLICY_MANAGE,
 ];
 
@@ -270,6 +283,9 @@ describe('the Administrative Affairs home', () => {
       ordersAwaitingDecision: '/administration/purchase-orders/awaiting-decision',
       adjustmentsAwaitingDecision: '/administration/stock-adjustments/awaiting-decision',
       materialRequestsAwaitingDecision: '/administration/material-requests/awaiting-decision',
+      // The register as its own button opens it: approved, with something left to issue.
+      awaitingIssue:
+        '/administration/material-requests?status=approved&issue=notIssued%2CpartiallyIssued',
       // Its list remembers filters and takes none that says «all»: the page alone keeps the address
       // from being bare, and a store looked at yesterday from narrowing what was counted.
       receivable: '/administration/goods-receipts/receivable?page=1',
@@ -282,6 +298,9 @@ describe('the Administrative Affairs home', () => {
     expect(html).toContain('href="/administration/purchase-orders/awaiting-decision"');
     expect(html).toContain('href="/administration/stock-adjustments/awaiting-decision"');
     expect(html).toContain('href="/administration/material-requests/awaiting-decision"');
+    expect(html).toContain(
+      'href="/administration/material-requests?status=approved&amp;issue=notIssued%2CpartiallyIssued"',
+    );
     expect(html).toContain('href="/administration/goods-receipts/receivable?page=1"');
   });
 
@@ -376,7 +395,7 @@ describe('the Administrative Affairs home', () => {
     // The last of the counts.
     const all = render(ALL);
     expect(all.indexOf(ar('administration.home.dueDeliveries'))).toBeGreaterThan(
-      all.indexOf(ar('administration.home.materialRequestsAwaitingDecision')),
+      all.indexOf(ar('administration.home.materialRequestsAwaitingIssue')),
     );
   });
 
@@ -466,6 +485,38 @@ describe('the Administrative Affairs home', () => {
     );
   });
 
+  it('gives the stock issues their tile, after the material requests, and no count under the read key (P6.W3a)', () => {
+    const html = render([ISS_VIEW]);
+    expect(html).toContain('href="/administration/stock-issues"');
+    expect(html).toContain(ar('administration.nav.stockIssues'));
+    expect(html).toContain(ar('administration.home.cards.stockIssues'));
+    expect(html).not.toContain('data-administration-counts');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    const tiles = ADMINISTRATION_SHORTCUTS.map((card) => card.to);
+    expect(tiles.indexOf('/administration/stock-issues')).toBe(
+      tiles.indexOf('/administration/material-requests') + 1,
+    );
+    // Whoever reads the requests does not read the issues by that, nor whoever writes them.
+    for (const other of [MR_VIEW, ISS_CREATE])
+      expect(render([other]), other).not.toContain('stock-issues');
+  });
+
+  it('counts the requests awaiting issue for whoever issues and reads them, and for neither alone (P6.W3a)', () => {
+    const html = render([MR_VIEW, ISS_CREATE]);
+    const name = ar('administration.home.materialRequestsAwaitingIssue');
+    expect(text(html)).toContain(`${name}2`);
+    expect(html).toContain(
+      'href="/administration/material-requests?status=approved&amp;issue=notIssued%2CpartiallyIssued"',
+    );
+    for (const alone of [[MR_VIEW], [ISS_CREATE], [MR_VIEW, ISS_VIEW]])
+      expect(render(alone), String(alone)).not.toContain(name);
+    // After those awaiting a decision, which come first.
+    const all = render(ALL);
+    expect(all.indexOf(name)).toBeGreaterThan(
+      all.indexOf(ar('administration.home.materialRequestsAwaitingDecision')),
+    );
+  });
+
   it('gives the procurement policy its tile, the last, and no count: it is one record (P3.W3)', () => {
     // Under its own key alone there is a tile, so no panel says there is nothing here.
     const html = render([POLICY_MANAGE]);
@@ -531,6 +582,21 @@ describe('the Administrative Affairs home', () => {
     render([MR_APPROVE]);
     expect(materialsAwaitingRead).toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
     expect(awaitingRead).not.toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
+    // Those awaiting issue: the register's own read, as its button asks it, and not before whoever issues may
+    // read the register too (P6.W3a).
+    expect(AWAITING_ISSUE_PARAMS).toEqual({
+      page: 1,
+      pageSize: 1,
+      status: 'approved',
+      issueStatus: 'notIssued,partiallyIssued',
+    });
+    awaitingIssueRead.mockClear();
+    render([MR_VIEW, MR_APPROVE]);
+    render([ISS_CREATE]);
+    expect(awaitingIssueRead).toHaveBeenCalledWith(AWAITING_ISSUE_PARAMS, false);
+    expect(awaitingIssueRead).not.toHaveBeenCalledWith(AWAITING_ISSUE_PARAMS, true);
+    render([MR_VIEW, ISS_CREATE]);
+    expect(awaitingIssueRead).toHaveBeenCalledWith(AWAITING_ISSUE_PARAMS, true);
     // What is still to come, never under the key that reads the receipts (P5.W3a).
     expect(RECEIVABLE_PARAMS).toEqual({ page: 1, pageSize: 1 });
     receivableRead.mockClear();
@@ -547,7 +613,7 @@ describe('the Administrative Affairs home', () => {
     const grid = (html: string): string =>
       /<div class="([^"]*)" data-administration-counts="">/u.exec(html)?.[1] ?? '';
     const REQUEST_GRID = 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3';
-    // However many counts stand beside it: nine; eight (one approval not held); one or two (the
+    // However many counts stand beside it: ten; nine (one approval not held); one or two (the
     // requester, the approve-only reader, whoever receives alone).
     expect(grid(render(ALL))).toBe(REQUEST_GRID);
     expect(grid(render(ALL.filter((key) => key !== PR_APPROVE)))).toBe(REQUEST_GRID);
@@ -558,6 +624,7 @@ describe('the Administrative Affairs home', () => {
     expect(grid(render([PO_APPROVE]))).toBe(REQUEST_GRID);
     expect(grid(render([ADJ_APPROVE]))).toBe(REQUEST_GRID);
     expect(grid(render([MR_APPROVE]))).toBe(REQUEST_GRID);
+    expect(grid(render([MR_VIEW, ISS_CREATE]))).toBe(REQUEST_GRID);
     expect(grid(render([GR_CREATE]))).toBe(REQUEST_GRID);
     // The registers' counts alone, three at most, sit three a row: a fourth column would stand
     // empty and cut the English «Active warehouses» at 1024 px (measured live).
@@ -593,6 +660,10 @@ describe('the Administrative Affairs home', () => {
     );
     const materials = materialRequestsAwaitingDecisionKey(AWAITING_DECISION_PARAMS);
     expect(render([MR_APPROVE], [], [materials])).toContain(
+      ar('administration.home.countUnavailable'),
+    );
+    const issuable = materialRequestListKey(AWAITING_ISSUE_PARAMS);
+    expect(render([MR_VIEW, ISS_CREATE], [], [issuable])).toContain(
       ar('administration.home.countUnavailable'),
     );
     const receivable = render([GR_CREATE], [], [receivableKey(RECEIVABLE_PARAMS)]);

@@ -1629,6 +1629,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'file',
         permission: 'administrationMaterialRequest.view',
       },
+      // The register of what the stores gave out on those requests (P6.W3a). An issue's record is opened from
+      // here, and from its request's.
+      {
+        en: 'Stock issues',
+        ar: 'أذون الصرف',
+        route: '/administration/stock-issues',
+        icon: 'upload',
+        permission: 'administrationStockIssue.view',
+      },
       // The procurement policy (P3.W3) — how many quotations an award of each value needs, and who
       // signs the purchasing papers. One key reads and changes it, for the whole company.
       {

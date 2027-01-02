@@ -11,6 +11,24 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: stock issues, on screen.** P6.W3a of Phase 6
+  ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). They are read here, and a draft is cancelled;
+  writing one and posting it come with the next parts, so the list stays empty until then. No ready-made role holds the
+  keys before Phase 6 is complete.
+  - «أذون الصرف» is in the menu and on the module's home page: each issue with its number, its status, the request it
+    answers, the department that asked, whoever took the goods, the warehouse, how many lines it has and the day it was
+    posted. It is searched by its number or its request's, and filtered by status, by that department, by the days of
+    the posting and, for whoever may see them, by warehouse and by item.
+  - An issue's page shows the same, with whoever wrote it, posted it or cancelled it, and its lines. A draft
+    also says what is left to issue of each line and, to whoever may edit it, what the warehouse has. A line that gives
+    more than either, or whose item is counted in another unit since, says so, and the page names the request's other
+    drafts.
+  - A draft that is not wanted is cancelled, with no reason asked. It stays in the list without a number.
+  - The page of a material request lists its issues, each with its day, whoever took the goods, what was given and what
+    came back. Whoever may see stock issues opens one from there.
+  - «بانتظار الصرف» in the list of requests shows whoever issues goods the approved requests that have something left to
+    issue. The home page counts them.
+  - A movement of the stock, a line of a card and a difference in the integrity report open the issue they came from.
 - **Administrative Affairs: what somebody who has left the company leaves behind.** P6.7 of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §7.9, §7.10).
   - Every morning at 06:00 UTC (08:00 or 09:00 in Cairo), the draft purchase and material requests of whoever HR has

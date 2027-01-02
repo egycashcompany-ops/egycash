@@ -9,7 +9,7 @@
 // snapshot, whatever the box offers — the caller passes `valueLabel`, so the box reads no item by id.
 //
 // A LIST'S FILTER (`useStockedItemFilter`) does read one, where neither a pick nor the list says the name
-// of the item that an address holds: the movements' and the item card's.
+// of the item that an address holds: the movements', the item card's and the stock issues'.
 //
 // WHO MAY OPEN IT: exactly the keys the item reads' `authorizeAny` admits — `administrationItem.view`,
 // or the key that writes a purchase request (P2 plan §4.1), a stock adjustment or an opening balance

@@ -27,6 +27,7 @@ import {
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
   receivableKey,
+  requestStockIssuesKey,
   returnableLinesKey,
   rfqComparisonKey,
   rfqKey,
@@ -35,6 +36,8 @@ import {
   stockAdjustmentKey,
   stockAdjustmentListKey,
   stockAdjustmentsAwaitingDecisionKey,
+  stockIssueKey,
+  stockIssueListKey,
   supplierKey,
   supplierListKey,
   supplierReturnKey,
@@ -59,6 +62,7 @@ import {
   STOCK_ADJUSTMENT_ACT_REREADS,
   STOCK_ADJUSTMENT_SIGNED_COPY_REREADS,
 } from './api/stock-adjustments-queries';
+import { STOCK_ISSUE_SUBTREES } from './api/stock-issues-queries';
 import {
   SUPPLIER_RETURN_ACT_REREADS,
   SUPPLIER_RETURN_SIGNED_COPY_REREADS,
@@ -74,6 +78,7 @@ const ORDER_QUERIES = readFileSync(join(HERE, 'api/purchase-orders-queries.ts'),
 const ADJUSTMENT_QUERIES = readFileSync(join(HERE, 'api/stock-adjustments-queries.ts'), 'utf8');
 const RECEIPT_QUERIES = readFileSync(join(HERE, 'api/goods-receipts-queries.ts'), 'utf8');
 const MATERIAL_QUERIES = readFileSync(join(HERE, 'api/material-requests-queries.ts'), 'utf8');
+const ISSUE_QUERIES = readFileSync(join(HERE, 'api/stock-issues-queries.ts'), 'utf8');
 const RETURN_QUERIES = readFileSync(join(HERE, 'api/supplier-returns-queries.ts'), 'utf8');
 
 /** The subtrees a write hook hands `useAdministrationWrite`, by the constant it names. */
@@ -630,7 +635,7 @@ describe('the material request’s realtime row', () => {
   });
 });
 
-// P6.3: the stock issues' topic (P6 plan §10.1).
+// P6.3: the stock issues' topic (P6 plan §10.1), read by their screens from P6.W3a.
 describe('the stock issue’s realtime row', () => {
   const issues = [...administrationKeys.stockIssues];
 
@@ -646,6 +651,31 @@ describe('the stock issue’s realtime row', () => {
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(issues)),
     );
     expect(reaching).toEqual(['administration.stockIssue', 'administration.stockReturn']);
+  });
+
+  it('is re-read by its own writes with what a posting moves, and reaches the register and every record', () => {
+    const written = STOCK_ISSUE_SUBTREES.map((key) => [...key]);
+    for (const key of keysForTopic('administration.stockIssue'))
+      expect(written).toContainEqual(key);
+    for (const key of [stockIssueListKey({ page: 1 }), stockIssueKey('si-1')]) {
+      expect(key.slice(0, 2)).toEqual(issues);
+    }
+  });
+
+  it('leaves a request’s issues with the request, whose signal alone reaches a reader of no issue', () => {
+    const [requests] = keysForTopic('administration.materialRequest');
+    expect(requestStockIssuesKey('mr-1').slice(0, 2)).toEqual(requests);
+    expect(STOCK_ISSUE_SUBTREES.map((key) => [...key])).toContainEqual(requests);
+  });
+
+  it('says nothing of what a store holds, so a record and a request’s issues are read again on the return to the tab', () => {
+    for (const name of ['useStockIssue', 'useRequestStockIssues']) {
+      const at = ISSUE_QUERIES.indexOf(`export const ${name} = (`);
+      expect(at, name).toBeGreaterThan(-1);
+      expect(ISSUE_QUERIES.slice(at, ISSUE_QUERIES.indexOf('\n  });', at)), name).toContain(
+        'refetchOnWindowFocus: true',
+      );
+    }
   });
 });
 

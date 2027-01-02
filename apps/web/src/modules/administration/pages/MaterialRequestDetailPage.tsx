@@ -1,7 +1,8 @@
-// One material request's record (P6 plan §9.4; P6.W1a, P6.W1b, P6.W2): what a department asks of a store, by which lines;
-// what was lowered of each, and, once it is approved, what the store gave and has still to give; its files;
-// its approval chain with the rounds before it; and how it stands. Written after the purchase request's
-// record, with each step it has been through set out as on a stock adjustment's.
+// One material request's record (P6 plan §9.4; P6.W1a, P6.W1b, P6.W2, P6.W3a): what a department asks of a
+// store, by which lines; what was lowered of each, and, once it is approved, what the store gave and has still
+// to give, and by which issues; its files; its approval chain with the rounds before it; and how it stands.
+// Written after the purchase request's record, with each step it has been through set out as on a stock
+// adjustment's.
 //
 // EVERY BUTTON IS AN ACT THE SERVER LISTED (`availableActions`), enabled, or disabled with its reason under it:
 // never worked out here from the status or the reader's keys. A decision and a return stand in the approval
@@ -18,7 +19,7 @@
 // A RE-READ THAT FAILS LEAVES THE RECORD, and a line above it says so with a retry. The stamps hold account
 // ids: the names are the platform directory's, and an account gone or not yet read is a dash. A cancel with
 // nobody behind it was the system's own (P6 plan §7.10).
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB,
@@ -47,6 +48,7 @@ import {
   useMaterialRequest,
   useRemoveMaterialRequestAttachment,
 } from '../api/material-requests-queries';
+import { useRequestStockIssues } from '../api/stock-issues-queries';
 import {
   DocumentAttachments,
   type DocumentAttachmentsProps,
@@ -61,6 +63,7 @@ import {
 } from '../components/MaterialRequestActionDialogs';
 import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusBadge';
 import { RecordErrorState } from '../components/RecordErrorState';
+import { RequestIssues } from '../components/RequestIssues';
 import { StockUnitMark } from '../components/StockMoves';
 import {
   MATERIAL_RECORD_ACTS,
@@ -382,6 +385,12 @@ const MaterialRequestRecord = ({ id }: { id: string }): JSX.Element => {
   const close = (answered: OpenAct) => (): void =>
     setOpen((now) => (now === answered ? null : now));
   const returnedBy = usePersonName(request?.returnedByUserId ?? null);
+  const asksIssues = request !== undefined && showsIssue(request);
+  const issues = useRequestStockIssues(id, asksIssues);
+  // Refused, the request is out of the reader's reach now: the record is asked, and says so.
+  useEffect(() => {
+    if (asksIssues && readRefused(issues.error)) void refetch();
+  }, [issues.error]);
 
   if (isPending) {
     return (
@@ -537,6 +546,10 @@ const MaterialRequestRecord = ({ id }: { id: string }): JSX.Element => {
         />
 
         <LinesCard request={request} />
+
+        {asksIssues && (
+          <RequestIssues read={issues} requestLines={request.lines} className="lg:col-span-3" />
+        )}
       </div>
 
       <SubmitMaterialRequestDialog

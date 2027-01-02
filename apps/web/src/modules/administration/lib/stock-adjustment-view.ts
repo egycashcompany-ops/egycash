@@ -15,10 +15,10 @@ import {
   type AdministrationAvailableActionDto,
   type AdministrationStockAdjustmentAction,
   type AdministrationStockAdjustmentDetailDto,
-  type AdministrationStockAdjustmentKind,
   type AdministrationStockAdjustmentLineDto,
   type AdministrationStockAdjustmentStatus,
   type AdministrationStockDocumentFileDto,
+  type AdministrationStockMovementKind,
 } from '@ecms/contracts';
 import { type Tone } from '../../../shared/ui/Badge';
 import { decidedByReader as decidedAStep } from './purchase-order-view';
@@ -107,11 +107,11 @@ export const showsAdjustmentSignedCopy = ({
 
 // ── What the store is short of ──────────────────────────────────────────────
 
-/** A line as the rule of short lines asks it: `key` is how its caller finds it again. */
+/** A line as the rule of short lines asks it, of any document: `key` is how its caller finds it again. */
 export interface ShortLineAsk {
   key: string;
   itemId: string;
-  kind: AdministrationStockAdjustmentKind;
+  kind: AdministrationStockMovementKind;
   qty: number;
 }
 
@@ -139,14 +139,13 @@ export const shortOnHand = (
 /**
  * The record's lines that the store cannot meet as it stands now, by `lineId`. A line that takes out says
  * what is there of its item, for all of the item's lines together. None does once the document has ended.
+ * A stock issue's lines are asked here too, each of them one that takes out.
  */
 export const shortNow = ({
   lines,
 }: {
-  lines: readonly Pick<
-    AdministrationStockAdjustmentLineDto,
-    'itemId' | 'kind' | 'lineId' | 'onHandQty' | 'qty'
-  >[];
+  lines: readonly (Pick<AdministrationStockAdjustmentLineDto, 'lineId' | 'onHandQty'> &
+    Omit<ShortLineAsk, 'key'>)[];
 }): ReadonlyMap<string, number> => {
   const onHand = new Map(
     lines.flatMap(({ itemId, onHandQty }) =>

@@ -22852,6 +22852,8 @@ const en: Record<string, string> = {
     'This posting is recorded in your name — check the stock return on this page.',
   'administration.stockReturns.dialogs.post.overtaken':
     'The server did not confirm your posting. Another user posted this stock return.',
+  'administration.stockReturns.dialogs.post.notFound':
+    'Either this stock return or the employee who returned the items could not be found. If that employee was removed from the employee records, cancel this stock return.',
   'administration.stockReturns.dialogs.cancel.body':
     'A cancelled stock return stays listed with no number and cannot be reopened. Neither the warehouse’s balance nor what is left to return of the stock issue changes.',
   'administration.stockReturns.dialogs.cancel.landed':
@@ -46423,12 +46425,12 @@ const ar: Record<string, string> = {
   'administration.stockReturns.unread':
     'تعذّرت قراءة المرتجع من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
   'administration.stockReturns.damagedOnHand':
-    'دخل ما عاد تالفًا رصيد المخزن، ويبقى فيه حتى تُسجَّل له تسوية هالك.',
+    'دخلت الأصناف المرتجعة التالفة رصيد المخزن، وتبقى فيه حتى تُسجَّل لها تسوية هالك.',
   'administration.stockReturns.conditions.good': 'سليم',
   'administration.stockReturns.conditions.damaged': 'تالف',
-  'administration.stockReturns.reasonCodes.surplus': 'فائض عن الحاجة',
-  'administration.stockReturns.reasonCodes.issuedInError': 'صُرف بالخطأ',
-  'administration.stockReturns.reasonCodes.defective': 'معيب',
+  'administration.stockReturns.reasonCodes.surplus': 'زائد عن الحاجة',
+  'administration.stockReturns.reasonCodes.issuedInError': 'صُرف خطأً',
+  'administration.stockReturns.reasonCodes.defective': 'عيب في الصنف',
   'administration.stockReturns.reasonCodes.other': 'أخرى',
   'administration.stockReturns.lines.condition': 'حالة الصنف',
   'administration.stockReturns.lines.unitNow':
@@ -46444,13 +46446,15 @@ const ar: Record<string, string> = {
   'administration.stockReturns.dialogs.post.body':
     'تُضاف كميات هذه البنود إلى رصيد المخزن، ولا يمكن تعديل المرتجع بعد ترحيله أبدًا.',
   'administration.stockReturns.dialogs.post.damaged':
-    'يُضاف ما عاد تالفًا أيضًا، ويبقى في الرصيد حتى تُسجَّل له تسوية هالك.',
+    'تُضاف الأصناف التالفة أيضًا، وتبقى في الرصيد حتى تُسجَّل لها تسوية هالك.',
   'administration.stockReturns.dialogs.post.unread':
     'تعذّرت قراءة المرتجع من جديد، فلا يمكن ترحيله الآن. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة.',
   'administration.stockReturns.dialogs.post.landed':
     'هذا الترحيل مسجَّل باسمك — راجع المرتجع في هذه الصفحة.',
   'administration.stockReturns.dialogs.post.overtaken':
     'لم يؤكد الخادم ترحيلك هذا المرتجع، وقد رحَّله مستخدم آخر.',
+  'administration.stockReturns.dialogs.post.notFound':
+    'تعذّر العثور على هذا المرتجع أو على من أعاد أصنافه. إن كان من أعادها قد حُذف من سجلات الموظفين، فألغِ هذا المرتجع.',
   'administration.stockReturns.dialogs.cancel.body':
     'يبقى المرتجع الملغى ظاهرًا في السجل بلا رقم، ولا يمكن إعادة فتحه، ولا يتغير به رصيد المخزن ولا المتاح للإرجاع من إذن الصرف.',
   'administration.stockReturns.dialogs.cancel.landed':

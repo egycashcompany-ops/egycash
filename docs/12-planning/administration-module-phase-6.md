@@ -936,10 +936,11 @@ string is in `apps/web/src/platform/localization/i18n.ts`, in both languages, wi
 - **Shared code of the screens.** The late-answer rules of a posting are written three times, in the dialogs that post a
   receipt, a supplier return and an opening balance. They become one hook before a return's is written, its own commit
   in P6.W4a, with the specs of the three unchanged as the proof; an adjustment posts inside its decision, whose dialog
-  stays as it is. The hook has a file of its own, `components/use-posting.ts`: one of those specs replaces
-  `act-dialogs.ts` as a whole, and would have had to change with it. The dialogs of a PR (submit, decide, return,
-  cancel, remainder cancel) take the request's kind, and serve an MR (P6.W1b, P6.W5a). The refusals' words of the three
-  documents get files of their own beside `lib/refusals.ts`. Registers and records are not merged into one component.
+  stays as it is. The hook has a file of its own, `components/use-posting.ts`: the spec of what is told after a dialog
+  was closed watches two hooks of `act-dialogs.ts`, and would not see them called from inside that same file. The
+  dialogs of a PR (submit, decide, return, cancel, remainder cancel) take the request's kind, and serve an MR (P6.W1b,
+  P6.W5a). The refusals' words of the three documents get files of their own beside `lib/refusals.ts`. Registers and
+  records are not merged into one component.
 
 ## 10. Realtime, signals, audit and events
 

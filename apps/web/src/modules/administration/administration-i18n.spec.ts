@@ -403,6 +403,7 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'refusals.stale',
       'refusals.staleUnread',
       'refusals.moved',
+      'dialogs.post.notFound',
       ...['post', 'cancel'].flatMap((act) =>
         ['landed', 'overtaken'].map((word) => `dialogs.${act}.${word}`),
       ),
@@ -1285,6 +1286,11 @@ describe('the stock’s words that would mislead by another', () => {
     ['supplierReturns.reasonCodes.expired', 'منتهي الصلاحية', 'Expired'],
     ['supplierReturns.reasonCodes.entryError', 'خطأ في إدخال الاستلام', 'Receipt typed wrong'],
     ['supplierReturns.reasonCodes.other', 'أخرى', 'Other'],
+    // Why goods came back to the store, in the words of the movements' file (P6.W4a).
+    ['stockReturns.reasonCodes.surplus', 'زائد عن الحاجة', 'Surplus'],
+    ['stockReturns.reasonCodes.issuedInError', 'صُرف خطأً', 'Issued in error'],
+    ['stockReturns.reasonCodes.defective', 'عيب في الصنف', 'Defective'],
+    ['stockReturns.reasonCodes.other', 'أخرى', 'Other'],
     // How an order ends once goods came of it, and what its paper says of a cut (P5.W5b).
     ['purchaseOrders.acts.close', 'إنهاء أمر الشراء', 'End purchase order'],
     ['purchaseOrders.dialogs.close.title', 'إنهاء أمر الشراء', 'End the purchase order'],

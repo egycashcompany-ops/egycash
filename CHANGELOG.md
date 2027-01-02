@@ -22,8 +22,9 @@ its entry here in the same PR.
   - A return's page shows the same, with its lines: how much of each came back, in what condition, and why. A draft also
     says what may still come back of each line, and marks in amber what its posting would be refused for. Files, a photo
     of the damage among them, are attached to a draft and read afterwards.
-  - Posting adds the quantities to the warehouse's balance, and cannot be undone. What came back damaged is added too:
-    the window says so before the posting, and the page after it, until a write-off takes it off.
+  - Posting adds the quantities to the warehouse's balance, and cannot be undone. What came back damaged is added too,
+    and stays on the balance until a write-off takes it off: the window says so before the posting, and the page of the
+    return after it.
   - The page of a stock issue lists what came back of it. The stock movements, an item's card and the integrity report
     now open the return that they name, and the card names the department that it came from.
 - **Administrative Affairs: a stock issue is written on screen.** P6.W3b of Phase 6

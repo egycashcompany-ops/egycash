@@ -421,6 +421,14 @@ describe('an act refused for an opening that moved', () => {
       state.held = [];
     }
   });
+
+  it('is held for its own reason where the record did not move', () => {
+    drawn('post');
+    const now = openingDraft({ availableActions: [act('post', OPEN, 'outOfReach')] });
+    expect(now.version).toBe(DRAFT.version);
+    expect(alertBox(drawn('post', now))).toBe(ar(`${P}.reasons.outOfReach`));
+    expect(free()).toBe(false);
+  });
 });
 
 describe('a posting no answer came to', () => {

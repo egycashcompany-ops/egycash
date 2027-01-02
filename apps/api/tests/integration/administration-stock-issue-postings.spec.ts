@@ -9,7 +9,11 @@
 import { Types } from 'mongoose';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { AdministrationEvents, type EventEnvelope } from '@ecms/contracts';
+import {
+  AdministrationEvents,
+  type AdministrationItemDto,
+  type EventEnvelope,
+} from '@ecms/contracts';
 import type * as SocketServer from '../../src/infrastructure/realtime/socket-server';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
 import { PURGED_EMPLOYEE_NAME as GONE } from '../../src/modules/hr/employee-management/employees/employee-name-copies';
@@ -22,7 +26,11 @@ import { administrationStockIssueRepository as issues } from '../../src/modules/
 import { AdministrationWarehouseModel } from '../../src/modules/administration/warehouses/warehouses/warehouse.model';
 import { subscribe } from '../../src/platform/kernel/event-bus';
 import { NotificationModel } from '../../src/platform/notifications/notification.model';
-import { plantEmployee, stopAdministration } from './helpers/administration-fixtures';
+import {
+  administrationApi,
+  plantEmployee,
+  stopAdministration,
+} from './helpers/administration-fixtures';
 import { movementsOf } from './helpers/goods-receipt-world';
 import { roomsOf, toldBy } from './helpers/order-closing-world';
 import {
@@ -33,7 +41,14 @@ import {
   stored as requestStored,
   trail as requestTrail,
 } from './helpers/material-request-world';
-import { answered, as, person, refused, type Person } from './helpers/stock-adjustment-world';
+import {
+  answered,
+  as,
+  change,
+  person,
+  refused,
+  type Person,
+} from './helpers/stock-adjustment-world';
 import {
   CREATE,
   VIEW,
@@ -506,7 +521,8 @@ describe('who posts one, and what it is refused for (P6 plan §4.2, §4.4)', () 
     const { giver } = here;
     const of = await inStock([5]);
     const doc = await begun(of, [some(of, 0, 1)]);
-    // Planted: no route ends one that has a draft on it, and none sends one back to its chain.
+    // Planted: no route cancels one that has a draft on it or sends it back to its chain. What closes one is
+    // another issue (the races).
     for (const status of ['pendingApproval', 'rejected', 'cancelled', 'closed'] as const) {
       await plantRequest(of, { status });
       await untouched(doc, async () => {
@@ -517,7 +533,25 @@ describe('who posts one, and what it is refused for (P6 plan §4.2, §4.4)', () 
     expect((await posted(doc)).status).toBe('posted');
   });
 
-  it('a store that has retired, an item counted in another unit and one kept in no store since, which no route allows while the draft is there; a retired item still goes out', async () => {
+  it('an item that no store keeps any more, as such and not as a shortage of it: nothing holds the kind of one that never moved', async () => {
+    const { giver } = here;
+    const of = await inStock([2, 3], [2, 0]);
+    const doc = await begun(of, [some(of, 0, 2), some(of, 1, 3)]);
+    await untouched(doc, async () => {
+      refused(await post(giver, doc), 422, SHORT, ['lines.1.qty:insufficientStock:0']);
+    });
+    const { app, adminToken } = here.world;
+    const path = `/items/${of.lines[1]?.itemId ?? ''}`;
+    const { id, version } = answered<AdministrationItemDto>(
+      await administrationApi(app, adminToken).get(path),
+    );
+    await change('/items', { id, version }, { stockTracked: false });
+    await untouched(doc, async () => {
+      refused(await post(giver, doc), 422, BLOCKED, ['lines.1.itemId:notStocked']);
+    });
+  });
+
+  it('a store that has retired, an item counted in another unit and one kept in no store, as no route leaves them once they moved; a retired item still goes out', async () => {
     const { box, giver } = here;
     const of = await inStock([5, 4]);
     const doc = await begun(of, [some(of, 0, 1), some(of, 1, 1)]);

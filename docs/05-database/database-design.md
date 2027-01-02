@@ -1147,10 +1147,11 @@ prefixed `administration_` and their indexes are built at boot
 - A line is of the request's line, `mrLineId`, once in an issue: its item and its unit are that line's, whatever the
   item is now. `qty` is a whole number from 1.
 - The store's name is copied again by each edit of a draft. The recipient's name, code, job title and department are
-  HR's as of the save that named them; HR's permanent delete of a person rewrites the names and leaves the id beside
-  them.
+  HR's as of the save that named them, and then as of the posting; HR's permanent delete of a person rewrites the names
+  and leaves the id beside them.
 - While an issue is a draft its request is not cancelled and its store does not retire. A draft whose request ended all
-  the same, by an act that met its create, is not edited; it is cancelled.
+  the same, because another issue gave out the last of it or by an act that met its create, is neither edited nor
+  posted; it is cancelled.
 - `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the posting.
   `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in a
   store; `{ materialRequestId: 1 }` what stands on a request; `{ recipientEmployeeId: 1, postedAt: -1 }` what one

@@ -84,7 +84,7 @@ describe('words and tones', () => {
         expect(stockReasonKey(code, kind), `${kind} ${String(code)}`).toBeNull();
       }
     }
-    for (const kind of ['openingBalance', 'goodsReceipt', 'issueReturn'] as const) {
+    for (const kind of ['openingBalance', 'goodsReceipt', 'issue', 'issueReturn'] as const) {
       expect(stockReasonKey('damaged', kind), kind).toBeNull();
     }
     expect(stockReasonKey('surplus', 'issueReturn')).toBeNull();

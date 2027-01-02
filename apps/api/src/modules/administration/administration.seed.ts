@@ -544,10 +544,11 @@ const ensureStockAdjustmentTemplates = async (): Promise<void> => {
 };
 
 /**
- * The material request's notices (P6 plan §11.1; P6.2), a purchase request's eight in its own words, and the
- * keepers' (P6.3), who give out what was approved: the number is their one variable, and no store, item,
- * quantity or reason goes with it. What asks for a decision is an approver's notice (`approval`); what became
- * of the request is its own course (`workflow`).
+ * The material request's notices (P6 plan §11.1; P6.2), a purchase request's eight in its own words, the
+ * keepers' (P6.3), who give out what was approved, and the one that tells whoever asked that goods went out
+ * (P6.5a): the number is their one variable, and no store, item, quantity or reason goes with it. What asks
+ * for a decision is an approver's notice (`approval`); what became of the request is its own course
+ * (`workflow`).
  */
 const ensureMaterialRequestTemplates = async (): Promise<void> => {
   await notificationTemplateService.ensure({

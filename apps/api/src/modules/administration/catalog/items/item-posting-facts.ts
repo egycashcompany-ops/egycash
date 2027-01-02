@@ -1,6 +1,6 @@
 // What a posting asks of the items it moves (P5 plan §7.6), and what it writes on one the first time
 // (§1.3 item 6). Inside the posting's own transaction, on its session: a figure read before it could be
-// another by the time the stock moves. Owned here, since the ledger may reach an item through this
+// another by the time the stock moves. What is read before one, with no session, is a hint and binds nobody. Owned here, since the ledger may reach an item through this
 // feature's index alone.
 import { type ClientSession, type Types } from 'mongoose';
 import { administrationItemRepository as repository } from './item.repository';
@@ -16,10 +16,10 @@ export interface ItemPostingFacts {
   minQty: number | null;
 }
 
-/** The facts of the items `itemIds` name, by id, as the transaction reads them. One missing is absent. */
+/** The facts of the items `itemIds` name, by id, as the transaction reads them, if any. One missing is absent. */
 export const itemPostingFactsOf = async (
   itemIds: readonly string[],
-  session: ClientSession,
+  session: ClientSession | null,
 ): Promise<ReadonlyMap<string, ItemPostingFacts>> => {
   const items = await repository.postingFacts(itemIds, session);
   return new Map(

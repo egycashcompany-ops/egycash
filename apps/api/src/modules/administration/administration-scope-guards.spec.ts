@@ -721,8 +721,9 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       // The posting's runs in the transaction that moves its receipt, its order and its stock (P5.7b).
       moves: 2,
     },
-    // An issue's, the same: its request it loads through the requests' index (P6.3). An edit or a posting that
-    // its request, its recipient or its store refuse loads the draft again, to say first that it has ended.
+    // An issue's, the same: its request it loads through the requests' index (P6.3). An edit that its request
+    // refuses, and a posting that its request, its recipient or its store does, load the draft again, to say
+    // first that it has ended.
     [ISSUE]: {
       authorized: REACH,
       loads: ['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope'],

@@ -567,6 +567,40 @@ describe('what a document is short of, asked before its transaction (P5 plan §4
   });
 });
 
+describe('a shortage of an item that the posting would not take at all', () => {
+  const asked = [leg, leg].map((one, index) =>
+    one(index, { kind: 'issue', itemId: [PEN, PAPER][index], qty: 11 }),
+  );
+  const told = async (): Promise<unknown> => {
+    const refused = await stockShortageRefusal(asked);
+    expect(mocks.move).not.toHaveBeenCalled();
+    const { code, httpStatus, details } = refused as AppError;
+    return { code, httpStatus, details };
+  };
+
+  it.each([
+    [{ stockTracked: false }, 'ADMINISTRATION_TRANSITION_BLOCKED', 422, 'notStocked'],
+    [{ unitId: CARTON }, 'ADMINISTRATION_ITEM_UNIT_CHANGED', 409, 'unitChanged'],
+  ] as const)(
+    'is the item’s own refusal, %j, as its posting’s is',
+    async (facts, code, status, why) => {
+      rows.delete(`${String(STORE)}:${String(PAPER)}`);
+      item(PAPER, facts);
+      const said = { code, httpStatus: status, details: lines([1], 'itemId', why) };
+      expect(await told()).toEqual(said);
+      expect(await refusalOf(asked)).toEqual(said);
+    },
+  );
+
+  it('reads the items with no session, and only where something is short', async () => {
+    item(PAPER, { stockTracked: false });
+    expect(await stockShortageRefusal([leg(0, { kind: 'issue', itemId: PAPER })])).toBeNull();
+    expect(mocks.itemFacts).not.toHaveBeenCalled();
+    await told();
+    expect(mocks.itemFacts.mock.calls).toEqual([[[String(PEN), String(PAPER)], null]]);
+  });
+});
+
 describe('what of an opening has moved already, asked when its draft is saved (P5 plan §4.4)', () => {
   const opening = (index: number, itemId: Types.ObjectId) =>
     leg(index, { kind: 'openingBalance', itemId });

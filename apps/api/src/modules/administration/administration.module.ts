@@ -412,9 +412,9 @@ const materialRequestPermissions = declarePermissions(
 );
 
 // Stock issues (P6 plan §9.1; design §6.2): `view` reads the register and a record, fail-closed by the
-// store's branch (§7.2); `create` writes a draft on an approved request of a store of its reach, and changes
-// and cancels one, whoever began it (OD-10 A), without the keys of the requests, and picks the recipient
-// among the people it reaches. Its name says what it will post too.
+// store's branch (§7.2); `create` writes a draft on an approved request of a store of its reach, and changes,
+// posts and cancels one, whoever began it (OD-10 A), without the keys of the requests, and picks the
+// recipient among the people it reaches.
 const stockIssuePermissions = declarePermissions(
   'administration',
   'administrationStockIssue',
@@ -432,8 +432,8 @@ const stockIssuePermissions = declarePermissions(
 
 // Stock returns (P6 plan §9.1; design §6.2): `view` reads the register, a record and its files, fail-closed by
 // the store's branch (§7.2); `create` writes a draft on a posted issue of a store of its reach, and changes it,
-// files its evidence and cancels it, whoever began it (OD-10 A), without the keys of the issues, and names who
-// brought the goods among the people it reaches. Its name says what it will post too.
+// files its evidence, posts and cancels it, whoever began it (OD-10 A), without the keys of the issues, and
+// names who brought the goods among the people it reaches.
 const stockReturnPermissions = declarePermissions(
   'administration',
   'administrationStockReturn',

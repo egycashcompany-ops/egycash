@@ -338,7 +338,7 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'administration.supplierReturn': { permission: 'administrationSupplierReturn.view' },
   // Material requests (P6 plan §10.1), by the branch of their requesters, which is their stores' too.
   'administration.materialRequest': { permission: 'administrationMaterialRequest.view' },
-  // Stock issues (P6 plan §10.1), by their stores' branches. A draft one signals its request too.
+  // Stock issues (P6 plan §10.1), by their stores' branches. One drafted or posted signals its request too.
   'administration.stockIssue': { permission: 'administrationStockIssue.view' },
   // Stock returns (P6 plan §10.1), by their stores' branches.
   'administration.stockReturn': { permission: 'administrationStockReturn.view' },

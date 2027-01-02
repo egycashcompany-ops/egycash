@@ -782,6 +782,17 @@ describe('a posting (P6 plan §7.6)', () => {
     expect(new Set(turns)).toHaveLength(8);
   });
 
+  it('waits for every collection it writes, its number’s series and its stock’s rows, and opens the transaction then', async () => {
+    await post();
+    const opened = mocks.unitOfWork.mock.invocationCallOrder[0] ?? 0;
+    for (const waited of [
+      ...[mocks.requestsReady, mocks.stockReady, mocks.ensureCounter, mocks.ensureRows],
+    ]) {
+      expect(waited).toHaveBeenCalledTimes(1);
+      expect(waited.mock.invocationCallOrder[0]).toBeLessThan(opened);
+    }
+  });
+
   it('one whose transaction the database runs again answers with the attempt that stood, and tells once', async () => {
     mocks.unitOfWork.mockImplementation(async (work: (session: object) => Promise<unknown>) => {
       await work(SESSION);

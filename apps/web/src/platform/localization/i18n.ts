@@ -22641,6 +22641,20 @@ const en: Record<string, string> = {
     'This item is now counted in {{unit}} — its quantity has to be written again before the request is submitted.',
   'administration.materialRequests.lines.unitChanged':
     'Its unit has changed since the request was written, so the quantity no longer holds.',
+  'administration.materialRequests.refusals.otherBranch':
+    'The warehouse this request is made to is not in the request’s branch — edit the request and choose one that is.',
+  'administration.materialRequests.refusals.warehouseInactive':
+    'The warehouse this request is made to is retired — edit the request and choose another.',
+  'administration.materialRequests.refusals.issued':
+    'Something of this request has been issued, so it can no longer be cancelled.',
+  'administration.materialRequests.refusals.copyMoved':
+    'This request’s department no longer lies in its branch, so it cannot be submitted, decided or returned for amendment — ask an administrator.',
+  'administration.materialRequests.refusals.chain.noChain':
+    'No active approval chain covers your department’s material requests — ask an administrator to set one on the “Approval chains” page, for the kind of request “Material requests”.',
+  'administration.materialRequests.refusals.chain.unstaffed':
+    'Nobody holds any step of “Material requests” — ask an administrator to give the permission “Approve material requests” to whoever is to decide them.',
+  'administration.materialRequests.refusals.chain.noEligibleApprover':
+    'Nobody but you can decide the step this request would wait on. Ask an administrator to give “Approve material requests” to another person at that step, or ask another focal point of your department to raise the request.',
   'administration.materialRequests.attachments.labelHint':
     'What the file is — such as the list of what is needed or the department’s letter.',
   // The opening balances (P5.W2): the register, the record with its evidence and its two acts, what a
@@ -44656,9 +44670,9 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.acts.cancelRemainder': 'إلغاء المتبقي للشراء',
   'administration.purchaseRequests.acts.withdraw': 'سحب الطلب',
   'administration.purchaseRequests.reasons.notRequester': 'لا يملك هذا الإجراء إلا مقدم الطلب.',
-  'administration.purchaseRequests.reasons.notYourStep': 'لست على مستوى اعتماد ينتظره هذا الطلب.',
+  'administration.purchaseRequests.reasons.notYourStep': 'لست على خطوة ينتظرها هذا الطلب في مسار الموافقة.',
   'administration.purchaseRequests.reasons.separationOfDuties':
-    'أنت مقدم هذا الطلب، أو سبق لك البت في مستوى آخر من مستوياته في هذه الجولة.',
+    'أنت مقدم هذا الطلب، أو سبق لك البت في خطوة أخرى من مسار الموافقة عليه في هذه الجولة.',
   'administration.purchaseRequests.reasons.decided':
     'بتَّ أحد المعتمِدين في هذه الجولة، فلم يعد سحب الطلب ممكنًا.',
   'administration.purchaseRequests.reasons.outOfReach':
@@ -44683,7 +44697,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.errors.wholeQty': 'عدد صحيح من 1 إلى 1,000,000.',
   'administration.purchaseRequests.dialogs.submit.title': 'إرسال الطلب للاعتماد',
   'administration.purchaseRequests.dialogs.submit.body':
-    'يُرسَل الطلب إلى سلسلة اعتماده ببنوده ({{count}})، ولا يمكن تعديله بعد ذلك إلا إذا أُعيد للتعديل.',
+    'يُرسَل الطلب ببنوده ({{count}}) للاعتماد، ولا يمكن تعديله بعد ذلك إلا إذا أُعيد للتعديل.',
   'administration.purchaseRequests.dialogs.submit.confirm': 'إرسال',
   'administration.purchaseRequests.dialogs.decide.title': 'البت في الطلب',
   'administration.purchaseRequests.dialogs.decide.decision': 'القرار',
@@ -44759,11 +44773,11 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.refusals.cutTooLarge':
     'لا يتجاوز التخفيض الكمية المتبقية في البند.',
   'administration.purchaseRequests.refusals.chain.noChain':
-    'لا تنطبق على إدارتك سلسلة اعتماد لطلبات الشراء — اطلب من مسؤول النظام إعدادها.',
+    'لا يوجد مسار موافقة مفعَّل يشمل طلبات الشراء لإدارتك — اطلب من مسؤول النظام إعداده.',
   'administration.purchaseRequests.refusals.chain.unstaffed':
-    'لا يشغل أحد أي مستوى في سلسلة اعتماد إدارتك — اطلب من مسؤول النظام إسناد مستوياتها.',
+    'لا يشغل أحد أي خطوة في مسار الموافقة على طلبات الشراء لإدارتك — اطلب من مسؤول النظام إسناد خطواته.',
   'administration.purchaseRequests.refusals.chain.noEligibleApprover':
-    'لا يوجد غيرك من يستطيع البت في مستوى الاعتماد الذي سينتظره هذا الطلب. اطلب من مسؤول النظام إسناد هذا المستوى إلى شخص آخر، أو حذفه من سلسلة اعتماد إدارتك، أو اطلب من منسق آخر في إدارتك أن يقدّم الطلب.',
+    'لا يوجد غيرك من يبت في الخطوة التي سينتظرها هذا الطلب. اطلب من مسؤول النظام إسناد هذه الخطوة إلى شخص آخر، أو حذفها من مسار الموافقة، أو اطلب من منسق آخر في إدارتك أن يقدّم الطلب.',
   'administration.purchaseRequests.refusals.branchOutOfReach':
     'فرع إدارتك خارج الفرع المختار في الشريط العلوي — اختره هناك، أو اختر «الشركة كلها» (أو «كل فروعي»)، ثم احفظ مرة أخرى.',
   'administration.purchaseRequests.refusals.onLine': 'البند {{n}}: {{words}}',
@@ -45990,6 +46004,20 @@ const ar: Record<string, string> = {
     'أصبحت وحدة هذا الصنف {{unit}} — يجب كتابة كميته من جديد قبل إرسال الطلب.',
   'administration.materialRequests.lines.unitChanged':
     'تغيَّرت وحدته بعد كتابة الطلب، فلم تعد الكمية المكتوبة صحيحة.',
+  'administration.materialRequests.refusals.otherBranch':
+    'المخزن المطلوب منه الصرف لا يتبع فرع الطلب — عدّل الطلب واختر مخزنًا من هذا الفرع.',
+  'administration.materialRequests.refusals.warehouseInactive':
+    'المخزن المطلوب منه الصرف موقوف — عدّل الطلب واختر مخزنًا آخر.',
+  'administration.materialRequests.refusals.issued':
+    'صُرف شيء من هذا الطلب، فلم يعد إلغاؤه ممكنًا.',
+  'administration.materialRequests.refusals.copyMoved':
+    'لم تعد إدارة هذا الطلب تتبع فرعه، فلا يمكن إرساله للاعتماد ولا البت فيه ولا إعادته للتعديل — راجع مسؤول النظام.',
+  'administration.materialRequests.refusals.chain.noChain':
+    'لا يوجد مسار موافقة مفعَّل يشمل طلبات الصرف لإدارتك — اطلب من مسؤول النظام إعداده في صفحة «مسارات الموافقة»، لنوع الطلب «طلبات الصرف».',
+  'administration.materialRequests.refusals.chain.unstaffed':
+    'لا يشغل أحد أي خطوة في مسار الموافقة «طلبات الصرف» — اطلب من مسؤول النظام منح صلاحية «اعتماد طلبات الصرف» لمن يتولى البت فيها.',
+  'administration.materialRequests.refusals.chain.noEligibleApprover':
+    'لا يوجد غيرك من يبت في الخطوة التي سينتظرها هذا الطلب. اطلب من مسؤول النظام منح صلاحية «اعتماد طلبات الصرف» لشخص آخر في هذه الخطوة، أو اطلب من منسق آخر في إدارتك أن يقدّم الطلب.',
   'administration.materialRequests.attachments.labelHint':
     'ما هذا الملف — مثل كشف الأصناف المطلوبة أو خطاب الإدارة.',
   // الأرصدة الافتتاحية (P5.W2): السجل، وصفحة الرصيد ومستنداته والترحيل والإلغاء، وما يقال عند الرفض،

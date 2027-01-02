@@ -236,6 +236,30 @@ const ACTS: Case[] = [
     ADJUSTMENTS,
   ],
   [
+    'submit a material request',
+    materials.useSubmitMaterialRequest,
+    materialsApi.submitMaterialRequest,
+    MATERIALS,
+  ],
+  [
+    'decide on a material request',
+    materials.useDecideMaterialRequest,
+    materialsApi.decideMaterialRequest,
+    MATERIALS,
+  ],
+  [
+    'return a material request',
+    materials.useReturnMaterialRequest,
+    materialsApi.returnMaterialRequest,
+    MATERIALS,
+  ],
+  [
+    'cancel a material request',
+    materials.useCancelMaterialRequest,
+    materialsApi.cancelMaterialRequest,
+    MATERIALS,
+  ],
+  [
     'add a file to a material request',
     materials.useAddMaterialRequestAttachment,
     materialsApi.addMaterialRequestAttachment,
@@ -295,25 +319,42 @@ describe('an act on a request of either kind, an RFQ, an adjustment, an opening,
   );
 });
 
-describe('a material request’s write refused (P6.W1a)', () => {
-  it.each([
-    ['add a file', materials.useAddMaterialRequestAttachment, 'addMaterialRequestAttachment'],
-    [
-      'remove a file',
-      materials.useRemoveMaterialRequestAttachment,
-      'removeMaterialRequestAttachment',
-    ],
-  ] as const)(
-    're-reads the request where the refusal says that it moved on, and nothing otherwise: %s',
-    async (_act, useAct, call) => {
+describe('a material request’s write refused (P6.W1a, P6.W1b)', () => {
+  // What its submission may be refused for with no version moved, an item or its store since; and what its
+  // cancel may: something of it was issued.
+  const {
+    ADMINISTRATION_ITEM_UNIT_CHANGED: UNIT,
+    ADMINISTRATION_REFERENCE_INACTIVE: RETIRED,
+    ADMINISTRATION_TRANSITION_BLOCKED: BLOCKED,
+  } = ErrorCodes;
+  const judgedFor = (name: string): string[] =>
+    name.startsWith('submit')
+      ? [BLOCKED, RETIRED, UNIT]
+      : name.startsWith('cancel')
+        ? [BLOCKED]
+        : [];
+  it.each(
+    ACTS.flatMap(([name, useAct, send, all]) =>
+      all === MATERIALS ? [{ name, useAct, send }] : [],
+    ),
+  )(
+    're-reads the request where the refusal says that it moved on, and nothing otherwise: $name',
+    async ({ name, useAct, send }) => {
       const refused = (code: string): Promise<unknown[]> =>
-        after(useAct, materialsApi[call] as Send, new ApiError(code, 'x', 422));
+        after(useAct, send, new ApiError(code, 'x', 422));
       for (const code of [
         ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
         ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
       ])
         expect(await refused(code), code).toEqual(MATERIALS);
-      for (const code of [ErrorCodes.VALIDATION_FAILED, ErrorCodes.FILE_TYPE_NOT_ALLOWED])
+      for (const code of [BLOCKED, RETIRED, UNIT])
+        expect(await refused(code), code).toEqual(judgedFor(name).includes(code) ? MATERIALS : []);
+      for (const code of [
+        ErrorCodes.VALIDATION_FAILED,
+        ErrorCodes.FILE_TYPE_NOT_ALLOWED,
+        ErrorCodes.ADMINISTRATION_APPROVAL_CHAIN_MISSING,
+        ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES,
+      ])
         expect(await refused(code), code).toEqual([]);
     },
   );

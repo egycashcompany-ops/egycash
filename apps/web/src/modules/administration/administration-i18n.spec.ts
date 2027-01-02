@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_AWARDED_LINE_ORDER_STATES,
+  ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS,
   ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES,
   ADMINISTRATION_OPENING_BALANCE_ACTIONS,
   ADMINISTRATION_POLICY_MAX_BANDS,
@@ -56,6 +57,8 @@ import {
   RFQ_REFUSAL_KEYS,
 } from './lib/refusals';
 import { GOODS_RECEIPT_RECORD_ACTS } from './lib/goods-receipt-view';
+import { MATERIAL_REFUSAL_KEYS } from './lib/material-request-refusals';
+import { MATERIAL_RECORD_ACTS } from './lib/material-request-view';
 import { PURCHASE_ORDER_RECORD_ACTS } from './lib/purchase-order-view';
 import { REQUEST_RECORD_ACTS } from './lib/purchase-request-view';
 import { OFFER_MARKS, RFQ_RECORD_ACTS } from './lib/rfq-view';
@@ -289,6 +292,18 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       (status) => `administration.materialRequests.issueStatus.${status}`,
     ),
   },
+  // Its acts and why one is held, in any request's words, and what a refusal says that is its own (P6.W1b).
+  {
+    name: 'material request act',
+    keys: MATERIAL_RECORD_ACTS.map((act) => `administration.purchaseRequests.acts.${act}`),
+  },
+  {
+    name: 'material request act reason',
+    keys: ADMINISTRATION_MATERIAL_REQUEST_ACTION_REASONS.map(
+      (reason) => `administration.purchaseRequests.reasons.${reason}`,
+    ),
+  },
+  { name: 'a material request refusal’s detail', keys: MATERIAL_REFUSAL_KEYS },
   // An adjustment's pill, the acts its record draws and why the API holds one of them, its steps, what
   // its refusals say, what became of an act no answer came to, and what its evidence lacks (P5.W1b).
   {

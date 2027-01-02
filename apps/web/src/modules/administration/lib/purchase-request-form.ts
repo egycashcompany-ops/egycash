@@ -273,6 +273,9 @@ export const refusalStands =
 
 // ── A decision's cuts ───────────────────────────────────────────────────────
 
+/** What a cut reads of a line, of a purchase request or a material request (P6.W1b). */
+type CutLine = Pick<AdministrationPurchaseRequestLineDto, 'cancelledQty' | 'lineId' | 'qty'>;
+
 /** The amount typed to lower one line by, read as 0 when empty. */
 const cutOf = (typed: string | undefined): number => {
   const value = (typed ?? '').trim();
@@ -281,7 +284,7 @@ const cutOf = (typed: string | undefined): number => {
 
 /** A cut typed that is not a whole number from 0 to what is left of its line. */
 export const cutProblem = (
-  line: Pick<AdministrationPurchaseRequestLineDto, 'qty' | 'cancelledQty'>,
+  line: Omit<CutLine, 'lineId'>,
   typed: string | undefined,
 ): 'wholeNumber' | 'tooLarge' | null => {
   const value = (typed ?? '').trim();
@@ -291,10 +294,8 @@ export const cutProblem = (
 };
 
 /** What a line would leave after the cut typed for it. */
-export const leftAfterCut = (
-  line: Pick<AdministrationPurchaseRequestLineDto, 'qty' | 'cancelledQty'>,
-  typed: string | undefined,
-): number => Math.max(0, remainingQty(line) - cutOf(typed));
+export const leftAfterCut = (line: Omit<CutLine, 'lineId'>, typed: string | undefined): number =>
+  Math.max(0, remainingQty(line) - cutOf(typed));
 
 /**
  * Whether the cuts typed would leave nothing on any line (P2 plan §7.3, `nothingLeft`). Asked only
@@ -302,7 +303,7 @@ export const leftAfterCut = (
  * own error, never a reason to tell the approver to reject.
  */
 export const cutsLeaveNothing = (
-  lines: readonly AdministrationPurchaseRequestLineDto[],
+  lines: readonly CutLine[],
   typed: Readonly<Record<string, string>>,
 ): boolean =>
   lines.length > 0 &&
@@ -313,7 +314,7 @@ export const cutsLeaveNothing = (
 
 /** The cuts an approval sends: each line lowered by more than 0, in the lines' order. */
 export const decisionCuts = (
-  lines: readonly AdministrationPurchaseRequestLineDto[],
+  lines: readonly CutLine[],
   typed: Readonly<Record<string, string>>,
 ): AdministrationPurchaseRequestCut[] =>
   lines.flatMap((line) => {
@@ -324,7 +325,7 @@ export const decisionCuts = (
 // ── What each act sends ─────────────────────────────────────────────────────
 
 type ActRecord = Pick<AdministrationPurchaseRequestDetailDto, 'version' | 'status' | 'number'> & {
-  lines: readonly AdministrationPurchaseRequestLineDto[];
+  lines: readonly CutLine[];
 };
 
 /** A submission: the version the draft is held at. */

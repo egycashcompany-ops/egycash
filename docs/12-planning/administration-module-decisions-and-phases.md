@@ -7988,6 +7988,31 @@ Repository-wide findings outside this module are listed for the owner in
     `departmentIds` and for what an issue state finds; and `api/administration-keys.ts`, for the keys of the lists.
   - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
     The register's query takes `departmentId` again and refuses `departmentIds`, which only a page left open sends.
+- **P6.W1b built** (2027-01-02). A material request is submitted, decided, returned, cancelled and withdrawn from its
+  record, as the P6 re-detail's §9.3, §9.4 and §13.2 say. Where the code had to choose, or does other than the
+  re-detail says:
+  - *The dialogs are the purchase request's.* Each is one component for either kind, handed the kind's write and the
+    words of its refusals; `MaterialRequestActionDialogs.tsx` hands them a material request's. What a dialog does with
+    a version that moved, with what was typed and with a late answer is written once. The purchase request's own specs
+    pass over it unchanged but for two cases that read its source text.
+  - *The titles, questions and outcomes are said in the purchase requests' words,* for none of them names the kind (as
+    in P6.W1a). A refusal has words of its own only where the kind, or its warehouse, is what it is about.
+  - *`lib/material-request-refusals.ts` is written here, and not with the editor* (§13.2 gave it to P6.W2): a
+    submission refuses the same lines that a save does. The editor adds which of them stand beside a box.
+  - *A line's refusal names its item,* as the stock documents' do, and not its number, as the purchase requests' do:
+    the record numbers no line.
+  - *A submission refused over an item, a store or a unit re-reads the record,* which marks a retired item and a
+    changed unit behind the dialog; what else holds it back is said in the refusal alone. A cancel refused because
+    something was issued re-reads it too, for that refusal may come with no version moved. The other acts re-read only
+    when the request has moved on.
+  - *A cancel refused because something was issued says that,* and not that the request moved on, also where the issue
+    gave out all that was left and so closed it (`materialCancelGoneKey`).
+  - *The purchase requests' Arabic says «مسار الموافقة» and «خطوة»,* as every later document's does, where it said
+    «سلسلة اعتماد» and «مستوى»: six strings, three of which a material request's record shows beside the chain's own
+    panel, and the general sentences of three refusals of an approval.
+  - *The edit has no button yet,* though the server lists it: its editor comes with P6.W2.
+  - *Rollback* (RK-30): revert the change. The record is read only again. Whoever holds a key can still act through the
+    API, and nothing written from the page needs it back.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

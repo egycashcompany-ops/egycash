@@ -1,11 +1,16 @@
-// One material request's record (P6 plan §9.4; P6.W1a): what a department asks of a store, by which lines;
+// One material request's record (P6 plan §9.4; P6.W1a, P6.W1b): what a department asks of a store, by which lines;
 // what was lowered of each, and, once it is approved, what the store gave and has still to give; its files;
 // its approval chain with the rounds before it; and how it stands. Written after the purchase request's
 // record, with each step it has been through set out as on a stock adjustment's.
 //
+// EVERY BUTTON IS AN ACT THE SERVER LISTED (`availableActions`), enabled, or disabled with its reason under it:
+// never worked out here from the status or the reader's keys. A decision and a return stand in the approval
+// panel while it offers them, and otherwise come up to the header. Each is a dialog, handed the live record.
+// The edit, listed too, waits for the editor it opens (P6.W2).
+//
 // THE RECORD IS OPENED UNDER `.view` OR `.approve`: whoever decides requests opens what they decide, so the
-// register's crumb is a link for a `.view` holder alone. It is mounted afresh for each `:id`, so nothing
-// open on one request stands over another across Back or Forward.
+// register's crumb is a link for a `.view` holder alone. It is mounted afresh for each `:id`, so a dialog left
+// open across Back or Forward never acts on another request.
 //
 // WHAT HOLDS A DRAFT BACK IS SAID AT ITS LINE: an item counted in another unit since, whose quantity is
 // written again, and an item retired since. A submission refuses both.
@@ -13,7 +18,7 @@
 // A RE-READ THAT FAILS LEAVES THE RECORD, and a line above it says so with a retry. The stamps hold account
 // ids: the names are the platform directory's, and an account gone or not yet read is a dash. A cancel with
 // nobody behind it was the system's own (P6 plan §7.10).
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB,
@@ -47,11 +52,28 @@ import {
 } from '../components/DocumentAttachments';
 import { Fact } from '../components/DocumentFacts';
 import { EarlierRounds } from '../components/EarlierRounds';
+import {
+  CancelMaterialRequestDialog,
+  DecideMaterialRequestDialog,
+  ReturnMaterialRequestDialog,
+  SubmitMaterialRequestDialog,
+} from '../components/MaterialRequestActionDialogs';
 import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusBadge';
 import { RecordErrorState } from '../components/RecordErrorState';
 import { StockUnitMark } from '../components/StockMoves';
-import { issueStatusKey, leftToIssue, showsIssue } from '../lib/material-request-view';
-import { formatYmd, nameOf, unnumberedKey } from '../lib/purchase-request-view';
+import {
+  MATERIAL_RECORD_ACTS,
+  issueStatusKey,
+  leftToIssue,
+  showsIssue,
+} from '../lib/material-request-view';
+import {
+  actsDrawn,
+  formatYmd,
+  nameOf,
+  unnumberedKey,
+  type RequestAct,
+} from '../lib/purchase-request-view';
 import { readRefused } from '../lib/refusals';
 
 const P = 'administration.materialRequests';
@@ -334,11 +356,23 @@ const LinesCard = ({
 
 // ── The page ────────────────────────────────────────────────────────────────
 
+/** An act the record has a button for, each opening its dialog. */
+type MaterialRequestAct = RequestAct<(typeof MATERIAL_RECORD_ACTS)[number]>;
+/** The open dialog, if any, by the act whose button opened it. */
+type OpenAct = MaterialRequestAct['key'] | null;
+
+/** The acts a record is opened to do next: its submission and its decision. */
+const PRIMARY: readonly string[] = ['submit', 'decide'];
+
 /** One request's record, mounted for one id: no dialog of it outlives it. */
 const MaterialRequestRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
   const can = useCan();
   const { data: request, isPending, isFetching, isPaused, error, refetch } = useMaterialRequest(id);
+  const [open, setOpen] = useState<OpenAct>(null);
+  /** Closes the dialog of the act answered, and never another opened while its answer was out. */
+  const close = (answered: OpenAct) => (): void =>
+    setOpen((now) => (now === answered ? null : now));
   const returnedBy = usePersonName(request?.returnedByUserId ?? null);
 
   if (isPending) {
@@ -360,7 +394,36 @@ const MaterialRequestRecord = ({ id }: { id: string }): JSX.Element => {
 
   /** The last read of the record held came to nothing: what stands here may be out of date. */
   const unread = error !== null;
+  // Lost with the connection, an act's re-read waits for it to come back: it has read nothing yet.
+  const rereading = isFetching || isPaused;
   const title = request.number ?? t(unnumberedKey(request.status));
+  const acts = actsDrawn(request, MATERIAL_RECORD_ACTS);
+  const reasonOf = (act: MaterialRequestAct): string | undefined =>
+    act.enabled || act.reason === null ? undefined : t(`${ANY}.reasons.${act.reason}`);
+  /** Why the acts of a group are held, each reason once, to stand under their buttons. */
+  const reasonsOf = (group: readonly MaterialRequestAct[]): JSX.Element[] =>
+    [...new Set(group.flatMap((act) => reasonOf(act) ?? []))].map((reason) => (
+      <p key={reason} data-act-reason="" className="text-xs text-slate-500 dark:text-slate-400">
+        {reason}
+      </p>
+    ));
+  const actButton = (act: MaterialRequestAct): JSX.Element => {
+    const why = reasonOf(act);
+    return (
+      <Button
+        key={act.key}
+        size="sm"
+        variant={PRIMARY.includes(act.key) ? 'primary' : 'secondary'}
+        disabled={!act.enabled}
+        data-material-act={act.key}
+        {...(why === undefined ? {} : { title: why })}
+        onClick={() => setOpen(act.key)}
+      >
+        {t(`${ANY}.acts.${act.key}`)}
+      </Button>
+    );
+  };
+  const headerReasons = reasonsOf(acts.header);
   // The third column holds the chain and the rounds before it: drawn only when there is either.
   const side = request.approvalTrail !== null || request.approvalRounds.length > 0;
   const beside = side ? 'lg:col-span-2' : 'lg:col-span-3';
@@ -381,6 +444,18 @@ const MaterialRequestRecord = ({ id }: { id: string }): JSX.Element => {
           { label: title },
         ]}
         aside={<PurchaseRequestStatusBadge status={request.status} />}
+        {...(acts.header.length === 0
+          ? {}
+          : {
+              actions: (
+                <>
+                  {acts.header.map(actButton)}
+                  {headerReasons.length > 0 && (
+                    <div className="basis-full sm:text-end">{headerReasons}</div>
+                  )}
+                </>
+              ),
+            })}
       />
 
       {unread && (
@@ -422,7 +497,19 @@ const MaterialRequestRecord = ({ id }: { id: string }): JSX.Element => {
 
         {side && (
           <div className="space-y-4 lg:row-span-2">
-            <ApprovalChainPanel trail={request.approvalTrail} />
+            <ApprovalChainPanel
+              trail={request.approvalTrail}
+              {...(acts.panel.length === 0
+                ? {}
+                : {
+                    actions: (
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
+                        {reasonsOf(acts.panel)}
+                      </div>
+                    ),
+                  })}
+            />
             <EarlierRounds rounds={request.approvalRounds} />
           </div>
         )}
@@ -431,13 +518,42 @@ const MaterialRequestRecord = ({ id }: { id: string }): JSX.Element => {
           className={beside}
           request={request}
           unread={unread}
-          // Lost with the connection, a write's re-read waits for it to come back: it has read nothing yet.
-          rereading={isFetching || isPaused}
+          rereading={rereading}
           onScanPending={() => void refetch()}
         />
 
         <LinesCard request={request} />
       </div>
+
+      <SubmitMaterialRequestDialog
+        open={open === 'submit'}
+        onClose={close('submit')}
+        request={request}
+        unread={unread}
+        rereading={rereading}
+      />
+      <DecideMaterialRequestDialog
+        open={open === 'decide'}
+        onClose={close('decide')}
+        request={request}
+        unread={unread}
+        rereading={rereading}
+      />
+      <ReturnMaterialRequestDialog
+        open={open === 'return'}
+        onClose={close('return')}
+        request={request}
+        unread={unread}
+        rereading={rereading}
+      />
+      <CancelMaterialRequestDialog
+        open={open === 'cancel' || open === 'withdraw'}
+        onClose={close(open === 'withdraw' ? 'withdraw' : 'cancel')}
+        request={request}
+        unread={unread}
+        rereading={rereading}
+        act={open === 'withdraw' ? 'withdraw' : 'cancel'}
+      />
     </PageContainer>
   );
 };

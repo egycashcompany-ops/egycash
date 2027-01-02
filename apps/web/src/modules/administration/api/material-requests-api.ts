@@ -1,7 +1,7 @@
 // The material requests' calls (ADR-013; P6 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/warehouses/material-requests/material-request.routes.ts` serves
-// for the register, the record, what awaits a decision, and the files of a draft (P6.W1a). The acts come
-// with their dialogs (P6.W1b), and the draft's create and edit with its editor (P6.W2).
+// for the register, the record, what awaits a decision, the files of a draft (P6.W1a), and the acts of a
+// request (P6.W1b). The draft's create and edit come with its editor (P6.W2).
 //
 // A write answers the request it wrote, with this reader's acts, so a screen that wrote it holds its new
 // version — except to a caller who may write and not read: the API answers 204 with no body, which these
@@ -10,9 +10,21 @@ import {
   type AdministrationMaterialRequestAwaitingDecisionDto,
   type AdministrationMaterialRequestDetailDto,
   type AdministrationMaterialRequestDto,
+  type CancelAdministrationMaterialRequest,
+  type DecideAdministrationMaterialRequest,
   type Paginated,
+  type ReturnAdministrationMaterialRequest,
+  type SubmitAdministrationMaterialRequest,
 } from '@ecms/contracts';
-import { buildQuery, del, fetchBlob, get, getPage, upload } from '../../../shared/lib/api-client';
+import {
+  buildQuery,
+  del,
+  fetchBlob,
+  get,
+  getPage,
+  post,
+  upload,
+} from '../../../shared/lib/api-client';
 import { type AdministrationListParams } from './catalog-api';
 
 /** One page of the register, newest first: the server's one order. */
@@ -37,6 +49,36 @@ export const listMaterialRequestsAwaitingDecision = (
 /** One request's record, with the acts this reader sees on it. */
 export const getMaterialRequest = (id: string): Promise<AdministrationMaterialRequestDetailDto> =>
   get<AdministrationMaterialRequestDetailDto>(`/administration/material-requests/${id}`);
+
+/** What an act answers: the request as it then is, or nothing to a caller who may not read it. */
+type Acted = Promise<AdministrationMaterialRequestDetailDto | undefined>;
+
+const act = (id: string, name: string, body: unknown): Acted =>
+  post<AdministrationMaterialRequestDetailDto | undefined>(
+    `/administration/material-requests/${id}/${name}`,
+    body,
+  );
+
+export const submitMaterialRequest = (
+  id: string,
+  body: SubmitAdministrationMaterialRequest,
+): Acted => act(id, 'submit', body);
+
+export const decideMaterialRequest = (
+  id: string,
+  body: DecideAdministrationMaterialRequest,
+): Acted => act(id, 'decide', body);
+
+export const returnMaterialRequest = (
+  id: string,
+  body: ReturnAdministrationMaterialRequest,
+): Acted => act(id, 'return', body);
+
+/** The cancel, or the requester's own withdrawal: the one route. */
+export const cancelMaterialRequest = (
+  id: string,
+  body: CancelAdministrationMaterialRequest,
+): Acted => act(id, 'cancel', body);
 
 /** What attaching a file sends: the file, what it is, and the version its reader was looking at. */
 export interface AddMaterialRequestAttachmentInput {

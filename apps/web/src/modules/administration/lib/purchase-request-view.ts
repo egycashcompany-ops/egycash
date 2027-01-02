@@ -126,43 +126,41 @@ export const REQUEST_RECORD_ACTS = [
 ] as const satisfies readonly AdministrationPurchaseRequestAction[];
 
 /** A listed act the record has a button for. */
-export type RequestAct = AdministrationAvailableActionDto & {
-  key: (typeof REQUEST_RECORD_ACTS)[number];
-};
+export type RequestAct<Key extends string = (typeof REQUEST_RECORD_ACTS)[number]> =
+  AdministrationAvailableActionDto & { key: Key };
 
 /** Where the record draws each listed act. */
-export interface RequestActs {
-  /** The header's buttons, in the order of `REQUEST_RECORD_ACTS`. */
-  header: RequestAct[];
+export interface RequestActs<Key extends string = RequestAct['key']> {
+  /** The header's buttons, in the order the record draws its acts. */
+  header: RequestAct<Key>[];
   /** The approval panel's buttons: the decision and the return while the panel offers them. */
-  panel: RequestAct[];
+  panel: RequestAct<Key>[];
 }
-
-const isRequestAct = (act: AdministrationAvailableActionDto): act is RequestAct =>
-  (REQUEST_RECORD_ACTS as readonly string[]).includes(act.key);
 
 /** Whether the approval panel draws its `actions`: only to a reader whose decision the chain takes. */
 export const panelOffers = (trail: ApprovalTrailDto | null): boolean =>
   trail !== null && (trail.viewerMayDecide || trail.viewerMayOverride);
 
 /**
- * The record's buttons, from what the server listed and nothing else. While the panel offers no act
- * (`panelOffers`), a listed decision or
- * return comes up to the header, so every listed act that has a button is drawn exactly once. A key that is not in
- * `REQUEST_RECORD_ACTS` is no act this screen has a dialog for, so it draws no button.
+ * A record's buttons, from what the server listed and nothing else: of the acts it `draws`, in their order, and
+ * a listed act with any other key has no button, for the record has no dialog for it. While the panel offers no
+ * act (`panelOffers`), a listed decision or return comes up to the header, so every listed act that has a button
+ * is drawn exactly once. A material request's record is drawn so too, by its own acts (P6.W1b).
  */
-export const requestActs = (
+export const actsDrawn = <Key extends string>(
   request: Pick<AdministrationPurchaseRequestDetailDto, 'availableActions' | 'approvalTrail'>,
-): RequestActs => {
+  draws: readonly Key[],
+): RequestActs<Key> => {
   const offers = panelOffers(request.approvalTrail);
   const cancelEnabled = request.availableActions.some((act) => act.key === 'cancel' && act.enabled);
-  const header: RequestAct[] = [];
-  const panel: RequestAct[] = [];
-  // In the contracts' order, whatever order the list came in: a screen shows the acts so.
-  const order = (key: RequestAct['key']): number => REQUEST_RECORD_ACTS.indexOf(key);
+  const header: RequestAct<Key>[] = [];
+  const panel: RequestAct<Key>[] = [];
+  const isDrawn = (act: AdministrationAvailableActionDto): act is RequestAct<Key> =>
+    (draws as readonly string[]).includes(act.key);
+  // In the record's order, whatever order the list came in: a screen shows the acts so.
   const listed = request.availableActions
-    .filter(isRequestAct)
-    .sort((a, b) => order(a.key) - order(b.key));
+    .filter(isDrawn)
+    .sort((a, b) => draws.indexOf(a.key) - draws.indexOf(b.key));
   for (const act of listed) {
     if (act.key === 'withdraw' && cancelEnabled) continue;
     if ((act.key === 'decide' || act.key === 'return') && offers) panel.push(act);
@@ -170,6 +168,11 @@ export const requestActs = (
   }
   return { header, panel };
 };
+
+/** A purchase request's. */
+export const requestActs = (
+  request: Pick<AdministrationPurchaseRequestDetailDto, 'availableActions' | 'approvalTrail'>,
+): RequestActs => actsDrawn(request, REQUEST_RECORD_ACTS);
 
 /**
  * Why the record no longer lists a cancel its dialog was refused for: something on the request is

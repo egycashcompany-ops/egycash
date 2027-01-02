@@ -10,6 +10,7 @@ import type * as ActDialogs from './act-dialogs';
 import { ErrorCodes } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { receiptDraft } from '../goods-receipt-fixtures';
+import { materialPending } from '../material-request-fixtures';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
 import { orderDetail } from '../purchase-order-fixtures';
 import { quotation as quotationOf, rfqComparison, rfqDetail, rfqDraft } from '../rfq-fixtures';
@@ -24,6 +25,12 @@ import {
 } from './CancelRemainderDialog';
 import { ClosePurchaseOrderDialog } from './ClosePurchaseOrderDialog';
 import { CancelGoodsReceiptDialog, PostGoodsReceiptDialog } from './GoodsReceiptActionDialogs';
+import {
+  CancelMaterialRequestDialog,
+  DecideMaterialRequestDialog,
+  ReturnMaterialRequestDialog,
+  SubmitMaterialRequestDialog,
+} from './MaterialRequestActionDialogs';
 import {
   CancelOpeningBalanceDialog,
   PostOpeningBalanceDialog,
@@ -99,6 +106,7 @@ const receipt = receiptDraft();
 const supplierReturn = returnDraft();
 const order = orderDetail();
 const request = purchaseRequestDetail();
+const material = materialPending();
 const rfq = rfqDetail();
 const quotation = quotationOf();
 /** Whose quotation it is: the reader knows each by its supplier. */
@@ -133,6 +141,19 @@ const DIALOGS = [
     'purchaseRequests',
     'cancel the rest',
     <CancelPurchaseRequestRemainderDialog {...read} request={request} />,
+  ],
+  ['materialRequests', 'submit', <SubmitMaterialRequestDialog {...read} request={material} />],
+  ['materialRequests', 'decide', <DecideMaterialRequestDialog {...read} request={material} />],
+  ['materialRequests', 'return', <ReturnMaterialRequestDialog {...read} request={material} />],
+  [
+    'materialRequests',
+    'cancel',
+    <CancelMaterialRequestDialog {...read} request={material} act="cancel" />,
+  ],
+  [
+    'materialRequests',
+    'withdraw',
+    <CancelMaterialRequestDialog {...read} request={material} act="withdraw" />,
   ],
   ['rfqs', 'issue', <IssueRfqDialog {...read} rfq={rfq} />],
   ['rfqs', 'close the bidding', <CloseRfqBiddingDialog {...read} rfq={rfq} />],
@@ -179,6 +200,7 @@ const DIALOGS = [
 const ABOUT = {
   purchaseOrders: order.number,
   purchaseRequests: request.number,
+  materialRequests: material.number,
   rfqs: rfq.number,
   // Over another page by then, a supplier alone would not say which RFQ's.
   quotations: `${quotation.rfqNumber ?? ''} — ${supplier}`,

@@ -11,6 +11,18 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: material requests, acted on.** P6.W1b of Phase 6
+  ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). The page that writes a request comes with the next
+  part, so the list stays empty until then.
+  - A request's page has the buttons its reader may press: submit, decide, return for amendment, cancel and withdraw.
+    One that is held says why under it. They ask what a purchase request's ask, in the same words.
+  - Whoever decides may cut a line there, or leave it out. A cut that the server refuses is said beside its line.
+  - A refusal says what to put right and at which item: an item that no warehouse keeps, one retired or counted in
+    another unit since, a warehouse that is retired or is not in the request's branch, or a department with no approval
+    chain for its material requests.
+  - A cancel that came too late says so, and says when it is because something of the request was issued.
+  - In Arabic, a purchase request now calls its approval «مسار الموافقة» and each part of it «خطوة», as the later
+    documents and the page that sets them do.
 - **Administrative Affairs: material requests, on screen.** P6.W1a of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). They are read here; writing one and deciding it
   come with the next parts, so the list stays empty until then.

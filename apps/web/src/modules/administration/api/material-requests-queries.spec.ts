@@ -1,12 +1,12 @@
 // How the material requests' hooks read and write (P6 plan §4.1, §9.4; P6.W1a): each list asked for as the
 // page hands it, and kept while the next is read; the record asking again while a file of it is being
-// scanned, for no signal says that a scan has answered; and a draft's files sent and taken off by the
-// version their reader saw. What a write re-reads after its answer is in `administration-keys.spec.ts` and
+// scanned, for no signal says that a scan has answered; a draft's files sent and taken off by the version
+// their reader saw; and each act sent to its own route (P6.W1b). What a write re-reads after its answer is in `administration-keys.spec.ts` and
 // `act-rereads.spec.ts`. The specs have no DOM, so each hook is called for the options it hands the query
 // or the mutation, over an api client that is watched.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as clientModule from '../../../shared/lib/api-client';
-import { del, fetchBlob, get, getPage, upload } from '../../../shared/lib/api-client';
+import { del, fetchBlob, get, getPage, post, upload } from '../../../shared/lib/api-client';
 import { materialAwaiting, materialDraft, materialRow } from '../material-request-fixtures';
 import { requestFile } from '../purchase-request-fixtures';
 import { pageOf } from '../screen-fixtures';
@@ -18,10 +18,14 @@ import {
 import { fetchMaterialRequestAttachment } from './material-requests-api';
 import {
   useAddMaterialRequestAttachment,
+  useCancelMaterialRequest,
+  useDecideMaterialRequest,
   useMaterialRequest,
   useMaterialRequests,
   useMaterialRequestsAwaitingDecision,
   useRemoveMaterialRequestAttachment,
+  useReturnMaterialRequest,
+  useSubmitMaterialRequest,
 } from './material-requests-queries';
 
 vi.mock('@tanstack/react-query', async (original) => ({
@@ -36,6 +40,7 @@ vi.mock('../../../shared/lib/api-client', async (original) => ({
   fetchBlob: vi.fn(),
   get: vi.fn(),
   getPage: vi.fn(),
+  post: vi.fn(),
   upload: vi.fn(),
 }));
 
@@ -54,7 +59,7 @@ const optionsOf = (hook: unknown): ReadOptions => hook as ReadOptions;
 const START = Date.parse('2027-01-03T09:00:00.000Z');
 
 beforeEach(() => {
-  for (const call of [del, fetchBlob, get, getPage, upload]) vi.mocked(call).mockReset();
+  for (const call of [del, fetchBlob, get, getPage, post, upload]) vi.mocked(call).mockReset();
   vi.useFakeTimers();
   vi.setSystemTime(START);
 });
@@ -132,10 +137,31 @@ describe('the record', () => {
   });
 });
 
-describe('a draft’s files', () => {
-  const press = (hook: () => unknown, input: unknown): Promise<unknown> =>
-    (hook() as { mutationFn: (input: unknown) => Promise<unknown> }).mutationFn(input);
+const press = (hook: () => unknown, input: unknown): Promise<unknown> =>
+  (hook() as { mutationFn: (input: unknown) => Promise<unknown> }).mutationFn(input);
 
+describe('an act', () => {
+  it.each([
+    ['submit', useSubmitMaterialRequest, { version: 3 }],
+    ['decide', useDecideMaterialRequest, { version: 3, decision: 'rejected', comment: 'لا حاجة' }],
+    ['return', useReturnMaterialRequest, { version: 3, reason: 'راجعوا الكمية' }],
+    ['cancel', useCancelMaterialRequest, { version: 3, reason: 'لم يعد مطلوبًا' }],
+  ] as const)(
+    'goes to its own route, and may be answered nothing: %s',
+    async (name, hook, body) => {
+      vi.mocked(post).mockResolvedValueOnce(materialDraft()).mockResolvedValueOnce(undefined);
+      await expect(press(hook, { id: 'mr-2', body })).resolves.toEqual(materialDraft());
+      expect(post).toHaveBeenCalledExactlyOnceWith(
+        `/administration/material-requests/mr-2/${name}`,
+        body,
+      );
+      // Whoever may do it and not read it.
+      await expect(press(hook, { id: 'mr-2', body })).resolves.toBeUndefined();
+    },
+  );
+});
+
+describe('a draft’s files', () => {
   it('one is attached beside what it is and the version of its draft', async () => {
     const file = new File(['%PDF'], 'list.pdf', { type: 'application/pdf' });
     vi.mocked(upload).mockResolvedValueOnce(materialDraft()).mockResolvedValueOnce(undefined);

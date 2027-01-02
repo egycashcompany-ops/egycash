@@ -287,7 +287,8 @@ const CUT_DETAIL = /^cuts\.(\d+)\.(qty|lineId)$/u;
 const ORDERED_DETAIL = /^lines\.\d+\.orderedQty$/u;
 const RFQ_DETAIL = /^rfqs\.([0-9a-f]{24})$/u;
 
-const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWord | null => {
+/** One detail of a request's refusal in this module's words, with its place, or null for none of them. */
+export const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWord | null => {
   const field = detail.field ?? '';
   const line = LINE_DETAIL.exec(field);
   const linePlace =
@@ -1685,7 +1686,7 @@ export const adjustmentRefusalAt = (
   words.find((word) => word.place !== null && sameAdjustmentPlace(word.place, place));
 
 /** What the alert of a stock document's refusal is told by the screen that shows it. */
-interface StockAlertOptions<Place> {
+export interface StockAlertOptions<Place> {
   /** Which places the screen draws beside a box; none when it draws none. */
   shown?: (place: Place) => boolean;
   /** The item of the line at an index, for a screen that numbers no line; without it, its number. */
@@ -1696,7 +1697,7 @@ interface StockAlertOptions<Place> {
  * The alert's sentence for a stock document's refusal: the details the screen shows beside no box, each
  * once, in the order sent and on a line of its own; else the code's own.
  */
-const stockRefusalAlert = <Place extends object, Word extends { place: Place | null }>(
+export const stockRefusalAlert = <Place extends object, Word extends { place: Place | null }>(
   error: unknown,
   words: readonly Word[],
   sentenceOf: (word: Word) => string,

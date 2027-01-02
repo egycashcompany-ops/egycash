@@ -14,7 +14,13 @@
 // WHOEVER HOLDS `.approve` ALONE JOINS NO ROOM (P6 plan §9.3), so no signal reaches them: what awaits
 // their decision and the record they decide on are read again on the return to the tab.
 import { useQuery } from '@tanstack/react-query';
-import { ErrorCodes } from '@ecms/contracts';
+import {
+  ErrorCodes,
+  type CancelAdministrationMaterialRequest,
+  type DecideAdministrationMaterialRequest,
+  type ReturnAdministrationMaterialRequest,
+  type SubmitAdministrationMaterialRequest,
+} from '@ecms/contracts';
 import {
   administrationKeys,
   materialRequestKey,
@@ -71,6 +77,55 @@ export const MATERIAL_REQUEST_ACT_REREADS = [
   ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
   ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
 ] as const;
+
+/**
+ * The same, and what can refuse a draft for what it asks: an item or its store since. The record, read again,
+ * marks a line whose item was retired or is counted in another unit.
+ */
+export const MATERIAL_REQUEST_JUDGED_REREADS = [
+  ...MATERIAL_REQUEST_ACT_REREADS,
+  ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+  ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+  ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
+] as const;
+
+/** The same, and what ends a cancel with no version moved: something of it was issued, or a round was decided. */
+export const MATERIAL_REQUEST_CANCEL_REREADS = [
+  ...MATERIAL_REQUEST_ACT_REREADS,
+  ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+] as const;
+
+export const useSubmitMaterialRequest = () =>
+  useAdministrationAct(
+    ({ id, body }: { id: string; body: SubmitAdministrationMaterialRequest }) =>
+      api.submitMaterialRequest(id, body),
+    MATERIAL_REQUEST_SUBTREES,
+    MATERIAL_REQUEST_JUDGED_REREADS,
+  );
+
+export const useDecideMaterialRequest = () =>
+  useAdministrationAct(
+    ({ id, body }: { id: string; body: DecideAdministrationMaterialRequest }) =>
+      api.decideMaterialRequest(id, body),
+    MATERIAL_REQUEST_SUBTREES,
+    MATERIAL_REQUEST_ACT_REREADS,
+  );
+
+export const useReturnMaterialRequest = () =>
+  useAdministrationAct(
+    ({ id, body }: { id: string; body: ReturnAdministrationMaterialRequest }) =>
+      api.returnMaterialRequest(id, body),
+    MATERIAL_REQUEST_SUBTREES,
+    MATERIAL_REQUEST_ACT_REREADS,
+  );
+
+export const useCancelMaterialRequest = () =>
+  useAdministrationAct(
+    ({ id, body }: { id: string; body: CancelAdministrationMaterialRequest }) =>
+      api.cancelMaterialRequest(id, body),
+    MATERIAL_REQUEST_SUBTREES,
+    MATERIAL_REQUEST_CANCEL_REREADS,
+  );
 
 export const useAddMaterialRequestAttachment = () =>
   useAdministrationAct(

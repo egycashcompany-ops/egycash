@@ -930,7 +930,7 @@ describe('the act dialogs', () => {
     expect(DIALOGS).toContain('{approving && request.lines.length > 0 && (');
     // What is sent is the library's, held to the contracts there (lib/purchase-request-form.spec).
     expect(DIALOGS).toContain('const body = decisionBody(decision, comment, request, cuts);');
-    expect(DIALOGS).toContain('await decide.mutateAsync({ id: request.id, body });');
+    expect(DIALOGS).toContain('await write.mutateAsync({ id: request.id, body });');
     // A rejection asks its reason; cuts that would leave nothing hold the confirm and say why.
     expect(DIALOGS).toContain(
       "...(rejecting\n        ? [{ key: 'comment', label: t(`${P}.fields.rejectionReason`), ok: comment.trim() !== '' }]",
@@ -1027,8 +1027,8 @@ describe('the act dialogs', () => {
       ),
     ).toHaveLength(3);
     // A cancel says an order holds it, where that is why (`cancelGoneFor`; P4.3).
-    expect(DIALOGS).toContain(
-      'useClosedWhenActGone(open, failure, request, act, gone, onClose, sayGoneOrDone);',
+    expect(DIALOGS.replace(/\s+/gu, '')).toContain(
+      'useClosedWhenActGone(open,failure,request,act,gone(failure,locale,t),onClose,sayGoneOrDone,);',
     );
     // The sentence says the page now shows where the request stands — no «reload» left to do.
     expect(ar(`${P}.refusals.moved`)).not.toContain('تحميل');

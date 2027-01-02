@@ -1,21 +1,27 @@
-// One material request's record, proven against what it renders (P6 plan §9.4; P6.W1a): its number, or the
+// One material request's record, proven against what it renders (P6 plan §9.4; P6.W1a, P6.W1b): its number, or the
 // words of one without, as the title under the module and the register; who asks, of which store, and each
 // step it went through, a cancel of the system's own among them; each line, with what was lowered of it
 // and, once it is approved, what the store gave and has still to give; its files; the chain and the earlier
-// rounds; a returned draft's notice; and a record that outlives a re-read which failed, says so with a
-// retry, and goes once one is refused.
+// rounds; a returned draft's notice; each act the server listed, and the dialog its button opens; and a record
+// that outlives a re-read which failed, says so with a retry, and goes once one is refused. What an act's
+// dialog asks and sends is `material-request-action-dialogs.spec.tsx`'s.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page: what each part was handed is read,
-// and a case runs what a press would run.
+// and a case runs what a press would run. React's `useState` is replaced by one that keeps which dialog is
+// open in `state.open`, and the buttons and the dialogs are watched.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
+import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as QueriesModule from '../api/material-requests-queries';
 import type * as FilesModule from '../components/DocumentAttachments';
+import type * as DialogsModule from '../components/MaterialRequestActionDialogs';
 import type * as ErrorModule from '../components/RecordErrorState';
 import {
+  ADMINISTRATION_MATERIAL_REQUEST_ACTIONS,
   ADMINISTRATION_MATERIAL_REQUEST_STATUSES,
   ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB,
   ADMINISTRATION_REQUEST_ATTACHMENT_MIMES,
@@ -32,6 +38,12 @@ import { materialRequestKey } from '../api/administration-keys';
 import * as requestsApi from '../api/material-requests-api';
 import { useMaterialRequest } from '../api/material-requests-queries';
 import { DocumentAttachments } from '../components/DocumentAttachments';
+import {
+  CancelMaterialRequestDialog,
+  DecideMaterialRequestDialog,
+  ReturnMaterialRequestDialog,
+  SubmitMaterialRequestDialog,
+} from '../components/MaterialRequestActionDialogs';
 import { RecordErrorState } from '../components/RecordErrorState';
 import { PURCHASE_REQUEST_STATUS_TONE, formatYmd } from '../lib/purchase-request-view';
 import {
@@ -49,9 +61,56 @@ import { ar, headings, renderScreen, rowOf, text, withBranchChosen } from '../sc
 import { MaterialRequestDetailPage } from './MaterialRequestDetailPage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
+vi.mock('react-dom', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('react-dom');
+  return { ...actual, createPortal: (node: unknown) => node };
+});
+const state = vi.hoisted(() => ({
+  /** Which act's dialog the page holds open. */
+  open: null as string | null,
+  /** The page's own `useState(null)` is the first of a drawing. */
+  asked: false,
+}));
+/** The buttons as the last drawing drew them. */
+const page = vi.hoisted(() => ({ buttons: [] as Record<string, unknown>[] }));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    useState: (initial: unknown) => {
+      if (initial !== null || state.asked) return actual.useState(initial);
+      state.asked = true;
+      return [
+        state.open,
+        (next: string | null | ((was: string | null) => string | null)) =>
+          (state.open = typeof next === 'function' ? next(state.open) : next),
+      ];
+    },
+  };
+});
+vi.mock('../../../shared/ui/Button', async (importOriginal) => {
+  const actual = await importOriginal<typeof ButtonModule>();
+  return {
+    ...actual,
+    Button: (props: Parameters<typeof actual.Button>[0]) => {
+      page.buttons.push({ ...props });
+      return actual.Button(props);
+    },
+  };
+});
 vi.mock('../components/DocumentAttachments', async (importOriginal) => {
   const actual = await importOriginal<typeof FilesModule>();
   return { ...actual, DocumentAttachments: vi.fn(actual.DocumentAttachments) };
+});
+vi.mock('../components/MaterialRequestActionDialogs', async (importOriginal) => {
+  const actual = await importOriginal<typeof DialogsModule>();
+  return {
+    ...actual,
+    CancelMaterialRequestDialog: vi.fn(actual.CancelMaterialRequestDialog),
+    DecideMaterialRequestDialog: vi.fn(actual.DecideMaterialRequestDialog),
+    ReturnMaterialRequestDialog: vi.fn(actual.ReturnMaterialRequestDialog),
+    SubmitMaterialRequestDialog: vi.fn(actual.SubmitMaterialRequestDialog),
+  };
 });
 vi.mock('../components/RecordErrorState', async (importOriginal) => {
   const actual = await importOriginal<typeof ErrorModule>();
@@ -78,6 +137,7 @@ const VIEW = 'administrationMaterialRequest.view';
 const CREATE = 'administrationMaterialRequest.create';
 const UPDATE = 'administrationMaterialRequest.update';
 const APPROVE = 'administrationMaterialRequest.approve';
+const CANCEL = 'administrationMaterialRequest.cancel';
 const P = 'administration.materialRequests';
 /** What any request is called by. */
 const ANY = 'administration.purchaseRequests';
@@ -115,6 +175,8 @@ const render = (
     rereading?: boolean;
   } = {},
 ): string => {
+  state.asked = false;
+  page.buttons = [];
   const key = materialRequestKey('mr-1');
   return renderScreen({
     element: <MaterialRequestDetailPage />,
@@ -147,6 +209,7 @@ const title = (html: string): string => text(/<h1[^>]*>([\s\S]*?)<\/h1>/u.exec(h
 const day = (at: string): string => formatDate(at, 'ar');
 
 beforeEach(() => {
+  state.open = null;
   vi.clearAllMocks();
 });
 
@@ -189,16 +252,6 @@ describe('the request’s record', () => {
   it('is mounted afresh for each request, and stays within a phone', () => {
     expect(SOURCE).toContain('return <MaterialRequestRecord key={id} id={id} />;');
     expect(SOURCE).toContain('<div className="grid grid-cols-1 gap-4 lg:grid-cols-3">');
-  });
-
-  it('offers no act yet, whatever the server lists', () => {
-    // Its dialogs come with P6.W1b, its editor with P6.W2: a button before them would lead nowhere.
-    const html = render(materialPending({ availableActions: [act('decide', APPROVE)] }), [
-      VIEW,
-      APPROVE,
-    ]);
-    expect(headerOf(html)).not.toContain('<button');
-    expect(SOURCE).not.toMatch(/availableActions|Dialog\b/u);
   });
 
   it('says in the shared panel that it could not be read, with a retry, or is out of reach', async () => {
@@ -551,5 +604,146 @@ describe('its files', () => {
     expect(success).toHaveBeenLastCalledWith('the outcome', ar(`${ANY}.outcomes.gone`));
     onScanPending();
     await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('mr-1'));
+  });
+});
+
+describe('its acts', () => {
+  const ALL = ADMINISTRATION_MATERIAL_REQUEST_ACTIONS.map((key) => act(key, CREATE));
+  const DIALOGS = {
+    submit: SubmitMaterialRequestDialog,
+    decide: DecideMaterialRequestDialog,
+    return: ReturnMaterialRequestDialog,
+    cancel: CancelMaterialRequestDialog,
+  } as const;
+  /** The acts drawn in one place: the header, or the approval panel. */
+  const actsIn = (html: string): string[] =>
+    [...html.matchAll(/<button[^>]*data-material-act="([a-zA-Z]+)"[^>]*>/gu)].map(
+      (m) => `${m[1] ?? ''}:${m[0].includes('disabled=""') ? 'off' : 'on'}`,
+    );
+  const reasonsIn = (html: string): string[] =>
+    [...html.matchAll(/data-act-reason=""[^>]*>([^<]*)</gu)].map((m) => m[1] ?? '');
+  /** The approval panel: what follows its title, as far as the next card's. */
+  const panelOf = (html: string): string =>
+    html.split(`>${ar('approvals.title')}</h3>`)[1]?.split('</h3>')[0] ?? '';
+  const buttonOf = (key: string): Record<string, unknown> => {
+    const button = page.buttons.find((props) => props['data-material-act'] === key);
+    if (button === undefined) throw new Error(`no button «${key}»`);
+    return button;
+  };
+
+  it('are those the server listed, whatever the status, but for the edit, which has no editor yet', () => {
+    const listed = [...ALL].reverse().concat(act('issue', CREATE));
+    for (const status of ADMINISTRATION_MATERIAL_REQUEST_STATUSES) {
+      const html = render(materialDetail({ status, availableActions: listed }), [VIEW, CREATE]);
+      // Whoever may cancel it withdraws nothing beside that.
+      expect(actsIn(html), status).toEqual(['submit:on', 'decide:on', 'return:on', 'cancel:on']);
+      expect(actsIn(render(materialDetail({ status, availableActions: [] }))), status).toEqual([]);
+    }
+    for (const [key, variant] of [
+      ['submit', 'primary'],
+      ['decide', 'primary'],
+      ['return', 'secondary'],
+      ['cancel', 'secondary'],
+    ] as const) {
+      render(materialDraft({ availableActions: ALL }));
+      expect(buttonOf(key), key).toMatchObject({ variant, children: ar(`${ANY}.acts.${key}`) });
+    }
+  });
+
+  it('stand in the approval panel for the decision and the return, while it offers them', () => {
+    const availableActions = [
+      act('decide', APPROVE),
+      act('return', APPROVE),
+      act('cancel', CANCEL),
+    ];
+    const offered = render(materialPending({ availableActions }), [VIEW, APPROVE]);
+    expect(actsIn(headerOf(offered))).toEqual(['cancel:on']);
+    expect(actsIn(panelOf(offered))).toEqual(['decide:on', 'return:on']);
+    expect(actsIn(offered)).toHaveLength(3);
+    // The panel takes no decision from this reader: the header draws both.
+    const approvalTrail = materialTrail({ viewerMayDecide: false });
+    const barred = render(materialPending({ availableActions, approvalTrail }), [VIEW, APPROVE]);
+    expect(actsIn(headerOf(barred))).toEqual(['decide:on', 'return:on', 'cancel:on']);
+    expect(actsIn(barred)).toHaveLength(3);
+  });
+
+  it('say why they are held in words under their buttons, each reason once', () => {
+    const why = (reason: string): string => ar(`${ANY}.reasons.${reason}`);
+    const held = render(
+      materialPending({
+        availableActions: [
+          act('decide', APPROVE, 'separationOfDuties'),
+          act('return', APPROVE, 'separationOfDuties'),
+          act('withdraw', CREATE, 'decided'),
+        ],
+      }),
+      [VIEW, APPROVE],
+    );
+    expect(actsIn(held).sort()).toEqual(['decide:off', 'return:off', 'withdraw:off']);
+    expect(reasonsIn(headerOf(held))).toEqual([why('decided')]);
+    expect(reasonsIn(panelOf(held))).toEqual([why('separationOfDuties')]);
+    expect(held).toContain(`title="${why('decided')}"`);
+    // One that may be done says nothing.
+    expect(
+      reasonsIn(render(materialPending({ availableActions: [act('decide', APPROVE)] }))),
+    ).toEqual([]);
+  });
+
+  it('open their dialog on the live record, and close it alone', () => {
+    const request = materialDetail({ availableActions: ALL });
+    for (const [key, Dialog] of Object.entries(DIALOGS)) {
+      const dialog = vi.mocked(Dialog as typeof SubmitMaterialRequestDialog);
+      render(request);
+      expect(dialog.mock.lastCall?.[0].open, key).toBe(false);
+      (buttonOf(key).onClick as () => void)();
+      expect(render(request), key).toContain('role="dialog"');
+      expect(dialog.mock.lastCall?.[0], key).toMatchObject({ open: true, request });
+      const close = dialog.mock.lastCall?.[0].onClose;
+      close?.();
+      expect(state.open, key).toBeNull();
+      // An answer that comes once it was closed leaves alone the one opened since.
+      state.open = 'another';
+      close?.();
+      expect(state.open, key).toBe('another');
+      state.open = null;
+    }
+  });
+
+  it('give the requester’s withdrawal the cancel’s dialog, by its own word', () => {
+    const request = materialPending({ availableActions: [act('withdraw', CREATE)] });
+    const dialog = vi.mocked(CancelMaterialRequestDialog);
+    render(request, [VIEW, CREATE]);
+    expect(dialog.mock.lastCall?.[0]).toMatchObject({ open: false, act: 'cancel' });
+    (buttonOf('withdraw').onClick as () => void)();
+    render(request, [VIEW, CREATE]);
+    expect(dialog.mock.lastCall?.[0]).toMatchObject({ open: true, act: 'withdraw' });
+    dialog.mock.lastCall?.[0].onClose();
+    expect(state.open).toBeNull();
+  });
+
+  it('are told how the record was last read: failed, being read, or waiting for the connection', () => {
+    const told = (): unknown[] =>
+      [...Object.values(DIALOGS), DocumentAttachments].map((watched) => {
+        const props = vi.mocked(watched as typeof SubmitMaterialRequestDialog).mock.lastCall?.[0];
+        return { unread: props?.unread, rereading: props?.rereading };
+      });
+    const all = (read: unknown): unknown[] => Array.from({ length: 5 }, () => read);
+    render(materialPending());
+    expect(told()).toEqual(all({ unread: false, rereading: false }));
+    render(materialPending(), [VIEW], { failure: new ApiError(ErrorCodes.INTERNAL, 'x', 503) });
+    expect(told()).toEqual(all({ unread: true, rereading: false }));
+    render(materialPending(), [VIEW], { rereading: true });
+    expect(told()).toEqual(all({ unread: false, rereading: true }));
+    // The connection dropped with the answer: the re-read is held until it is back, and read nothing.
+    vi.mocked(useMaterialRequest).mockReturnValueOnce({
+      data: materialPending(),
+      isPending: false,
+      isFetching: false,
+      isPaused: true,
+      error: null,
+      refetch: vi.fn(),
+    } as never);
+    render(materialPending());
+    expect(told()).toEqual(all({ unread: false, rereading: true }));
   });
 });

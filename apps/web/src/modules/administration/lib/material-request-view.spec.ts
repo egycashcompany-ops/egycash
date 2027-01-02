@@ -1,12 +1,19 @@
-// How the material requests' screens read one (P6 plan §9.4; P6.W1a): when what was issued of it is said,
-// and what its store has still to give of a line.
+// How the material requests' screens read one (P6 plan §9.4; P6.W1a, P6.W1b): when what was issued of it is
+// said, what its store has still to give of a line, which acts its record draws, and why one of them is gone.
 import { describe, expect, it } from 'vitest';
 import {
+  ADMINISTRATION_MATERIAL_REQUEST_ACTIONS,
   ADMINISTRATION_MATERIAL_REQUEST_ISSUE_STATUSES,
   ADMINISTRATION_MATERIAL_REQUEST_STATUSES,
 } from '@ecms/contracts';
 import { materialLine, materialUntouched } from '../material-request-fixtures';
-import { issueStatusKey, leftToIssue, showsIssue } from './material-request-view';
+import {
+  MATERIAL_RECORD_ACTS,
+  issueStatusKey,
+  leftToIssue,
+  materialCancelGoneKey,
+  showsIssue,
+} from './material-request-view';
 
 describe('what was issued of a request', () => {
   it('is said of one approved or closed, and of no other', () => {
@@ -27,5 +34,25 @@ describe('what is left of a line', () => {
     expect(leftToIssue(materialLine())).toBe(5);
     expect(leftToIssue(materialUntouched())).toBe(5);
     expect(leftToIssue(materialLine({ qty: 10, cancelledQty: 3, issuedQty: 7 }))).toBe(0);
+  });
+});
+
+describe('its acts', () => {
+  it('are the contracts’, in their order, but for the edit, which has no editor yet (P6.W2)', () => {
+    expect(MATERIAL_RECORD_ACTS).toEqual(
+      ADMINISTRATION_MATERIAL_REQUEST_ACTIONS.filter((act) => act !== 'edit'),
+    );
+  });
+
+  it('say of a cancel that is gone that something was issued, where that is why, else that it moved', () => {
+    const ISSUED = 'administration.materialRequests.refusals.issued';
+    const MOVED = 'administration.purchaseRequests.refusals.moved';
+    const given = { status: 'approved' as const, lines: [materialUntouched(), materialLine()] };
+    expect(materialCancelGoneKey(given, 'cancel')).toBe(ISSUED);
+    // The issue that gave out all that was left closed it.
+    expect(materialCancelGoneKey({ ...given, status: 'closed' }, 'cancel')).toBe(ISSUED);
+    expect(materialCancelGoneKey({ ...given, lines: [materialUntouched()] }, 'cancel')).toBe(MOVED);
+    expect(materialCancelGoneKey({ ...given, status: 'cancelled' }, 'cancel')).toBe(MOVED);
+    expect(materialCancelGoneKey(given, 'withdraw')).toBe(MOVED);
   });
 });

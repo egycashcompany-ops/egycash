@@ -3,6 +3,8 @@
 // document's (`PurchaseRequestStatusBadge`, `unnumberedKey`); what is its own is how much the store gave.
 import {
   MR_SAYS_ISSUE,
+  type AdministrationMaterialRequestAction,
+  type AdministrationMaterialRequestDetailDto,
   type AdministrationMaterialRequestDto,
   type AdministrationMaterialRequestIssueStatus,
   type AdministrationMaterialRequestLineDto,
@@ -23,3 +25,28 @@ export const leftToIssue = ({
   issuedQty,
 }: Pick<AdministrationMaterialRequestLineDto, 'cancelledQty' | 'issuedQty' | 'qty'>): number =>
   qty - cancelledQty - issuedQty;
+
+/**
+ * The acts the record draws, in the contracts' order. Its edit is listed too, and has no button before there is
+ * an editor for it to open (P6.W2).
+ */
+export const MATERIAL_RECORD_ACTS = [
+  'submit',
+  'decide',
+  'return',
+  'cancel',
+  'withdraw',
+] as const satisfies readonly AdministrationMaterialRequestAction[];
+
+/**
+ * Why the record no longer lists a cancel its dialog was refused for: something of it was given out since,
+ * and all of it where that closed the request; or it moved in some other way. A withdrawal ends with the
+ * round's first decision, long before an issue.
+ */
+export const materialCancelGoneKey = (
+  { status, lines }: Pick<AdministrationMaterialRequestDetailDto, 'lines' | 'status'>,
+  act: 'cancel' | 'withdraw',
+): string =>
+  act === 'cancel' && showsIssue({ status }) && lines.some(({ issuedQty }) => issuedQty > 0)
+    ? 'administration.materialRequests.refusals.issued'
+    : 'administration.purchaseRequests.refusals.moved';

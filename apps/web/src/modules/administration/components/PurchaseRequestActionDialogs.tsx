@@ -25,17 +25,27 @@
 // the request is out of reach — a toast's title and its description, never one title: the title is
 // cut to one line. Nothing is read from the answer, and the record's own re-read shows the rest.
 //
+// A MATERIAL REQUEST'S ACTS ARE THESE DIALOGS TOO (P6.W1b), for what they ask and say names neither kind of
+// request. Each is written once over what both records carry (`ActedRequest`), and handed by its kind what
+// they do not share: the write, for each has its own routes, and the words of a refusal
+// (`MaterialRequestActionDialogs.tsx` hands a material request's).
+//
 // WHAT EVERY ACT'S DIALOG SHARES — a refusal said in the dialog, the wait for the re-read, and the
 // dialog closed once its act is gone — is `components/act-dialogs.ts`, for the RFQ's dialogs too
 // (P3.W1). What a decision asks is `DecideFields.tsx`, an order's too, and the cancel of what is left
 // to buy is `CancelRemainderDialog.tsx`, beside an order's (P4.W3).
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   PO_COUNTS_AS_ORDERED,
   type AdministrationPurchaseRequestDetailDto,
+  type AdministrationPurchaseRequestLineDto,
   type ApprovalDecision,
+  type CancelAdministrationPurchaseRequest,
+  type DecideAdministrationPurchaseRequest,
   type Locale,
+  type ReturnAdministrationPurchaseRequest,
+  type SubmitAdministrationPurchaseRequest,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
@@ -88,22 +98,59 @@ const P = 'administration.purchaseRequests';
 
 type Translate = ReturnType<typeof useT>;
 
-export interface PurchaseRequestActDialogProps {
+/** What these dialogs read of a request, of either kind. */
+export type ActedRequest = Pick<
+  AdministrationPurchaseRequestDetailDto,
+  'availableActions' | 'id' | 'number' | 'status' | 'version'
+> & {
+  lines: readonly Pick<
+    AdministrationPurchaseRequestLineDto,
+    'cancelledQty' | 'itemCode' | 'itemName' | 'lineId' | 'qty' | 'unitName'
+  >[];
+};
+
+export interface RequestActDialogProps<R extends ActedRequest> {
   open: boolean;
   onClose: () => void;
   /** The record as it is now — re-read after a stale press, so the next one carries its version. */
-  request: AdministrationPurchaseRequestDetailDto;
+  request: R;
   /** The record's last read failed: a moved version is not said to be on the page. */
   unread: boolean;
   /** The record is being read: what the page shows of a moved version is not known yet. */
   rereading: boolean;
 }
 
-/** A refused press: what refused it, and the record it was made on. */
-interface RefusedPress {
+export type PurchaseRequestActDialogProps =
+  RequestActDialogProps<AdministrationPurchaseRequestDetailDto>;
+
+/** A refused press: what refused it, and the record it was made on, whose lines the refusal numbers. */
+export interface RefusedPress<R extends ActedRequest> {
   error: unknown;
-  request: Pick<AdministrationPurchaseRequestDetailDto, 'version'>;
+  request: R;
 }
+
+/** What one kind of request hands a dialog that both share: its own write, and its refusals' words. */
+export interface RequestKind<R extends ActedRequest, Body = unknown> {
+  write: {
+    mutateAsync: (input: { id: string; body: Body }) => Promise<unknown>;
+    isPending: boolean;
+  };
+  /** Why a press was refused. `shown` says which places the dialog words beside their own box. */
+  refusal: (
+    refused: RefusedPress<R>,
+    locale: Locale,
+    t: Translate,
+    shown?: (place: { line: number } | { cut: number }) => boolean,
+  ) => string;
+}
+
+/** A purchase request's, in the alert's plain words. */
+const purchaseRefusal: RequestKind<AdministrationPurchaseRequestDetailDto, unknown>['refusal'] = (
+  { error },
+  locale,
+  t,
+  shown,
+) => requestRefusalAlert(error, locale, t, shown);
 
 /**
  * What a press refused for a moved version says: whether the page shows the request as it now is, or,
@@ -112,17 +159,22 @@ interface RefusedPress {
 const staleWords = (unread: boolean, t: Translate): string =>
   t(`${P}.refusals.${unread ? 'staleUnread' : 'stale'}`);
 
-/** The alert's sentence for a refused press, or nothing before one. */
-const requestAlert = (
-  failure: RefusedPress | null,
+/**
+ * The alert's sentence for a refused press, or nothing before one. `request` is the record as it is now: a
+ * moved version is said of it, and never that it was read again where that failed.
+ */
+const requestAlert = <R extends ActedRequest>(
+  failure: RefusedPress<R> | null,
   unread: boolean,
-  locale: Locale,
+  request: R,
   t: Translate,
-  shown?: (place: { line: number } | { cut: number }) => boolean,
+  say: (refused: RefusedPress<R>) => string,
 ): string | null =>
-  alertOf(failure?.error ?? null, staleWords(unread, t), (error) =>
-    requestRefusalAlert(error, locale, t, shown),
-  );
+  failure === null
+    ? null
+    : alertOf(failure.error, staleWords(rereadFailed(unread, failure.request, request), t), () =>
+        say(failure),
+      );
 
 /**
  * The cancel's refusal as the alert draws it (P3 plan §9.4): each sentence in its own words, and an
@@ -188,21 +240,23 @@ export const sayRequestOutcome = (t: Translate, outcome: string, answered: unkno
 
 // ── The submission (design §5.4 row 2) ─────────────────────────────────────
 
-export const SubmitPurchaseRequestDialog = ({
+export const SubmitRequestDialog = <R extends ActedRequest>({
   open,
   onClose,
   request,
   unread,
   rereading,
-}: PurchaseRequestActDialogProps): JSX.Element => {
+  write,
+  refusal,
+}: RequestActDialogProps<R> & RequestKind<R, SubmitAdministrationPurchaseRequest>): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const submit = useSubmitPurchaseRequest();
   const title = t(`${P}.dialogs.submit.title`);
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+  const say = (refused: RefusedPress<R>): string => refusal(refused, locale, t);
+  const [failure, setFailure] = useRefusedPress<RefusedPress<R>>(
     open,
     { act: title, of: request.number },
-    ({ error }) => requestRefusalAlert(error, locale, t),
+    say,
   );
   const required = useRequiredFields([], open);
   useClosedWhenActGone(
@@ -219,7 +273,7 @@ export const SubmitPurchaseRequestDialog = ({
   const save = async (): Promise<void> => {
     setFailure(null);
     try {
-      await submit.mutateAsync({ id: request.id, body: submitBody(request) });
+      await write.mutateAsync({ id: request.id, body: submitBody(request) });
       toast.success(t(`${P}.outcomes.submitted`));
       onClose();
     } catch (error) {
@@ -234,12 +288,8 @@ export const SubmitPurchaseRequestDialog = ({
       title={title}
       required={required}
       onSave={save}
-      busy={submit.isPending || waits}
-      error={
-        waits
-          ? null
-          : requestAlert(failure, rereadFailed(unread, failure?.request, request), locale, t)
-      }
+      busy={write.isPending || waits}
+      error={waits ? null : requestAlert(failure, unread, request, t, say)}
       saveLabel={t(`${P}.dialogs.submit.confirm`)}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -249,18 +299,24 @@ export const SubmitPurchaseRequestDialog = ({
   );
 };
 
+export const SubmitPurchaseRequestDialog = (props: PurchaseRequestActDialogProps): JSX.Element => {
+  const write = useSubmitPurchaseRequest();
+  return <SubmitRequestDialog {...props} write={write} refusal={purchaseRefusal} />;
+};
+
 // ── The decision (design §5.4 rows 3 and 4; OD-17 (ii)) ────────────────────
 
-export const DecidePurchaseRequestDialog = ({
+export const DecideRequestDialog = <R extends ActedRequest>({
   open,
   onClose,
   request,
   unread,
   rereading,
-}: PurchaseRequestActDialogProps): JSX.Element => {
+  write,
+  refusal,
+}: RequestActDialogProps<R> & RequestKind<R, DecideAdministrationPurchaseRequest>): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const decide = useDecidePurchaseRequest();
   const [sending, press] = usePress();
   const {
     choice: decision,
@@ -273,10 +329,10 @@ export const DecidePurchaseRequestDialog = ({
   /** The lines the refused press cut, in the order sent: a cut's refusal names its index there. */
   const [sentCuts, setSentCuts] = useState<string[]>([]);
   const title = t(`${P}.dialogs.decide.title`);
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+  const [failure, setFailure] = useRefusedPress<RefusedPress<R>>(
     open,
     { act: title, of: request.number },
-    ({ error }) => requestRefusalAlert(error, locale, t),
+    (refused) => refusal(refused, locale, t),
     () => setComment(comment),
   );
   useEffect(() => {
@@ -330,7 +386,7 @@ export const DecidePurchaseRequestDialog = ({
       setFailure(null);
       setSentCuts((body.cuts ?? []).map((cut) => cut.lineId));
       try {
-        const answered = await decide.mutateAsync({ id: request.id, body });
+        const answered = await write.mutateAsync({ id: request.id, body });
         sayRequestOutcome(t, t(`${P}.outcomes.decided`), answered);
         choose(null);
         onClose();
@@ -353,12 +409,8 @@ export const DecidePurchaseRequestDialog = ({
           ? null
           : overtaken
             ? t(`${P}.refusals.stale`)
-            : requestAlert(
-                failure,
-                rereadFailed(unread, failure?.request, request),
-                locale,
-                t,
-                (place) => 'cut' in place && approving,
+            : requestAlert(failure, unread, request, t, (refused) =>
+                refusal(refused, locale, t, (place) => 'cut' in place && approving),
               )
       }
       saveLabel={
@@ -455,24 +507,31 @@ export const DecidePurchaseRequestDialog = ({
   );
 };
 
+export const DecidePurchaseRequestDialog = (props: PurchaseRequestActDialogProps): JSX.Element => {
+  const write = useDecidePurchaseRequest();
+  return <DecideRequestDialog {...props} write={write} refusal={purchaseRefusal} />;
+};
+
 // ── The return for amendment (design §5.4 row 5; OD-72 B) ──────────────────
 
-export const ReturnPurchaseRequestDialog = ({
+export const ReturnRequestDialog = <R extends ActedRequest>({
   open,
   onClose,
   request,
   unread,
   rereading,
-}: PurchaseRequestActDialogProps): JSX.Element => {
+  write,
+  refusal,
+}: RequestActDialogProps<R> & RequestKind<R, ReturnAdministrationPurchaseRequest>): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const ret = useReturnPurchaseRequest();
   const [reason, setReason] = useState('');
   const title = t(`${P}.dialogs.return.title`);
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+  const say = (refused: RefusedPress<R>): string => refusal(refused, locale, t);
+  const [failure, setFailure] = useRefusedPress<RefusedPress<R>>(
     open,
     { act: title, of: request.number },
-    ({ error }) => requestRefusalAlert(error, locale, t),
+    say,
     () => setReason(reason),
   );
   useEffect(() => {
@@ -498,7 +557,7 @@ export const ReturnPurchaseRequestDialog = ({
   const save = async (): Promise<void> => {
     setFailure(null);
     try {
-      const answered = await ret.mutateAsync({
+      const answered = await write.mutateAsync({
         id: request.id,
         body: returnBody(request, reason),
       });
@@ -516,12 +575,8 @@ export const ReturnPurchaseRequestDialog = ({
       title={title}
       required={required}
       onSave={save}
-      busy={ret.isPending || waits}
-      error={
-        waits
-          ? null
-          : requestAlert(failure, rereadFailed(unread, failure?.request, request), locale, t)
-      }
+      busy={write.isPending || waits}
+      error={waits ? null : requestAlert(failure, unread, request, t, say)}
       saveLabel={t(`${P}.dialogs.return.confirm`)}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.dialogs.return.body`)}</p>
@@ -536,28 +591,46 @@ export const ReturnPurchaseRequestDialog = ({
   );
 };
 
+export const ReturnPurchaseRequestDialog = (props: PurchaseRequestActDialogProps): JSX.Element => {
+  const write = useReturnPurchaseRequest();
+  return <ReturnRequestDialog {...props} write={write} refusal={purchaseRefusal} />;
+};
+
 // ── The cancel and the requester's withdrawal (design §5.4 rows 6–8; P2 plan §7.4) ──
 
-export const CancelPurchaseRequestDialog = ({
+/** The act the record's button named: a `.cancel` holder's cancel, or the requester's own. */
+export interface CancelAct {
+  act: 'cancel' | 'withdraw';
+}
+
+export const CancelRequestDialog = <R extends ActedRequest>({
   open,
   onClose,
   request,
   unread,
   rereading,
   act,
-}: PurchaseRequestActDialogProps & {
-  /** The act the record's button named: a `.cancel` holder's cancel, or the requester's own. */
-  act: 'cancel' | 'withdraw';
-}): JSX.Element => {
+  write,
+  refusal,
+  drawn,
+  gone,
+}: RequestActDialogProps<R> &
+  CancelAct &
+  RequestKind<R, CancelAdministrationPurchaseRequest> & {
+    /** The refusal's words as the alert draws them, where they are more than plain text. */
+    drawn?: (refused: RefusedPress<R>, locale: Locale, t: Translate) => ReactNode;
+    /** Why the record no longer lists the act, after this refusal. */
+    gone: (refused: RefusedPress<R> | null, locale: Locale, t: Translate) => string;
+  }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const cancel = useCancelPurchaseRequest();
   const [reason, setReason] = useState('');
   const title = t(act === 'cancel' ? `${P}.dialogs.cancel.title` : `${P}.dialogs.withdraw.title`);
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+  const say = (refused: RefusedPress<R>): string => refusal(refused, locale, t);
+  const [failure, setFailure] = useRefusedPress<RefusedPress<R>>(
     open,
     { act: title, of: request.number },
-    ({ error }) => requestRefusalAlert(error, locale, t),
+    say,
     () => setReason(reason),
   );
   useEffect(() => {
@@ -573,33 +646,22 @@ export const CancelPurchaseRequestDialog = ({
       : [],
     open,
   );
-  // Which orders hold it: those the refusal named, or else those of the re-read record that count.
-  const goneFor = (): string => {
-    if (cancelGoneFor(request, act) === 'moved') return t(`${P}.refusals.moved`);
-    const refused = orderedNumbers(failure?.error);
-    const listed = request.orders.flatMap(({ number, status }) =>
-      number !== null && PO_COUNTS_AS_ORDERED[status] ? [number] : [],
-    );
-    // A toast's words are plain text, so each number is isolated in them.
-    const numbers = (refused.length > 0 ? refused : listed).map(isolatedLabel);
-    return orderedSentence(numbers, locale, t).text;
-  };
-  const gone = goneFor();
-  useClosedWhenActGone(open, failure, request, act, gone, onClose, sayGoneOrDone);
+  useClosedWhenActGone(
+    open,
+    failure,
+    request,
+    act,
+    gone(failure, locale, t),
+    onClose,
+    sayGoneOrDone,
+  );
   const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
-  // The sentences, so the alert can draw the RFQs they name.
-  const refusal = waits
-    ? null
-    : alertOf<RefusalSentence[]>(
-        failure?.error ?? null,
-        [{ text: staleWords(rereadFailed(unread, failure?.request, request), t) }],
-        (error) => requestRefusalSentences(error, locale, t),
-      );
+  const plain = waits || failure === null || isStaleRefusal(failure.error);
 
   const save = async (): Promise<void> => {
     setFailure(null);
     try {
-      await cancel.mutateAsync({ id: request.id, body: cancelBody(request, reason) });
+      await write.mutateAsync({ id: request.id, body: cancelBody(request, reason) });
       toast.success(t(act === 'cancel' ? `${P}.outcomes.cancelled` : `${P}.outcomes.withdrawn`));
       onClose();
     } catch (error) {
@@ -614,9 +676,9 @@ export const CancelPurchaseRequestDialog = ({
       title={title}
       required={required}
       onSave={save}
-      busy={cancel.isPending || waits}
-      error={refusal === null ? null : refusal.map((sentence) => sentence.text).join(' ')}
-      errorContent={refusal === null ? undefined : <RefusalSentences sentences={refusal} />}
+      busy={write.isPending || waits}
+      error={waits ? null : requestAlert(failure, unread, request, t, say)}
+      errorContent={plain ? undefined : drawn?.(failure, locale, t)}
       saveLabel={t(`${P}.acts.${act}`)}
       saveVariant="danger"
       dismissLabel={t('common.close')}
@@ -632,5 +694,36 @@ export const CancelPurchaseRequestDialog = ({
         />
       )}
     </AdministrationDialogFrame>
+  );
+};
+
+export const CancelPurchaseRequestDialog = ({
+  act,
+  ...props
+}: PurchaseRequestActDialogProps & CancelAct): JSX.Element => {
+  const write = useCancelPurchaseRequest();
+  const { request } = props;
+  return (
+    <CancelRequestDialog
+      {...props}
+      act={act}
+      write={write}
+      refusal={purchaseRefusal}
+      // The sentences, so the alert can draw the RFQs they name.
+      drawn={({ error }, locale, t) => (
+        <RefusalSentences sentences={requestRefusalSentences(error, locale, t)} />
+      )}
+      // Which orders hold it: those the refusal named, or else those of the re-read record that count.
+      gone={(refused, locale, t) => {
+        if (cancelGoneFor(request, act) === 'moved') return t(`${P}.refusals.moved`);
+        const named = orderedNumbers(refused?.error);
+        const listed = request.orders.flatMap(({ number, status }) =>
+          number !== null && PO_COUNTS_AS_ORDERED[status] ? [number] : [],
+        );
+        // A toast's words are plain text, so each number is isolated in them.
+        const numbers = (named.length > 0 ? named : listed).map(isolatedLabel);
+        return orderedSentence(numbers, locale, t).text;
+      }}
+    />
   );
 };

@@ -11,9 +11,30 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: stock issues, posted.** P6.5a of Phase 6
+  ([plan](docs/12-planning/administration-module-phase-6.md) §7.4, §7.6, §10): a draft issue, «إذن صرف», can be posted.
+  It has no screen of its own yet, and none of the module's ready-made roles holds it before Phase 6 is complete.
+  - Whoever may record issues in the warehouse's branch posts its drafts, their own among them. The issue takes its
+    number, `ISS-2027-000001`, its goods leave the warehouse's stock, and the material request counts them, in the same
+    step: all of it is done, or none of it. A posted issue is never changed or cancelled: what comes back is a stock
+    return.
+  - It is judged again as it is posted. It needs at least one line, a request that is still approved, no more of a line
+    than is left to issue of it, and that much on hand. Whoever takes the goods must still be at work, and the warehouse
+    in use. What is refused stays a draft, without a number. Of two colleagues who post one draft at once, the second is
+    told that it is posted; of two issues that want the last of an item, one is posted and the other is told how much is
+    there. An item that no warehouse keeps any more is refused as that, and not as a shortage, and so it is at the last
+    approval of an adjustment.
+  - The request says how much of each line was issued, and whether some or all of it was. Once nothing is left to issue
+    it is closed, by itself: its page gives the day, and its history says by which issue. Whoever asked for it is told
+    each time goods go out.
+  - «صرف» is a kind of movement from now on, in «حركة المخزون», in its file and on the cards. «مطابقة الأرصدة» reads the
+    posted issues too. An item that an issue takes down to its minimum, or below it, is announced as one that an
+    adjustment does.
+  - The issue keeps the name of whoever took the goods as it was that day, and the names of whoever posted it and of the
+    warehouse's keeper, for its printed paper, which comes later in Phase 6.
 - **Administrative Affairs: stock returns, posted.** P6.4b of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §7.7, §10): a draft return, «مرتجع صرف», can be posted. It
-  has no screen of its own yet, and there is no posted stock issue to bring goods back of before P6.5.
+  has no screen of its own yet. The stock issues that goods come back of are posted from P6.5a on, above.
   - Whoever may record returns in the warehouse's branch posts its drafts, their own among them. The return takes its
     number, `RTN-2027-000001`, and its goods are back in the warehouse's stock in the same step: all of it is done, or
     none of it. A posted return is never changed or cancelled.
@@ -31,7 +52,7 @@ its entry here in the same PR.
 - **Administrative Affairs: stock returns, as drafts.** P6.4a of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §4.1, §6.3): what comes back to a warehouse of the goods
   it gave out, «مرتجع صرف». It has no screen of its own yet, and none of the module's ready-made roles holds it before
-  Phase 6 is complete. No stock issue can be posted yet either, so there is nothing to bring back before P6.5.
+  Phase 6 is complete. The stock issues that goods come back of are posted from P6.5a on, above.
   - A return answers one posted stock issue, and takes its warehouse, its department and its items from it. Whoever
     writes it says who brought the goods, how much of each line came back, whether it is sound or damaged, and why: left
     over, issued in error, defective, or another reason in words. More than is still out is refused.
@@ -51,8 +72,8 @@ its entry here in the same PR.
     writes it chooses who takes the goods, anybody at work in the branches that their own permission covers, and how
     much of each line goes out, up to what is left of it.
   - A draft moves no stock and keeps nothing for itself: another draft may name the same goods. Whoever may record
-    issues in the warehouse's branch edits it or cancels it. Its posting, which takes the goods out, comes with a later
-    part.
+    issues in the warehouse's branch edits it or cancels it. Its posting, which takes the goods out, came with
+    P6.5a, above.
   - Whoever writes one sees what is left of the request, what the warehouse holds, and the drafts already written on
     that request. Whoever reads a request sees what was issued of it, without opening the issues.
   - A request is not cancelled while an issue of it is in draft: its page says so under the button, and the refusal says

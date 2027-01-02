@@ -6,6 +6,7 @@ import {
   AdministrationEvents,
   AdministrationMaterialRequestApprovedPayloadV1,
   AdministrationMaterialRequestCancelledPayloadV1,
+  AdministrationMaterialRequestClosedPayloadV1,
   AdministrationMaterialRequestRejectedPayloadV1,
   AdministrationMaterialRequestSubmittedPayloadV1,
   eventCatalogEntry,
@@ -20,6 +21,7 @@ vi.mock('../../../../platform/kernel/event-bus', () => ({ emit: mocks.emit }));
 const {
   announceMaterialRequestApproved,
   announceMaterialRequestCancelled,
+  announceMaterialRequestClosed,
   announceMaterialRequestRejected,
   announceMaterialRequestSubmitted,
 } = await import('./material-request-events');
@@ -81,6 +83,12 @@ describe('what a material request emits', () => {
       announceMaterialRequestCancelled,
       AdministrationMaterialRequestCancelledPayloadV1,
       'cancelled',
+    ],
+    [
+      AdministrationEvents.MaterialRequestClosed,
+      announceMaterialRequestClosed,
+      AdministrationMaterialRequestClosedPayloadV1,
+      'closed',
     ],
   ] as const)(
     '%s: its ids, its number, its state and how many lines, and nothing else',

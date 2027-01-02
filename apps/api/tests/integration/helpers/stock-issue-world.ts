@@ -1,9 +1,12 @@
 // What the suites of the stock issues share (P6 plan §12.2): who gives goods out of a store, in the world of
-// the material requests that they answer; a request brought to where an issue of it begins; and an issue
-// written by the module's own routes. `administration-stock-issues.spec.ts` has the draft and what it does to
-// its request, and `administration-stock-issue-reads.spec.ts` the register, what is left to issue, the issues
-// of one request and the recipient's box (P6.3).
+// the material requests that they answer; a request brought to where an issue of it begins; an issue written
+// and posted by the module's own routes; and what is held after every case of a posting.
+// `administration-stock-issues.spec.ts` has the draft and what it does to its request,
+// `administration-stock-issue-reads.spec.ts` the register, what is left to issue, the issues of one request
+// and the recipient's box (P6.3), and `administration-stock-issue-postings.spec.ts` and `-races.spec.ts` its
+// posting (P6.5a).
 import { Types } from 'mongoose';
+import { expect } from 'vitest';
 import type {
   AdministrationIssuableLinesDto,
   AdministrationItemDto,
@@ -11,8 +14,16 @@ import type {
   AdministrationStockIssueDetailDto,
 } from '@ecms/contracts';
 import { AuditLogModel } from '../../../src/platform/audit/audit.model';
+import { AdministrationMaterialRequestModel } from '../../../src/modules/administration/warehouses/material-requests/material-request.model';
 import { AdministrationStockIssueModel } from '../../../src/modules/administration/warehouses/stock-issues/stock-issue.model';
-import { administrationApi } from './administration-fixtures';
+import { administrationApi, stockBooks } from './administration-fixtures';
+import {
+  movementsOf,
+  numbersGiven as numbersGivenBy,
+  numbersHeld,
+  onDay,
+  onHand,
+} from './goods-receipt-world';
 import {
   approved,
   bootDecisions,
@@ -20,12 +31,17 @@ import {
   line,
   plantNumbered,
   record as requestRecord,
+  stored as requestStored,
+  trail as requestTrail,
   type DecisionWorld,
   type Detail as MaterialRequest,
 } from './material-request-world';
+import { toldBy } from './order-closing-world';
 import {
   answered,
   as,
+  heldAfterEach,
+  holding,
   item,
   person,
   store,
@@ -86,6 +102,22 @@ export const itemOf = async (
     ),
   );
 
+/** So many of the item that stands at `place` brought into its store, of no document on file. */
+export const heldFor = async (
+  of: Pick<MaterialRequest, 'lines' | 'warehouse'>,
+  place: number,
+  qty: number,
+): Promise<void> => {
+  const { itemId = '', itemCode = '', unitId = '' } = of.lines[place] ?? {};
+  await holding({ id: of.warehouse.warehouseId }, { id: itemId, code: itemCode, unitId }, qty);
+};
+/** What the store holds of the item at `place`. */
+export const onHandFor = (
+  of: Pick<MaterialRequest, 'lines' | 'warehouse'>,
+  place: number,
+): Promise<number> =>
+  onHand({ id: of.warehouse.warehouseId }, { id: of.lines[place]?.itemId ?? '' });
+
 // ── The issue ───────────────────────────────────────────────────────────────
 
 export const BASE = '/stock-issues';
@@ -131,6 +163,13 @@ export const edit = (
 ): Promise<Answer> => as(who, activeBranchId).patch(at(doc), { version: doc.version, ...body });
 export const letGo = (who: Person, doc: Read, activeBranchId?: string): Promise<Answer> =>
   as(who, activeBranchId).post(`${at(doc)}/cancel`, { version: doc.version });
+export const post = (who: Person, doc: Read, activeBranchId?: string): Promise<Answer> =>
+  as(who, activeBranchId).post(`${at(doc)}/post`, { version: doc.version });
+/** A draft posted by whoever keeps its store; on `day`, by the server's own clock, where a case names one. */
+export const posted = (doc: Read, day?: Date, who: Person = here.giver): Promise<Issue> =>
+  onDay(day, async () => answered<Issue>(await post(who, doc)));
+/** How many numbers the issues were ever given, whatever their years. */
+export const numbersGiven = (): Promise<number> => numbersGivenBy('stockIssue');
 
 export const askIssuable = (
   who: Person,
@@ -170,26 +209,88 @@ export const trail = ({ id }: { id: string }) =>
     .lean()
     .exec();
 
-let planted = 0;
-/** Written past the routes, as P6.5's posting will leave it, in a past year's series: no act posts one yet. */
-export const plantPosted = async (
+/** Written past the routes: what a case needs and no route can leave, which the case says why. */
+export const plantIssue = async (
   { id }: { id: string },
-  postedAt = new Date('2024-05-01T09:00:00.000Z'),
-  who: Person = here.giver,
-): Promise<string> => {
-  planted += 1;
-  const number = `ISS-2024-${String(planted).padStart(6, '0')}`;
+  set: Record<string, unknown>,
+): Promise<void> => {
   await AdministrationStockIssueModel.collection.updateOne(
     { _id: new Types.ObjectId(id) },
-    {
-      $set: {
-        ...{ status: 'posted', number, postedAt },
-        businessDate: new Date('2024-05-01T00:00:00.000Z'),
-        postedByUserId: new Types.ObjectId(who.id),
-      },
-    },
+    { $set: set },
   );
-  return number;
+};
+
+/**
+ * That an act left the issue as it was, its row and its trail, and its request, all that the stores hold and
+ * the issues' series; and told nobody of anything.
+ */
+export const untouched = async (
+  doc: { id: string },
+  act: () => Promise<unknown>,
+): Promise<void> => {
+  const of = { id: String((await stored(doc)).materialRequestId) };
+  const state = async () => [
+    ...[await stored(doc), await trail(doc)],
+    ...[await requestStored(of), await requestTrail(of)],
+    ...[await stockBooks(), await movementsOf(doc), await numbersGiven()],
+  ];
+  const before = await state();
+  expect(await toldBy(act)).toEqual([]);
+  expect(await state()).toEqual(before);
+};
+
+/**
+ * Whatever a case was about: what each store holds is what moved in it, and the integrity report finds a
+ * movement for every posted issue and none for another; each year's series gave as many numbers as there are
+ * posted issues, with no gap; each line of a request says what its posted issues gave out, and the request
+ * where that leaves it: closed when nothing of it is left, and not before; and only a posted issue has a
+ * number, a day and the names of that day, only a cancelled one the stamp of it.
+ */
+export const issuesHeldAfterEach = async (): Promise<void> => {
+  await heldAfterEach();
+  const [requests, issues] = await Promise.all([
+    AdministrationMaterialRequestModel.find().lean().exec(),
+    AdministrationStockIssueModel.find().lean().exec(),
+  ]);
+  await numbersHeld('stockIssue', issues);
+  const went = new Map<string, number>();
+  for (const { status, lines } of issues) {
+    for (const { mrLineId, qty } of status === 'posted' ? lines : []) {
+      went.set(String(mrLineId), (went.get(String(mrLineId)) ?? 0) + qty);
+    }
+  }
+  for (const { number, lines, issueStatus, status, closedAt } of requests) {
+    const name = `${String(number)}: what went out of it`;
+    expect(
+      lines.map(({ issuedQty }) => issuedQty),
+      name,
+    ).toEqual(lines.map(({ _id }) => went.get(String(_id)) ?? 0));
+    const given = lines.some(({ issuedQty }) => issuedQty > 0);
+    const left = lines.some(({ qty, issuedQty, cancelledQty }) => issuedQty + cancelledQty < qty);
+    expect(
+      lines.every((one) => one.issuedQty + one.cancelledQty <= one.qty),
+      name,
+    ).toBe(true);
+    if (!given) expect(issueStatus, name).toBe('notIssued');
+    else {
+      expect([issueStatus, status, closedAt !== null], name).toEqual(
+        left ? ['partiallyIssued', 'approved', false] : ['fullyIssued', 'closed', true],
+      );
+    }
+  }
+  for (const doc of issues) {
+    const name = `${String(doc._id)} ${doc.status}`;
+    const stamps = [doc.number, doc.businessDate, doc.postedAt, doc.postedByUserId];
+    expect(
+      stamps.map((one) => one !== null),
+      name,
+    ).toEqual(stamps.map(() => doc.status === 'posted'));
+    if (doc.status !== 'posted') {
+      const { postedByName, keeperEmployeeId, keeperName } = doc;
+      expect([postedByName, keeperEmployeeId, keeperName], name).toEqual([null, null, null]);
+    }
+    expect(doc.cancelledAt !== null, name).toBe(doc.status === 'cancelled');
+  }
 };
 
 export const bootIssues = async (label: string): Promise<IssueWorld> => {

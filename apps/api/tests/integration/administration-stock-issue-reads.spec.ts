@@ -1,8 +1,8 @@
 // What is read of a store's issues over real HTTP, real grants and a real database (P6 plan §4.1, §6.6, §12.2;
 // P6.3): the register; what is left to issue of a request, which an issue of it starts from; the issues that a
 // request's own page lists, for whoever reads that request; and the box that a recipient is picked from. What
-// writes a draft, and what it does to its request, are `administration-stock-issues.spec.ts`'s, over the same
-// world. No act posts an issue yet, so the posted ones are planted.
+// writes a draft, and what it does to its request, are `administration-stock-issues.spec.ts`'s, and its posting
+// is `administration-stock-issue-postings.spec.ts`'s, over the same world.
 //
 // What a mocked spec cannot see: what each key and the top bar really reach; a day of posting read as Cairo's;
 // what the store holds beside what is left; an issue told to whoever reads its request and may not open it;
@@ -18,7 +18,6 @@ import {
   answered,
   as,
   heldAfterEach,
-  holding,
   refused,
   type Answer,
   type Person,
@@ -37,11 +36,11 @@ import {
   at,
   begun,
   bootIssues,
+  heldFor,
   issuable,
-  itemOf,
   letGo,
   ofRequest,
-  plantPosted,
+  posted as givenOut,
   some,
   write,
   type Issue,
@@ -100,7 +99,8 @@ describe('the register (P6 plan §4.1)', () => {
       recipientEmployeeId: neighbour.employeeId,
     });
     // Two minutes into the first of May in Cairo, which is still April by the clock the row is kept in.
-    number = await plantPosted(posted, new Date('2024-04-30T21:02:00.000Z'));
+    await heldFor(ofA, 1, 1);
+    number = (await givenOut(posted, new Date('2024-04-30T21:02:00.000Z'))).number ?? '';
     ended = answered<Issue>(await letGo(giver, await begun(other, [some(other, 0, 1)])));
     inB = await begun(ofB, [some(ofB, 0, 1)], company, { recipientEmployeeId: wh.keeperBId });
   }, 120_000);
@@ -168,18 +168,15 @@ describe('what is left to issue of a request (P6 plan §4.1, §6.6)', () => {
   it('is the lines with something left, in the request’s order, each with what the store holds; a draft holds none of it', async () => {
     const { asker, giver, second, world } = here;
     const of = await askedFor([5, 4, 3]);
-    await holding({ id: of.warehouse.warehouseId }, await itemOf(of, 2), 9);
+    await heldFor(of, 1, 4);
+    await heldFor(of, 2, 10);
     const first = await begun(of, [some(of, 0, 5)]);
     const then = await begun(of, [], second);
     answered(await letGo(giver, await begun(of)));
-    await plantPosted(await begun(of));
-    // Its second line is given out, and its third in part.
-    await plantRequest(of, {
-      'lines.1.issuedQty': 4,
-      'lines.2.issuedQty': 1,
-      'lines.2.cancelledQty': 1,
-      issueStatus: 'partiallyIssued',
-    });
+    // Its second line is given out, and its third in part; some of that one is not wanted any more, which no
+    // route says yet (P6.5b).
+    await givenOut(await begun(of, [some(of, 1, 4), some(of, 2, 1)]));
+    await plantRequest(of, { 'lines.2.cancelledQty': 1 });
     const asked = (place: number) => {
       const { lineId, itemId, itemCode, itemName, unitId, unitName, qty, notes } =
         of.lines[place] ?? {};
@@ -244,7 +241,8 @@ describe('the issues of one request, on its own page (P6 plan §4.1, §6.6)', ()
     const given = await begun(of, [some(of, 0, 1)], giver, {
       recipientEmployeeId: neighbour.employeeId,
     });
-    const number = await plantPosted(given, new Date('2024-04-30T21:02:00.000Z'));
+    await heldFor(of, 0, 1);
+    const { number } = await givenOut(given, new Date('2024-04-30T21:02:00.000Z'));
     const line = (place: number, qty: number) => ({
       ...{ mrLineId: of.lines[place]?.lineId, qty, returnedQty: 0 },
     });

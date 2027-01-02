@@ -41,6 +41,7 @@ describe('words and tones', () => {
       openingBalance: 'neutral',
       goodsReceipt: 'success',
       supplierReturn: 'brand',
+      issue: 'info',
       issueReturn: 'brand',
       adjustmentIn: 'success',
       adjustmentOut: 'info',
@@ -83,7 +84,7 @@ describe('words and tones', () => {
         expect(stockReasonKey(code, kind), `${kind} ${String(code)}`).toBeNull();
       }
     }
-    for (const kind of ['openingBalance', 'goodsReceipt', 'issueReturn'] as const) {
+    for (const kind of ['openingBalance', 'goodsReceipt', 'issue', 'issueReturn'] as const) {
       expect(stockReasonKey('damaged', kind), kind).toBeNull();
     }
     expect(stockReasonKey('surplus', 'issueReturn')).toBeNull();
@@ -234,6 +235,7 @@ describe('a movement’s document', () => {
       ['supplierReturn', '/administration/supplier-returns/d-1'],
       ['openingBalance', '/administration/stock/opening-balances/d-1'],
       ['stockAdjustment', '/administration/stock-adjustments/d-1'],
+      ['stockIssue', null],
       ['stockReturn', null],
     ]);
   });
@@ -246,22 +248,22 @@ describe('a movement’s document', () => {
 });
 
 describe('one item’s totals', () => {
-  it('are the seven kinds in one order, and nothing found of a kind is 0', () => {
+  it('are the eight kinds in one order, and nothing found of a kind is 0', () => {
     const cells = stockTotalCells({ adjustmentIn: 5, writeOff: 2 }, []);
     expect(cells.map(({ kind }) => kind)).toEqual([...ADMINISTRATION_STOCK_MOVEMENT_KINDS]);
-    expect(cells.map(({ qty }) => qty)).toEqual([0, 0, 0, 0, 5, 0, 2]);
+    expect(cells.map(({ qty }) => qty)).toEqual([0, 0, 0, 0, 0, 5, 0, 2]);
   });
 
   it('say nothing of a kind the filter left out, which is not known to be 0', () => {
     expect(
       stockTotalCells({ adjustmentIn: 5 }, ['adjustmentIn', 'writeOff']).map(({ qty }) => qty),
-    ).toEqual([undefined, undefined, undefined, undefined, 5, undefined, 0]);
+    ).toEqual([undefined, undefined, undefined, undefined, undefined, 5, undefined, 0]);
   });
 
-  it('are unknown, all seven, until they are read', () => {
+  it('are unknown, all eight, until they are read', () => {
     for (const totals of [null, undefined]) {
       expect(stockTotalCells(totals, []).map(({ qty }) => qty)).toEqual(
-        Array.from({ length: 7 }, () => undefined),
+        Array.from({ length: 8 }, () => undefined),
       );
     }
   });

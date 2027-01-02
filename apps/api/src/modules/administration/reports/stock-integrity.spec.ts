@@ -140,6 +140,9 @@ vi.mock('../warehouses/opening-balances/index', () => ({
 vi.mock('../warehouses/stock-adjustments/index', () => ({
   postedAdjustmentLines: posted('stockAdjustment'),
 }));
+vi.mock('../warehouses/stock-issues/index', () => ({
+  postedStockIssueLines: posted('stockIssue'),
+}));
 vi.mock('../warehouses/stock-returns/index', () => ({
   postedStockReturnLines: posted('stockReturn'),
 }));
@@ -204,11 +207,12 @@ const counts = (id: string, counted: number): CountedDocument => ({
 
 /** Books in which everything agrees: one document of each kind, an order of three, two requests. */
 const clean = (): Books => {
-  const [receipt, back, opening, adjustment, handedBack] = [
+  const [receipt, back, opening, adjustment, handedOut, handedBack] = [
     doc('goodsReceipt', 'goodsReceipt', 12),
     doc('supplierReturn', 'supplierReturn', 5),
     doc('openingBalance', 'openingBalance', 40),
     doc('stockAdjustment', 'adjustmentOut', 9),
+    doc('stockIssue', 'issue', 3),
     doc('stockReturn', 'issueReturn', 2),
   ];
   return {
@@ -220,6 +224,7 @@ const clean = (): Books => {
       supplierReturn: [back],
       openingBalance: [opening],
       stockAdjustment: [adjustment],
+      stockIssue: [handedOut],
       stockReturn: [handedBack],
     },
     legs: {
@@ -227,6 +232,7 @@ const clean = (): Books => {
       supplierReturn: [legOf(back, 'out')],
       openingBalance: [legOf(opening, 'in')],
       stockAdjustment: [legOf(adjustment, 'out')],
+      stockIssue: [legOf(handedOut, 'out')],
       stockReturn: [legOf(handedBack, 'in')],
     },
     uncited: [],
@@ -274,7 +280,7 @@ describe('books that agree', () => {
     expect(warehouse).toBeNull();
     expect(checks).toEqual([
       { check: 'balances', ran: true, compared: 3, found: 0, differences: [] },
-      { check: 'documents', ran: true, compared: 5, found: 0, differences: [] },
+      { check: 'documents', ran: true, compared: 6, found: 0, differences: [] },
       { check: 'counters', ran: true, compared: 6, found: 0, differences: [] },
       { check: 'requests', ran: true, compared: 3, found: 0, differences: [] },
     ]);
@@ -368,7 +374,7 @@ describe('what differs is found by its own check, and by no other', () => {
     const report = await administrationStockIntegrity({});
     expect(founds(report)).toEqual({ documents: 1 });
     expect(of(report, 'documents')).toMatchObject({
-      compared: 6,
+      compared: 7,
       differences: [
         {
           document: { kind: 'goodsReceipt', id: 'draft1', number: 'GRN 9' },
@@ -387,7 +393,7 @@ describe('what differs is found by its own check, and by no other', () => {
     };
     const report = await administrationStockIntegrity({});
     expect(founds(report)).toEqual({ documents: 1 });
-    expect(of(report, 'documents')).toMatchObject({ compared: 6, differences: [row] });
+    expect(of(report, 'documents')).toMatchObject({ compared: 7, differences: [row] });
     for (const [warehouseId, found] of [
       ['s1', 0],
       ['s2', 1],

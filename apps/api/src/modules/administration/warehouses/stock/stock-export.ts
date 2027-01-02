@@ -48,6 +48,7 @@ export const KIND_WORDS: Readonly<Record<AdministrationStockMovementKind, Locali
   openingBalance: { ar: 'رصيد افتتاحي', en: 'Opening balance' },
   goodsReceipt: { ar: 'توريد', en: 'Receipt' },
   supplierReturn: { ar: 'مرتجع مشتريات', en: 'Supplier return' },
+  issue: { ar: 'صرف', en: 'Issue' },
   issueReturn: { ar: 'مرتجع صرف', en: 'Stock return' },
   adjustmentIn: { ar: 'تسوية بالزيادة', en: 'Adjustment in' },
   adjustmentOut: { ar: 'تسوية بالنقص', en: 'Adjustment out' },
@@ -58,7 +59,7 @@ const OTHER = { ar: 'أخرى', en: 'Other' } as const;
 
 /**
  * What a reason is called, by the kind of its movement: a supplier's return and a write-off word `damaged`
- * and `expired` each in its own way. A receipt's movement and an opening's carry no reason.
+ * and `expired` each in its own way. A receipt's movement, an issue's and an opening's carry no reason.
  */
 export const REASON_WORDS: Readonly<{
   [kind in AdministrationStockMovementKind]: Readonly<
@@ -83,6 +84,7 @@ export const REASON_WORDS: Readonly<{
     entryError: { ar: 'خطأ في إدخال الاستلام', en: 'Receipt typed wrong' },
     other: OTHER,
   },
+  issue: {},
   issueReturn: {
     surplus: { ar: 'زائد عن الحاجة', en: 'Surplus' },
     issuedInError: { ar: 'صُرف خطأً', en: 'Issued in error' },

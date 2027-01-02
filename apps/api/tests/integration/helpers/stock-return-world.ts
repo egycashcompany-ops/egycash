@@ -23,11 +23,7 @@ import {
   onHand,
 } from './goods-receipt-world';
 import { toldBy } from './order-closing-world';
-import {
-  plant as plantRequest,
-  stored as requestStored,
-  trail as requestTrail,
-} from './material-request-world';
+import { stored as requestStored, trail as requestTrail } from './material-request-world';
 import {
   answered,
   as,
@@ -44,8 +40,8 @@ import {
   askedInB,
   begun as issueBegun,
   bootIssues,
-  plantPosted,
-  record as issueRecord,
+  heldFor,
+  posted as issuePosted,
   some,
   stored as issueStored,
   trail as issueTrail,
@@ -61,6 +57,7 @@ export type Return = AdministrationStockReturnDetailDto;
 /** What an act needs of the return as its caller last read it. */
 export type Read = Pick<Return, 'id' | 'version'>;
 export type { Issue };
+export { plantIssue } from './stock-issue-world';
 
 export interface ReturnWorld extends IssueWorld {
   /**
@@ -81,7 +78,9 @@ let here: ReturnWorld;
 
 // ── The issue that a return brings goods back of ────────────────────────────
 
-/** Given out whole, on 1 May 2024: no act posts an issue yet, so its posting is planted (P6.5). */
+/** The day that the goods went out on, by the server's own clock. */
+const GONE = new Date('2024-05-01T09:00:00.000Z');
+/** Given out whole on 1 May 2024, of what its store held that day and no more: nothing of it is left there. */
 const given = async (
   of: MaterialRequest,
   who: Person,
@@ -89,12 +88,10 @@ const given = async (
 ): Promise<Issue> => {
   const lines = of.lines.map(({ qty }, place) => some(of, place, qty));
   const drafted = await issueBegun(of, lines, who, over);
-  await plantPosted(drafted, undefined, who);
-  await plantRequest(of, {
-    issueStatus: 'fullyIssued',
-    ...Object.fromEntries(of.lines.map(({ qty }, i) => [`lines.${String(i)}.issuedQty`, qty])),
+  await onDay(GONE, async () => {
+    for (const [place, { qty }] of of.lines.entries()) await heldFor(of, place, qty);
   });
-  return issueRecord(drafted, who);
+  return issuePosted(drafted, GONE, who);
 };
 /** Of A: what its asker was given, each quantity of an item of its own. */
 export const givenOut = async (
@@ -104,17 +101,6 @@ export const givenOut = async (
 /** Of B, to whoever works there. */
 export const givenInB = async (qty = 5): Promise<Issue> =>
   given(await askedInB(qty), here.company, { recipientEmployeeId: here.wh.keeperBId });
-
-/** An issue as an act leaves it that the case is not about. */
-export const plantIssue = async (
-  { id }: { id: string },
-  set: Record<string, unknown>,
-): Promise<void> => {
-  await AdministrationStockIssueModel.collection.updateOne(
-    { _id: new Types.ObjectId(id) },
-    { $set: set },
-  );
-};
 
 /** So many of the item at `place` of an issue brought into its store, of no document on file. */
 export const heldBy = async (of: Issue, place: number, qty: number): Promise<void> => {

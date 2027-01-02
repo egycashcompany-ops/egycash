@@ -1,12 +1,13 @@
-// The counters of a document's lines, moved in one write (P4 plan §7.5; P5 plan §7.8, §7.9, §7.11):
-// what an order claims and gives back of a request, what a cancel of a remainder cuts, of a request or
-// of an order, what arrives of an order, what goes back of a receipt and what comes back of an issue. Each
-// line is found by its id, never by its place, and the write's own filter can hold that it has the room, or
-// holds so much.
+// The counters of a document's lines, moved in one write (P4 plan §7.5; P5 plan §7.8, §7.9, §7.11; P6 plan
+// §7.4, §7.7): what an order claims and gives back of a request, what a cancel of a remainder cuts, of a
+// request or of an order, what arrives of an order, what goes back of a receipt, what is issued of a material
+// request and what comes back of an issue. Each line is found by its id, never by its place, and the write's
+// own filter can hold that it has the room, or holds so much.
 import type { Types } from 'mongoose';
 
 /** What a line of any document counts of its own quantity. */
-export type LineCounter = 'orderedQty' | 'cancelledQty' | 'receivedQty' | 'returnedQty';
+export type LineCounter =
+  'orderedQty' | 'cancelledQty' | 'receivedQty' | 'issuedQty' | 'returnedQty';
 
 /** How far one line's counter moves. */
 export interface LineMove {
@@ -52,10 +53,10 @@ export const counterMoves = (
 
 /**
  * That each line exists, and that `counter` may rise by its move within the line's `limit` less
- * `taken`: an order's line takes no more than its quantity less what was cancelled of it, a receipt's
- * gives back no more than it accepted. An `$expr` that finds the line by its id, since `$elemMatch`
- * cannot compare two fields of one element; it counts the lines that pass, so a line that is not there
- * fails too, where a comparison with a missing value would let it by.
+ * `taken`: an order's line, and a material request's, takes no more than its quantity less what was
+ * cancelled of it, a receipt's gives back no more than it accepted. An `$expr` that finds the line by its
+ * id, since `$elemMatch` cannot compare two fields of one element; it counts the lines that pass, so a line
+ * that is not there fails too, where a comparison with a missing value would let it by.
  */
 export const everyLineHasRoom = (
   moves: readonly LineMove[],

@@ -594,7 +594,7 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const returns = body.indexOf('await ensureSupplierReturnNumberCounter();');
     // The year's material-request series (P6.1): each submission raises it again first (P6.2).
     const materials = body.indexOf('await ensureMaterialRequestNumberCounter();');
-    // The year's stock-issue series (P6.3): each posting raises it again first (P6.5).
+    // The year's stock-issue series (P6.3): each posting raises it again first (P6.5a).
     const issues = body.indexOf('await ensureStockIssueNumberCounter();');
     // The year's stock-return series (P6.4a): each posting raises it again first (P6.4b).
     const handedBack = body.indexOf('await ensureStockReturnNumberCounter();');

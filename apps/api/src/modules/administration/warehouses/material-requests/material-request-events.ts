@@ -2,7 +2,7 @@
 // event, an in-process emit after the act's commit, its payload an object literal with one key on a line,
 // the form the platform's publisher scan reads. Facts only: ids, the number, the store, a count; no name, no
 // free text. Nothing that happens to a draft is an event, and neither is a rung that does not settle the
-// chain, nor a return.
+// chain, nor a return, nor an issue that leaves something to issue: that one is the stock issue's own.
 import { AdministrationEvents } from '@ecms/contracts';
 import { emit } from '../../../../platform/kernel/event-bus';
 import type { AdministrationMaterialRequestDoc } from './material-request.model';
@@ -48,6 +48,24 @@ export const announceMaterialRequestRejected = async (
   doc: AdministrationMaterialRequestDoc,
 ): Promise<void> => {
   await emit(AdministrationEvents.MaterialRequestRejected, {
+    materialRequestId: String(doc._id),
+    number: doc.number,
+    branchId: String(doc.branchId),
+    lineCount: doc.lines.length,
+    departmentId: String(doc.departmentId),
+    requesterUserId: String(doc.requesterUserId),
+    requesterEmployeeId: String(doc.requesterEmployeeId),
+    warehouseId: String(doc.warehouseId),
+    issueStatus: doc.issueStatus,
+    status: doc.status,
+  });
+};
+
+/** Nothing is left to issue of it. */
+export const announceMaterialRequestClosed = async (
+  doc: AdministrationMaterialRequestDoc,
+): Promise<void> => {
+  await emit(AdministrationEvents.MaterialRequestClosed, {
     materialRequestId: String(doc._id),
     number: doc.number,
     branchId: String(doc.branchId),

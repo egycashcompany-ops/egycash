@@ -472,6 +472,7 @@ describe('the integrity report is of the whole company (P5 plan §7.15)', () => 
     ],
     ['warehouses/opening-balances', ['postedOpeningLines']],
     ['warehouses/stock-adjustments', ['postedAdjustmentLines']],
+    ['warehouses/stock-issues', ['postedStockIssueLines']],
     ['warehouses/stock-returns', ['postedStockReturnLines']],
     ['procurement/purchase-orders', ['heldOfRequests', 'receivedCounters']],
     ['procurement/purchase-requests', ['approvedRequests', 'orderedCounters', 'requestsLeftOpen']],
@@ -500,6 +501,7 @@ describe('the integrity report is of the whole company (P5 plan §7.15)', () => 
       'warehouses/goods-receipts/goods-receipt-reports.ts',
       'warehouses/opening-balances/opening-balance-reports.ts',
       'warehouses/stock-adjustments/stock-adjustment-reports.ts',
+      'warehouses/stock-issues/stock-issue-reports.ts',
       'warehouses/stock-returns/stock-return-reports.ts',
       'warehouses/supplier-returns/supplier-return-reports.ts',
     ]);
@@ -719,12 +721,15 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       // The posting's runs in the transaction that moves its receipt, its order and its stock (P5.7b).
       moves: 2,
     },
-    // An issue's, the same: its request it loads through the requests' index (P6.3). Nothing posts it yet.
+    // An issue's, the same: its request it loads through the requests' index (P6.3). An edit that its request
+    // refuses, and a posting that its request, its recipient or its store does, load the draft again, to say
+    // first that it has ended.
     [ISSUE]: {
       authorized: REACH,
       loads: ['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope'],
-      acts: ['CREATE', 'CREATE'],
-      moves: 1,
+      acts: ['CREATE', 'CREATE', 'CREATE'],
+      // The posting's runs in the transaction that moves its request and its stock (P6.5a).
+      moves: 2,
     },
     // A stock return's: its issue it loads through the issues' index (P6.4a). An edit or a posting that its
     // lines or its issue refuse loads the draft again, to say first that it no longer stands.

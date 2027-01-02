@@ -70,6 +70,7 @@ describe('the words of a difference', () => {
       ['مرتجع مشتريات', 'Supplier return'],
       ['رصيد افتتاحي', 'Opening balance'],
       ['تسوية مخزنية', 'Stock adjustment'],
+      ['صرف', 'Issue'],
       ['مرتجع صرف', 'Stock return'],
       ['أمر شراء', 'Purchase order'],
       ['طلب شراء', 'Purchase request'],
@@ -84,8 +85,12 @@ describe('the record of a difference’s document', () => {
     'purchaseRequest',
   ] as const;
 
-  // A stock return's record joins with its screens (P6.W4a).
-  const SHOWN = KINDS.filter((kind) => kind !== 'stockReturn');
+  // Their records join with their screens: an issue's in P6.W3a, a stock return's in P6.W4a.
+  const TEXT = {
+    stockIssue: ['administrationStockIssue.view'],
+    stockReturn: ['administrationStockReturn.view'],
+  };
+  const SHOWN = KINDS.filter((kind) => !(kind in TEXT));
 
   it('stands at an address the module serves, and opens by any one of that route’s keys', () => {
     for (const kind of SHOWN) {
@@ -105,10 +110,13 @@ describe('the record of a difference’s document', () => {
   });
 
   it('is text for a kind that has no screens yet, whatever the reader holds', () => {
-    expect(STOCK_DIFFERENCE_DOCUMENTS.stockReturn.openedBy).toEqual([
-      'administrationStockReturn.view',
-    ]);
-    expect(stockDifferencePath({ kind: 'stockReturn', id: 'd-1' }, () => true)).toBeNull();
+    for (const kind of ['stockIssue', 'stockReturn'] as const) {
+      expect(STOCK_DIFFERENCE_DOCUMENTS[kind].openedBy, kind).toEqual(TEXT[kind]);
+      expect(
+        stockDifferencePath({ kind, id: 'd-1' }, () => true),
+        kind,
+      ).toBeNull();
+    }
   });
 
   it('has the approver’s key too, of what a decision is taken on', () => {

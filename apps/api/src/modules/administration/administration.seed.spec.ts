@@ -587,6 +587,19 @@ describe('the notices of a material request (P6 plan §11.1; P6.2)', () => {
         'Material request {{number}} was approved and is waiting to be issued from the warehouse.',
       ],
     ],
+    [
+      // Whoever asked, each time the store gives some of it out (P6.5a).
+      'MaterialRequestIssued',
+      'workflow',
+      [
+        'صُرفت بنود من طلبك',
+        'صرف المخزن بنودًا من طلب الصرف {{number}}، وتعرض صفحته ما صُرف وما بقي.',
+      ],
+      [
+        'Items of your request were issued',
+        'The warehouse issued items of material request {{number}}. Its record shows what was issued and what is left.',
+      ],
+    ],
   ])(
     '%s is seeded in-app and by email, in its category, interpolating the number alone, in the plan’s own words',
     (member, category, ar, en) => {

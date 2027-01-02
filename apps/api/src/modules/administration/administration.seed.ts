@@ -544,10 +544,11 @@ const ensureStockAdjustmentTemplates = async (): Promise<void> => {
 };
 
 /**
- * The material request's notices (P6 plan §11.1; P6.2), a purchase request's eight in its own words, and the
- * keepers' (P6.3), who give out what was approved: the number is their one variable, and no store, item,
- * quantity or reason goes with it. What asks for a decision is an approver's notice (`approval`); what became
- * of the request is its own course (`workflow`).
+ * The material request's notices (P6 plan §11.1; P6.2), a purchase request's eight in its own words, the
+ * keepers' (P6.3), who give out what was approved, and the one that tells whoever asked that goods went out
+ * (P6.5a): the number is their one variable, and no store, item, quantity or reason goes with it. What asks
+ * for a decision is an approver's notice (`approval`); what became of the request is its own course
+ * (`workflow`).
  */
 const ensureMaterialRequestTemplates = async (): Promise<void> => {
   await notificationTemplateService.ensure({
@@ -613,6 +614,19 @@ const ensureMaterialRequestTemplates = async (): Promise<void> => {
     body: {
       ar: 'اعتُمد طلب الصرف {{number}}، وهو بانتظار الصرف من المخزن.',
       en: 'Material request {{number}} was approved and is waiting to be issued from the warehouse.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.MaterialRequestIssued,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'صُرفت بنود من طلبك', en: 'Items of your request were issued' },
+    body: {
+      ar: 'صرف المخزن بنودًا من طلب الصرف {{number}}، وتعرض صفحته ما صُرف وما بقي.',
+      en: 'The warehouse issued items of material request {{number}}. Its record shows what was issued and what is left.',
     },
     channels: ['inApp', 'email'],
     variables: ['number'],

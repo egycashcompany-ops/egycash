@@ -192,14 +192,14 @@ export interface AdministrationWarehouseBranchOptionDto {
 // always positive, and which way it went follows from its kind and its bucket, never from a caller.
 
 /**
- * What can move stock (design §2.4.2). Closed: an issue joins with its posting (P6.5), transfers and counts
- * with their phase. «رصيد افتتاحي», «توريد», «مرتجع مشتريات», «مرتجع صرف», «تسوية بالزيادة», «تسوية
- * بالنقص», «هالك».
+ * What can move stock (design §2.4.2). Closed: transfers and counts join with their phase. «رصيد افتتاحي»,
+ * «توريد», «مرتجع مشتريات», «صرف», «مرتجع صرف», «تسوية بالزيادة», «تسوية بالنقص», «هالك».
  */
 export const ADMINISTRATION_STOCK_MOVEMENT_KINDS = [
   'openingBalance',
   'goodsReceipt',
   'supplierReturn',
+  'issue',
   'issueReturn',
   'adjustmentIn',
   'adjustmentOut',
@@ -227,6 +227,7 @@ export const ADMINISTRATION_MOVEMENT_LEGS: Readonly<
   openingBalance: [{ bucket: 'onHand', direction: 'in' }],
   goodsReceipt: [{ bucket: 'onHand', direction: 'in' }],
   supplierReturn: [{ bucket: 'onHand', direction: 'out' }],
+  issue: [{ bucket: 'onHand', direction: 'out' }],
   issueReturn: [{ bucket: 'onHand', direction: 'in' }],
   adjustmentIn: [{ bucket: 'onHand', direction: 'in' }],
   adjustmentOut: [{ bucket: 'onHand', direction: 'out' }],
@@ -249,13 +250,15 @@ export const directionOf = (
 
 /**
  * The documents whose posting moves stock, by the entity type that a movement's source names: «إذن
- * استلام», «مرتجع مشتريات», «رصيد افتتاحي», «تسوية مخزنية», «مرتجع صرف». Each joins with its posting.
+ * استلام», «مرتجع مشتريات», «رصيد افتتاحي», «تسوية مخزنية», «إذن صرف», «مرتجع صرف». Each joins with its
+ * posting.
  */
 export const ADMINISTRATION_STOCK_DOCUMENT_KINDS = [
   'goodsReceipt',
   'supplierReturn',
   'openingBalance',
   'stockAdjustment',
+  'stockIssue',
   'stockReturn',
 ] as const;
 export type AdministrationStockDocumentKind = (typeof ADMINISTRATION_STOCK_DOCUMENT_KINDS)[number];
@@ -2550,6 +2553,8 @@ export interface AdministrationMaterialRequestDetailDto extends AdministrationMa
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;
+  /** When nothing was left to issue of it, which closed it. */
+  closedAt: string | null;
   availableActions: AdministrationAvailableActionDto[];
 }
 
@@ -2557,13 +2562,14 @@ export interface AdministrationMaterialRequestDetailDto extends AdministrationMa
 //
 // What a store gives out of one approved material request, into one person's hands. Its store, its
 // department, its items and their units are the request's own, so the client names lines of the request,
-// quantities and the recipient alone. It is a draft and no more until P6.5 posts it.
+// quantities and the recipient alone. Its posting takes the goods off the balance, all in one act, and counts
+// them on the request; nothing takes it back, and goods that come back are a return's.
 
 /**
  * The acts an issue's record may offer (phase-6 §4.4): each joins with the slice that ships it. `return`
  * begins a return of a posted one, while something of it may still come back.
  */
-export const ADMINISTRATION_STOCK_ISSUE_ACTIONS = ['edit', 'cancel', 'return'] as const;
+export const ADMINISTRATION_STOCK_ISSUE_ACTIONS = ['edit', 'post', 'cancel', 'return'] as const;
 export type AdministrationStockIssueAction = (typeof ADMINISTRATION_STOCK_ISSUE_ACTIONS)[number];
 
 /**
@@ -2581,6 +2587,19 @@ export const ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS = [
 ] as const;
 export type AdministrationStockIssueDraftProblem =
   (typeof ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS)[number];
+
+/**
+ * Why a draft issue is not posted (the same code's detail `code`): 'lines' with 'noLines'; and, the request
+ * asked again as it stands, what it refuses of a save, above. `<i>` is the line's place in the issue. A
+ * recipient who has left is `ADMINISTRATION_EMPLOYEE_EXITED`, as at a save, and what its items and its store
+ * refuse is the ledger's, `ADMINISTRATION_STOCK_LEG_PROBLEMS`.
+ */
+export const ADMINISTRATION_STOCK_ISSUE_POST_PROBLEMS = [
+  'noLines',
+  ...ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS,
+] as const;
+export type AdministrationStockIssuePostProblem =
+  (typeof ADMINISTRATION_STOCK_ISSUE_POST_PROBLEMS)[number];
 
 /**
  * How much of one line of the request goes out. A line of the request stands once on an issue, so an edit
@@ -2736,7 +2755,7 @@ export interface AdministrationStockIssueDetailDto extends AdministrationStockIs
   /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is posted. */
   businessDate: string | null;
   notes: string | null;
-  /** What is printed beside the recipient's name, as HR had it at the last save that named them. */
+  /** What is printed beside the recipient's name, as HR had it at the last save that named them, then as it was posted. */
   recipient: AdministrationPersonCopyDto;
   lines: AdministrationStockIssueLineDto[];
   /** Whether its request may be issued now. Null once the issue has ended. */

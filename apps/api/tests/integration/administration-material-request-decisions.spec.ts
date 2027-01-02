@@ -794,7 +794,7 @@ describe('a cancel once submitted, and its requester’s own withdrawal (P6 plan
     expect(actsOf(await record(done, keeper))).toEqual(['cancel:on']);
     refused(await cancel(asker, done, 'x'), 403, 'FORBIDDEN');
     refused(await cancel(keeper, done), 422, REASON, ['reason:required']);
-    // No act gives anything out of a request yet: as the store's issues will leave it (P6.3).
+    // Planted, as a posted issue of its store leaves it: what gives goods out is another suite's.
     await plant(done, { 'lines.0.issuedQty': 1, issueStatus: 'partiallyIssued' });
     expect(actsOf(await record(done, keeper))).toEqual([]);
     await leaves(done, async () => {

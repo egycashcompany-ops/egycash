@@ -926,10 +926,10 @@ prefixed `administration_` and their indexes are built at boot
 ### administration_stock_movements  *(append-only)*
 ```
 { warehouseId, itemId, branchId,
-  kind: openingBalance|goodsReceipt|supplierReturn|issueReturn|adjustmentIn|adjustmentOut|writeOff,
+  kind: openingBalance|goodsReceipt|supplierReturn|issue|issueReturn|adjustmentIn|adjustmentOut|writeOff,
   bucket: 'onHand', direction: in|out, qty,
-  source: { docType: goodsReceipt|supplierReturn|openingBalance|stockAdjustment|stockReturn, docId, docNumber,
-            lineId },
+  source: { docType: goodsReceipt|supplierReturn|openingBalance|stockAdjustment|stockIssue|stockReturn, docId,
+            docNumber, lineId },
   at, moveSeq, byUserId, reasonCode|null, reason|null, unitCostMinor|null, currency|null, + base fields }
 ```
 - One row for each quantity that came into a store or went out of it, written by the posting of a document
@@ -1095,8 +1095,8 @@ prefixed `administration_` and their indexes are built at boot
   remainderCancelledAs: department|keeper|null, closedAt|null, + base fields }
 ```
 - What a department asks a store of its own branch for. It says what is needed and moves no stock. Since P6.1 a request
-  is written, edited and cancelled as a draft, and since P6.2 submitted, decided, returned and cancelled; what its issue
-  and a cancel of its remainder write is in the collection already, zero or null, until the slices that write it.
+  is written, edited and cancelled as a draft, since P6.2 submitted, decided, returned and cancelled, and since P6.5a
+  issued of; what a cancel of its remainder writes is in the collection already, null, until the slice that writes it.
 - `branchId` and `departmentId` are where its requester worked when they wrote it, the department as that branch's copy
   of it: the two scope fields. They and `requesterUserId` never change. The names beside them, the store's, the
   items' and the requester's are copied again by each edit and each submission.
@@ -1107,6 +1107,10 @@ prefixed `administration_` and their indexes are built at boot
   `approvalSteps`, and adds what its approver cut to the lines' `cancelledQty` in the same write. A return files the
   round in `approvalRounds`, clears the chain, and folds the cuts: `qty` becomes what was left, `cancelledQty` zero, and
   a line cut to nothing goes.
+- A line's `issuedQty` is what the posted issues gave out of it, and with its `cancelledQty` never passes its `qty`.
+  Their posting alone writes it, in the transaction that moves the stock, raises the request's version as it does, and
+  sets `issueStatus` from the lines. When nothing of any line is left the request is `closed`, and `closedAt` is that
+  posting's instant. Nothing lowers `issuedQty`: what comes back is on the issue.
 - While a request stands, its items' units do not change; a cancelled draft lets go of them. A request that has not
   ended holds its store from retiring.
 - The attachments change while it is a draft and never afterwards.
@@ -1127,8 +1131,13 @@ prefixed `administration_` and their indexes are built at boot
   cancelledAt|null, cancelledByUserId|null, + base fields }
 ```
 - What a store gives out of one approved material request, into one person's hands. Since P6.3 an issue is written,
-  edited and cancelled as a draft; what its posting and its paper write is in the collection already, null or zero,
-  until the slices that write it.
+  edited and cancelled as a draft, and since P6.5a it is posted; what its paper writes is in the collection already,
+  null or zero, until the slice that writes it.
+- Its posting is one transaction: the number of its year, `postedAt`, each line of its request's `issuedQty`, and a
+  movement of the kind `issue` for each line, out, each of them only while the store holds that much. A posted issue
+  never changes afterwards, but for what its lines say came back.
+- `postedByName` is whoever posted it and `keeperName` whoever kept the store that day, as they were called then. A
+  store without a keeper leaves both fields of the keeper null.
 - `returnedQty` is what came back of a line by the returns posted of the issue, and never passes its `qty`. Their
   posting alone writes it, and raises the issue's version as it does (P6.4b). Nothing lowers it.
 - A draft moves nothing and keeps nothing back of its request, so several may stand on one request and name the same
@@ -1138,10 +1147,11 @@ prefixed `administration_` and their indexes are built at boot
 - A line is of the request's line, `mrLineId`, once in an issue: its item and its unit are that line's, whatever the
   item is now. `qty` is a whole number from 1.
 - The store's name is copied again by each edit of a draft. The recipient's name, code, job title and department are
-  HR's as of the save that named them; HR's permanent delete of a person rewrites the names and leaves the id beside
-  them.
+  HR's as of the save that named them, and then as of the posting; HR's permanent delete of a person rewrites the names
+  and leaves the id beside them.
 - While an issue is a draft its request is not cancelled and its store does not retire. A draft whose request ended all
-  the same, by an act that met its create, is not edited; it is cancelled.
+  the same, because another issue gave out the last of it or by an act that met its create, is neither edited nor
+  posted; it is cancelled.
 - `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the posting.
   `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in a
   store; `{ materialRequestId: 1 }` what stands on a request; `{ recipientEmployeeId: 1, postedAt: -1 }` what one

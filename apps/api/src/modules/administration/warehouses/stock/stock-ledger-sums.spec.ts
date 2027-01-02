@@ -238,7 +238,8 @@ describe('what a document moved', () => {
       { warehouseId: String(STORE), itemId: 'null', qty: 1 },
     ]);
     const kinds = [
-      ...['goodsReceipt', 'supplierReturn', 'openingBalance', 'stockAdjustment', 'stockReturn'],
+      ...['goodsReceipt', 'supplierReturn', 'openingBalance', 'stockAdjustment'],
+      ...['stockIssue', 'stockReturn'],
     ];
     expect(matched(said)).toEqual({
       ...{ ...MOVEMENTS, warehouseId: STORE },

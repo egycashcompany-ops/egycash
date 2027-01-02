@@ -1,18 +1,24 @@
-// Stock issues' draft half (P6 plan §7.1–§7.3). The repository and the audit belong to this feature alone. It
-// reads the request, the stores and the people through their own indexes, and hands none of its own back: what
-// the request asks of it is registered (`stock-issue-request-answer.ts`), and what a stock return reads of an
-// issue is `stock-issue-returning.ts`'s.
+// Stock issues (P6 plan §7.1–§7.3, §7.6): the register, the record, and a draft written on one approved request,
+// changed, posted or cancelled. The repository and the audit belong to this feature alone. It reads the request,
+// the stores and the people through their own indexes, and hands none of its own back: what the request asks of
+// it is registered (`stock-issue-request-answer.ts`), and what a stock return reads of an issue is
+// `stock-issue-returning.ts`'s.
 //
 // A DRAFT MOVES NOTHING AND HOLDS NOTHING. Several may stand on one request, and a line on two of them, for
 // each store window is its own: what is left is asked of the request whenever lines are saved, and again by the
 // posting.
+//
+// THE POSTING IS THE HAND-OVER. In one act the goods leave the balance and are counted on their request, which
+// closes when nothing of it is left to issue. Nothing takes it back: goods that come back are a return's.
+//
 // Who may write one is a question of its STORE: the key reaches a whole branch, and the request it answers is
 // read whatever department asked.
-import { Types } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
 import {
   MR_ISSUABLE,
   POSTING_CONTENT_EDITABLE,
   POSTING_IS_POSTED,
+  formatAdministrationNumber,
   type AdministrationAvailableActionDto,
   type AdministrationLineUnitDto,
   type AdministrationPostingGuardSet,
@@ -22,12 +28,15 @@ import {
   type CreateAdministrationStockIssue,
   type ListAdministrationStockIssuesQuery,
   type Paginated,
+  type PostAdministrationStockDocument,
   type UpdateAdministrationStockIssue,
 } from '@ecms/contracts';
-import { directoryProfileService } from '../../../../platform/directory';
+import { directoryProfileService, type DirectoryEmployee } from '../../../../platform/directory';
+import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import { narrowToBranch } from '../../../../shared/base/branch-scope';
 import {
   ForbiddenError,
+  InternalError,
   NotFoundError,
   StaleDocumentError,
   type AppError,
@@ -40,30 +49,52 @@ import {
 } from '../../../../shared/types';
 import { itemSnapsOf, unitsNowOf } from '../../catalog/items/index';
 import { administrationPeopleService, peopleScopesOf, personCopied } from '../../people/index';
+import { deciderNameOf } from '../../shared/approval-trail';
 import { findsBranchOf, grantsOver } from '../../shared/branch-scope';
 import { addDaysYmd, cairoDayStart } from '../../shared/cairo-day';
+import { nextNumber } from '../../shared/counter.model';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { draftRefOf } from '../../shared/draft-refs';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
 import { refuseIf } from '../../shared/refusals';
+import { runAdministrationHook } from '../../shared/test-hooks';
 import {
+  announceMaterialRequestClosed,
+  auditMaterialRequestIssued,
+  issueMaterialRequestLines,
   issuingProblems,
   leftToIssueOf,
   materialRequestForIssue,
+  materialRequestsReady,
+  notifyIssued,
 } from '../material-requests/index';
-import { onHandOf } from '../stock/index';
+import {
+  announceItemsBelowMin,
+  ensureStockRows,
+  onHandOf,
+  postStockLegs,
+  signalStock,
+  stockReady,
+  stockShortageRefusal,
+} from '../stock/index';
 import { warehouseToFileOn } from '../warehouses/index';
 import {
   auditStockIssueCancelled,
   auditStockIssueCreated,
   auditStockIssueEdited,
+  auditStockIssuePosted,
 } from './stock-issue-audit';
+import { announceStockIssuePosted } from './stock-issue-events';
 import { CREATE, RETURN_VIEW, VIEW } from './stock-issue-lifecycle';
 import { stockIssueReturnsOf } from './stock-issue-returns';
 import {
   draftRefusal,
+  goingOut,
   invalidTransition,
+  issueLegsOf,
+  issueSourceOf,
   linesFrom,
+  postingRefusal,
   recipientRefusal,
   requestFactsOf,
   returnOf,
@@ -115,6 +146,23 @@ type RecipientCopy = Pick<
   AdministrationStockIssueDoc,
   'recipientEmployeeId' | 'recipientName' | 'recipient'
 >;
+
+/** Whoever takes the goods, as HR has them now: 404 when nobody. */
+const recipientNow = async (employeeId: string): Promise<DirectoryEmployee> => {
+  const person = await administrationPeopleService.find(employeeId);
+  if (person === null) throw new NotFoundError('employee not found');
+  return person;
+};
+
+/** What the issue keeps of them: who, and how HR calls and places them. */
+const recipientCopied = async (person: DirectoryEmployee): Promise<RecipientCopy> => {
+  const { name, snap } = await personCopied(person);
+  return {
+    recipientEmployeeId: new Types.ObjectId(person.employeeId),
+    recipientName: name,
+    recipient: snap,
+  };
+};
 
 class AdministrationStockIssueService {
   /** The register, newest first, within the reader's `.view` reach; a day asked for is of the posting. */
@@ -316,6 +364,110 @@ class AdministrationStockIssueService {
   }
 
   /**
+   * The posting: the goods are handed over (P6 plan §7.6). What the draft is refused for now is said before the
+   * transaction, each rule only of a draft that still stands, so that a second press is told that it was posted.
+   * Then, all of it or none: the number, the issue posted, each line counted on its request, which closes when
+   * nothing of it is left, and a movement out for every line. Whoever asked is told, and last, of the items that
+   * it took down to their minimum, whoever listens for that.
+   */
+  async post(
+    id: string,
+    input: PostAdministrationStockDocument,
+    ctx: AuthContext,
+  ): Promise<AdministrationStockIssueDoc> {
+    const standing = () => this.loadFor(CREATE, POSTING_CONTENT_EDITABLE, id, input, ctx);
+    const { before, scope } = await standing();
+    const legs = issueLegsOf(before);
+    const person = await recipientNow(String(before.recipientEmployeeId));
+    const refused =
+      recipientRefusal(person) ??
+      (await this.refusalOf(before)) ??
+      (await stockShortageRefusal(legs));
+    if (refused !== null) {
+      await standing();
+      throw refused;
+    }
+
+    await repository.ensureCollection();
+    await materialRequestsReady();
+    const store = await warehouseToFileOn(String(before.warehouseId));
+    if (store === null) throw new NotFoundError('warehouse not found');
+    const { responsibleEmployeeId: keeperEmployeeId } = store;
+    const keeperName = await administrationPeopleService.nameOfKeeper(keeperEmployeeId);
+    const recipient = await recipientCopied(person);
+    const { businessDate, series } = documentNumberAt('stockIssue', new Date());
+    await ensureSeriesCounter(series);
+    await stockReady();
+    await ensureStockRows(
+      legs.map(({ warehouseId, itemId }) => ({
+        warehouseId: String(warehouseId),
+        itemId: String(itemId),
+      })),
+    );
+    const by = new Types.ObjectId(ctx.userId);
+    await runAdministrationHook('stockIssue.post.beforeWrite');
+    const { after, issued, moved } = await unitOfWork(async (session) => {
+      const at = new Date();
+      const seq = await nextNumber(series.key, session);
+      const posted = await repository.moveStatus(
+        id,
+        { version: input.version, from: POSTING_CONTENT_EDITABLE },
+        {
+          status: 'posted',
+          number: formatAdministrationNumber(series.kind, series.year, seq),
+          businessDate,
+          ...recipient,
+          postedAt: at,
+          postedByUserId: by,
+          postedByName: deciderNameOf(ctx),
+          keeperEmployeeId,
+          keeperName,
+        },
+        ctx.userId,
+        scope,
+        session,
+      );
+      if (posted === null) throw await this.moveMiss(id, POSTING_CONTENT_EDITABLE, scope);
+      const materialRequestId = String(posted.materialRequestId);
+      const issued = await issueMaterialRequestLines(
+        { materialRequestId, warehouseId: posted.warehouseId, lines: goingOut(posted.lines) },
+        { userId: ctx.userId, at },
+        session,
+      );
+      if (issued === null) {
+        throw (
+          (await this.refusalOf(posted, session)) ??
+          new InternalError(
+            new Error(
+              `material request ${materialRequestId} refused an issue that it has room for`,
+            ),
+          )
+        );
+      }
+      const moved = await postStockLegs(legs, issueSourceOf(posted), { at, byUserId: by }, session);
+      return { after: posted, issued, moved };
+    });
+
+    const source = issueSourceOf(after);
+    await auditStockIssuePosted(before, after, issued.request);
+    await auditMaterialRequestIssued(issued, {
+      id: String(source.docId),
+      number: source.docNumber,
+    });
+    for (const branchId of moved.branches) signalStock(branchId);
+    await notifyIssued(issued.request);
+    if (issued.closed) await announceMaterialRequestClosed(issued.request);
+    await announceStockIssuePosted(after);
+    const { warehouseId, warehouse, branchId } = after;
+    await announceItemsBelowMin(
+      { warehouseId, code: warehouse.code, branchId },
+      source,
+      moved.crossed,
+    );
+    return after;
+  }
+
+  /**
    * A draft's cancel, final, whatever became of its request: a request is not cancelled while a draft stands
    * on it, so this is how it is let go. It has moved nothing and told nobody, so it gives no reason.
    */
@@ -353,15 +505,25 @@ class AdministrationStockIssueService {
     ctx: AuthContext,
     stored?: Pick<AdministrationStockIssueDoc, 'recipientEmployeeId'>,
   ): Promise<RecipientCopy> {
-    const person = await administrationPeopleService.find(employeeId);
-    if (person === null) throw new NotFoundError('employee not found');
-    const recipientEmployeeId = new Types.ObjectId(employeeId);
-    if (stored?.recipientEmployeeId.equals(recipientEmployeeId) !== true) {
+    const person = await recipientNow(employeeId);
+    if (stored?.recipientEmployeeId.equals(person.employeeId) !== true) {
       await administrationPeopleService.get(employeeId, peopleScopesOf(ctx, 'stockIssue'));
     }
     refuseIf(recipientRefusal(person));
-    const { name, snap } = await personCopied(person);
-    return { recipientEmployeeId, recipientName: name, recipient: snap };
+    return recipientCopied(person);
+  }
+
+  /**
+   * Why this draft cannot be posted, on its request as it stands, or null. Asked before the posting, and again
+   * on its session once the request did not give the goods: which line, and what is left of it.
+   */
+  private async refusalOf(
+    { materialRequestId, lines }: Pick<AdministrationStockIssueDoc, 'materialRequestId' | 'lines'>,
+    session?: ClientSession,
+  ): Promise<AppError | null> {
+    const request = await materialRequestForIssue(String(materialRequestId), session);
+    if (request === null) throw new NotFoundError('material request not found');
+    return postingRefusal(lines, issuingProblems(request, goingOut(lines)));
   }
 
   /**

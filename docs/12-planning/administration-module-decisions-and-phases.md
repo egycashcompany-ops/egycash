@@ -8132,6 +8132,41 @@ Repository-wide findings outside this module are listed for the owner in
     where why goods came back stood as whom they came from.
   - *Rollback* (RK-30): revert the change while no return is posted, which none can be before P6.5 is merged. Once one
     is, its movements are of a kind that the older code does not know.
+- **P6.5a built** (2027-01-02). A stock issue posted, as the P6 re-detail's §4.4, §7.4, §7.6, §7.11 and §10 say:
+  `POST /stock-issues/:id/post`, under the one key that writes it. In one transaction it takes its number, counts what
+  went out on its request's lines, closes the request when nothing of it is left, and takes the goods off the stock.
+  After it, its row, `assign`; the request's, `complete`, when it closed; the signals of the issue, the request and the
+  stock; the notice `issued` to whoever asked; `administration.materialRequest.closed`,
+  `administration.stockIssue.posted` and, of an item that it took to its minimum, `administration.item.belowMin`. It is
+  the sixth document that moves stock, and `issue` the eighth kind of movement. Where the code had to choose, or does
+  other than the re-detail says:
+  - *P6.5 is two pull requests.* This one posts an issue. P6.5b is the remainder cancel under its two keys (§7.5), the
+    asking department on an item's card and in the movements' file, and the three checks of the integrity report that
+    compare the request's and the issue's counters (§7.11). The phase's code slices are twenty, no longer nineteen.
+  - *Two hints of §7.6 are left to the ledger,* whose own refusals say the same inside the transaction: a store that is
+    retired and an item whose unit changed. The draft and the request both hold the store, and the request holds the
+    units, so neither is met but by a write in the database. Whether a store still keeps an item at all is asked with
+    what is on hand, for nothing holds that while the item has never moved: one that no store keeps any more is refused
+    as such, and not as a shortage of it, at an adjustment's last approval too.
+  - *What is refused is said in one order:* who takes the goods, the lines of the issue, its request, and last what is
+    on hand. A second press hears that the issue is posted, and never that its own goods ran out.
+  - *The request is asked twice, by one rule,* as a return's issue is (P6.4b): before the transaction as a hint, and
+    inside it after the claim on its lines found nothing, when it says which line, and why.
+  - *The recipient is read again, and their name copied as of the posting;* one who has left is refused, and one whom HR
+    no longer has is told, 404. The names of the poster and the keeper are for the paper (P6.6), and no record shows
+    them.
+  - *The number of the issue that completed a request is on the request's `complete` row alone.* An issue that leaves
+    something to issue signals the request and writes it no row: the issue's own row says what went out of it.
+  - *The notice is the request's own,* `notifyIssued` in `material-request-notices.ts`, and §13.1's
+    `stock-issue-notices.ts` was not made.
+  - *The tests of issues and returns post their issues for real.* What P6.3 and P6.4 had written by hand in the
+    collection is gone, but for the few states that no route can reach yet.
+  - *Files §13 did not give this slice:* `material-request-readers.ts`, whose read takes the transaction, and the web's
+    `lib/stock-integrity-view.ts`, where the issue is named by its movement's word until it has a paper and a page
+    (P6.6, P6.W3a); `pages/MaterialRequestDetailPage.tsx`, where a request says the day it closed, which nothing did
+    before; and `catalog/items/item-posting-facts.ts`, whose read may come before a transaction.
+  - *Rollback* (RK-30): revert the change while no issue is posted. Once one is, its movements are of a kind that the
+    older code does not know, and a fault is mended forward.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -315,7 +315,7 @@ export const movementsOf = ({ id }: { id: string }) =>
     .lean()
     .exec();
 
-type Numbered = 'goodsReceipt' | 'supplierReturn' | 'stockReturn';
+type Numbered = 'goodsReceipt' | 'supplierReturn' | 'stockIssue' | 'stockReturn';
 /** A document's series, one a year: how many numbers each has given. */
 const seriesOf = (kind: Numbered) =>
   AdministrationCounterModel.find({ key: new RegExp(`^${kind}:`) })

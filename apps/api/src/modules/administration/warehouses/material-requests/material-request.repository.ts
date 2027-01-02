@@ -183,6 +183,55 @@ class AdministrationMaterialRequestRepository extends ApprovalHostRepository<Adm
       .exec();
   }
 
+  // ── What stock issues give out of it (P6 plan §7.4), for `material-request-issuing.ts` alone ──
+
+  /** The request as a posting's own transaction reads it, unscoped: whoever keeps the store need not reach it. */
+  async inTransaction(
+    id: string,
+    session: ClientSession,
+  ): Promise<AdministrationMaterialRequestDoc | null> {
+    return this.model
+      .findOne(this.baseFilter(undefined, { _id: new Types.ObjectId(id) }))
+      .session(session)
+      .lean<AdministrationMaterialRequestDoc>()
+      .exec();
+  }
+
+  /**
+   * The lines' `issuedQty` raised, and the version once, so that an act judged before it meets a stale one:
+   * `condition` is the act's guard, and there is no scope. Null when it matched nothing.
+   */
+  async moveIssued(
+    id: string,
+    condition: QueryFilter<AdministrationMaterialRequestDoc>,
+    moves: readonly LineMove[],
+    by: string,
+    session: ClientSession,
+  ): Promise<AdministrationMaterialRequestDoc | null> {
+    const { inc, arrayFilters } = counterMoves('issuedQty', moves);
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(undefined, { _id: new Types.ObjectId(id), ...condition }),
+        { $set: { updatedBy: new Types.ObjectId(by) }, $inc: { ...inc, __v: 1 } },
+        { returnDocument: 'after', arrayFilters, session },
+      )
+      .lean<AdministrationMaterialRequestDoc>()
+      .exec();
+  }
+
+  /**
+   * What its lines now say was issued of it, right after they moved, and its end with it when nothing is
+   * left. The version was raised with the lines.
+   */
+  async storeIssued(
+    id: string,
+    set: Pick<AdministrationMaterialRequestDoc, 'issueStatus'> &
+      Partial<Pick<AdministrationMaterialRequestDoc, 'status' | 'closedAt'>>,
+    session: ClientSession,
+  ): Promise<void> {
+    await this.model.updateOne({ _id: new Types.ObjectId(id) }, { $set: set }, { session }).exec();
+  }
+
   // ── Its files (P6 plan §4.3) ──
 
   /**

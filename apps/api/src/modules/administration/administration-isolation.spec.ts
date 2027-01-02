@@ -301,14 +301,14 @@ describe('the feature graph inside the module (§3.6)', () => {
     expect([...new Set(importers)].sort()).toEqual(['', 'warehouses/stock-issues']);
   });
 
-  it('`stock-issues` imports the request it is written on, its items, its recipient, its store and the ledger, and nothing of `procurement`; and nothing imports it but the root and the returns written on one, which it asks through a registry (P6 plan §1.3 item 2, §12.3)', () => {
+  it('`stock-issues` imports the request it is written on, its items, its recipient, its store and the ledger, and nothing of `procurement`; and nothing imports it but the root, the reports, and the returns written on one, which it asks through a registry (P6 plan §1.3 item 2, §12.3)', () => {
     const ISSUES = 'warehouses/stock-issues';
     const imported = new Set(
       internal
         .filter((entry) => entry.from === ISSUES && entry.to !== ISSUES)
         .map((entry) => entry.to),
     );
-    // Of the ledger what a store holds, and of the items the unit each is counted in now.
+    // Of the items it takes the unit each is counted in now.
     expect([...imported].sort()).toEqual([
       '',
       'catalog/items',
@@ -321,7 +321,7 @@ describe('the feature graph inside the module (§3.6)', () => {
     const importers = internal
       .filter((entry) => entry.to === ISSUES && entry.from !== ISSUES)
       .map((entry) => entry.from);
-    expect([...new Set(importers)].sort()).toEqual(['', 'warehouses/stock-returns']);
+    expect([...new Set(importers)].sort()).toEqual(['', 'reports', 'warehouses/stock-returns']);
   });
 
   it('`stock-returns` imports the issue it is written on, its items, who hands the goods back, its store and the ledger, and nothing of `procurement`; and nothing imports it but the root and the reports (P6 plan §1.3 item 2, §12.3)', () => {
@@ -367,6 +367,7 @@ describe('the feature graph inside the module (§3.6)', () => {
       'warehouses/opening-balances',
       'warehouses/stock',
       'warehouses/stock-adjustments',
+      'warehouses/stock-issues',
       'warehouses/stock-returns',
       'warehouses/supplier-returns',
       'warehouses/warehouses',

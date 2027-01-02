@@ -13,8 +13,8 @@
 // cancel and short-close and the cancel of what is left of it, an RFQ's award and cancel, a quotation's
 // recording and withdrawal and its file's replacement, an adjustment's submission and the decision that
 // posts it, a material request's submission and its cancel once it was submitted, and the posting of an
-// opening balance, of a goods receipt, of a supplier return and of a stock return stop before they open
-// theirs (P3 plan §1.4 item 13).
+// opening balance, of a goods receipt, of a supplier return, of a stock issue and of a stock return stop
+// before they open theirs (P3 plan §1.4 item 13).
 // One point is before no write: the integrity report's stands between its two reads of the stock, where a
 // posting that lands looks like a difference (P5 plan §7.15).
 export type AdministrationHookPoint =
@@ -52,6 +52,7 @@ export type AdministrationHookPoint =
   | 'goodsReceipt.signedCopy.beforeWrite'
   | 'supplierReturn.post.beforeWrite'
   | 'supplierReturn.signedCopy.beforeWrite'
+  | 'stockIssue.post.beforeWrite'
   | 'stockReturn.post.beforeWrite'
   | 'stockIntegrity.balances.betweenReads';
 

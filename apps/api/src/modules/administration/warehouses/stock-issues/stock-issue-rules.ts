@@ -1,8 +1,8 @@
-// A stock issue's pure rules (P6 plan §4.2, §4.4, §7.3, §7.7): who may receive its goods, what its lines copy
-// of the request, why a draft of it is refused, what may still come back of it and why it refuses a return,
-// what its request's page is told of it, and what its record offers each reader. No database and no clock: the
-// service reads the facts, and these decide. What the request refuses of the lines is the requests'
-// `issuingProblems`, said there once.
+// A stock issue's pure rules (P6 plan §4.2, §4.4, §7.3, §7.6, §7.7): who may receive its goods, what its lines
+// copy of the request, why a draft of it is neither saved nor posted, what its posting hands to the request and
+// to the ledger, what may still come back of it and why it refuses a return, what its request's page is told of
+// it, and what its record offers each reader. No database and no clock: the service reads the facts, and these
+// decide. What the request refuses of the lines is the requests' `issuingProblems`, said there once.
 import {
   ErrorCodes,
   POSTING_IS_POSTED,
@@ -13,6 +13,7 @@ import {
   type AdministrationStockDocumentActionReason,
   type AdministrationStockIssueAction,
   type AdministrationStockIssueLine,
+  type AdministrationStockIssuePostProblem,
   type AdministrationStockIssueReturnDto,
   type AdministrationStockReturnDraftProblem,
   type ApiErrorDetail,
@@ -22,8 +23,9 @@ import { AppError, InternalError } from '../../../../shared/errors';
 import { cairoYmd } from '../../shared/cairo-day';
 import { writerOf, type Writers } from '../../shared/draft-refs';
 import { availableActions } from '../../shared/lifecycle';
-// `import type`: the requests' index and the model load the database, and nothing here asks it.
+// `import type`: the requests' index, the stock's and the model load the database, and nothing here asks it.
 import type { AdministrationMaterialRequestDoc } from '../material-requests/index';
+import type { StockLeg, StockSource } from '../stock/index';
 import { STOCK_ISSUE_ACTS, STOCK_ISSUE_ACT_KEYS } from './stock-issue-lifecycle';
 import type { StockIssueReturnRef } from './stock-issue-returns';
 import type {
@@ -54,16 +56,35 @@ export const recipientRefusal = (person: {
   });
 };
 
-/** 422 `ADMINISTRATION_TRANSITION_BLOCKED`, every failed rule of the lines at once, or null. */
-export const draftRefusal = (ofRequest: readonly ApiErrorDetail[]): AppError | null =>
-  ofRequest.length === 0
+/** 422 `ADMINISTRATION_TRANSITION_BLOCKED` with `details`, or null when there is none. */
+const blockedBy = (details: ApiErrorDetail[], message: string): AppError | null =>
+  details.length === 0
     ? null
-    : new AppError(
-        ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
-        422,
-        'this stock issue cannot be saved as it is',
-        { details: [...ofRequest] },
-      );
+    : new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, { details });
+
+/** 422 `ADMINISTRATION_TRANSITION_BLOCKED`, everything the request refuses of a save at once, or null. */
+export const draftRefusal = (ofRequest: readonly ApiErrorDetail[]): AppError | null =>
+  blockedBy([...ofRequest], 'this stock issue cannot be saved as it is');
+
+/**
+ * 422 `ADMINISTRATION_TRANSITION_BLOCKED`, every rule a posting fails at once (P6 plan §4.4), or null: an issue
+ * with no line, and what the request refuses of it as it stands.
+ */
+export const postingRefusal = (
+  lines: readonly unknown[],
+  ofRequest: readonly ApiErrorDetail[],
+): AppError | null => {
+  const code: AdministrationStockIssuePostProblem = 'noLines';
+  return blockedBy(
+    [
+      ...(lines.length === 0
+        ? [{ field: 'lines', code, message: 'the stock issue has no line' }]
+        : []),
+      ...ofRequest,
+    ],
+    'this stock issue cannot be posted as it is',
+  );
+};
 
 /** What an issue keeps of its request from the create on: which one, and of which department. */
 export const requestFactsOf = ({
@@ -120,6 +141,46 @@ export const linesFrom = (
       notes: notes ?? null,
     };
   });
+};
+
+/** What goes out of each line, by the line of its request, which it moves. */
+export const goingOut = (
+  lines: readonly Pick<AdministrationStockIssueLineSub, 'mrLineId' | 'qty'>[],
+): { mrLineId: string; qty: number }[] =>
+  lines.map(({ mrLineId, qty }) => ({ mrLineId: String(mrLineId), qty }));
+
+/**
+ * What the posting takes off the stock, a leg for each line. Why goods were asked for is the request's, and
+ * what they cost is no issue's to say, so the ledger keeps neither.
+ */
+export const issueLegsOf = ({
+  warehouseId,
+  lines,
+}: Pick<AdministrationStockIssueDoc, 'warehouseId' | 'lines'>): StockLeg[] =>
+  lines.map(({ _id, itemId, itemCode, unitId, qty }, index) => ({
+    index,
+    lineId: _id,
+    warehouseId,
+    itemId,
+    itemCode,
+    unitId,
+    kind: 'issue',
+    qty,
+    reasonCode: null,
+    reason: null,
+    unitCostMinor: null,
+    currency: null,
+  }));
+
+/** The issue as its movements name it. Its number is taken in the transaction that posts it. */
+export const issueSourceOf = ({
+  _id,
+  number,
+}: Pick<AdministrationStockIssueDoc, '_id' | 'number'>): StockSource => {
+  if (number === null) {
+    throw new InternalError(new Error(`stock issue ${String(_id)} is posted without a number`));
+  }
+  return { docType: 'stockIssue', docId: _id, docNumber: number };
 };
 
 /** An issue as its returns are judged by it: where it stands, and what each line gave out and had back. */
@@ -209,8 +270,8 @@ export const issueOnRequestOf = (
 
 /**
  * What the record offers this reader now (P6 plan §4.4): each act its status allows to a holder of its key,
- * disabled with `outOfReach` when that key does not write in its store's branch, and else, of an edit, with
- * `notIssuable` once its request takes no issue. A cancel is how the draft is then let go, so nothing of the
+ * disabled with `outOfReach` when that key does not write in its store's branch, and else, of an edit and of a
+ * posting, with `notIssuable` once its request takes no issue. A cancel is how the draft is then let go, so nothing of the
  * request holds it back. `issuable` is what the record just read: null once the issue has ended. A return is
  * offered while something may still come back.
  */
@@ -223,7 +284,7 @@ export const stockIssueActions = (
     act: AdministrationStockIssueAction,
   ): AdministrationStockDocumentActionReason | null => {
     if (!reaches(STOCK_ISSUE_ACT_KEYS[act])) return 'outOfReach';
-    return act === 'edit' && issuable !== true ? 'notIssuable' : null;
+    return (act === 'edit' || act === 'post') && issuable !== true ? 'notIssuable' : null;
   };
   return availableActions(STOCK_ISSUE_ACTS, issue.status, (act) => {
     const key = STOCK_ISSUE_ACT_KEYS[act];

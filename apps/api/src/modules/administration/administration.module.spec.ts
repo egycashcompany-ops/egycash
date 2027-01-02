@@ -676,7 +676,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
     const keys = administrationPermissions.filter((p) => p.resource === 'administrationStockIssue');
     expect(Object.fromEntries(keys.map((p) => [p.key, p.name]))).toEqual({
       'administrationStockIssue.view': { en: 'View stock issues', ar: 'عرض أذون الصرف' },
-      // What it opens comes in two slices: the draft, and its posting (P6.5).
+      // What it opens comes in two slices: the draft (P6.3), and its posting (P6.5a).
       'administrationStockIssue.create': {
         en: 'Record and post stock issues',
         ar: 'تسجيل أذون الصرف وترحيلها',
@@ -1880,7 +1880,7 @@ describe('the stock-issue routes (P6 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves its eight, each under its keys and its schema, and deletes no issue (P6.3, P6.4a)', () => {
+  it('serves its nine, each under its keys and its schema, and deletes no issue (P6.3, P6.4a, P6.5a)', () => {
     expect(
       routes.map((r) =>
         [
@@ -1901,6 +1901,7 @@ describe('the stock-issue routes (P6 plan §4.1)', () => {
       'GET /:id administrationStockIssue.view ',
       'POST / administrationStockIssue.create CreateAdministrationStockIssueSchema',
       'PATCH /:id administrationStockIssue.create UpdateAdministrationStockIssueSchema',
+      'POST /:id/post administrationStockIssue.create PostAdministrationStockDocumentSchema',
       'POST /:id/cancel administrationStockIssue.create CancelAdministrationStockDocumentSchema',
     ]);
     for (const route of routes) expect(route.body, route.path).toContain('authenticate,');

@@ -9,6 +9,7 @@ import {
   type CancelAdministrationStockDocument,
   type CreateAdministrationStockIssue,
   type ListAdministrationStockIssuesQuery,
+  type PostAdministrationStockDocument,
   type UpdateAdministrationStockIssue,
 } from '@ecms/contracts';
 import { authContext } from '../../../../platform/auth';
@@ -104,6 +105,12 @@ export const updateAdministrationStockIssue = async (
   const { body, params } = validated<UpdateAdministrationStockIssue, never, IdParam>(req);
   const ctx = authContext(req);
   await answerWrite(res, ctx, await service.update(params.id, body, ctx));
+};
+
+export const postAdministrationStockIssue = async (req: Request, res: Response): Promise<void> => {
+  const { body, params } = validated<PostAdministrationStockDocument, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.post(params.id, body, ctx));
 };
 
 export const cancelAdministrationStockIssue = async (

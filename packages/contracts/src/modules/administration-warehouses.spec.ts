@@ -52,6 +52,7 @@ import {
   ADMINISTRATION_STOCK_INTEGRITY_LISTED_MAX,
   ADMINISTRATION_STOCK_ISSUE_ACTIONS,
   ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS,
+  ADMINISTRATION_STOCK_ISSUE_POST_PROBLEMS,
   ADMINISTRATION_STOCK_RETURN_ACTIONS,
   ADMINISTRATION_STOCK_RETURN_CONDITIONS,
   ADMINISTRATION_STOCK_RETURN_DRAFT_PROBLEMS,
@@ -305,7 +306,7 @@ describe('the refusals the screens word (§5.15)', () => {
 
 // P5.1 — the ledger's words (administration-module-phase-5.md §5; design §5.16 spec 14's contract half).
 describe('what moves stock (P5 plan §5, design §2.4.2)', () => {
-  it('is seven kinds, each with one leg on hand: what comes in and what goes out', () => {
+  it('is eight kinds, each with one leg on hand: what comes in and what goes out', () => {
     const legs = ADMINISTRATION_STOCK_MOVEMENT_KINDS.map((kind) => [
       kind,
       ADMINISTRATION_MOVEMENT_LEGS[kind],
@@ -315,6 +316,7 @@ describe('what moves stock (P5 plan §5, design §2.4.2)', () => {
       ['openingBalance', onHand('in')],
       ['goodsReceipt', onHand('in')],
       ['supplierReturn', onHand('out')],
+      ['issue', onHand('out')],
       ['issueReturn', onHand('in')],
       ['adjustmentIn', onHand('in')],
       ['adjustmentOut', onHand('out')],
@@ -336,12 +338,13 @@ describe('what moves stock (P5 plan §5, design §2.4.2)', () => {
     expect(() => directionOf('writeOff', 'inTransit' as never)).toThrow(RangeError);
   });
 
-  it('comes from five documents, named as their entity types', () => {
+  it('comes from six documents, named as their entity types', () => {
     expect(ADMINISTRATION_STOCK_DOCUMENT_KINDS).toEqual([
       'goodsReceipt',
       'supplierReturn',
       'openingBalance',
       'stockAdjustment',
+      'stockIssue',
       'stockReturn',
     ]);
   });
@@ -446,7 +449,7 @@ describe('reading the stock (P5 plan §4.1, §7.14)', () => {
     for (const refused of [
       {},
       { from: '2026-03-01' },
-      { ...days, kinds: 'issue' },
+      { ...days, kinds: 'transfer' },
       { ...days, warehouseId: `${oid(1)},${oid(2)}` },
       { ...days, sortDir: 'asc' },
     ]) {
@@ -1943,14 +1946,19 @@ describe('a stock issue (P6 plan §4.1, §6.2; P6.3)', () => {
     return made;
   };
 
-  it('names its acts and why it is not saved', () => {
-    // Its posting joins with its route (P6.5); `return` begins a return of a posted one (P6.4a).
-    expect(ADMINISTRATION_STOCK_ISSUE_ACTIONS).toEqual(['edit', 'cancel', 'return']);
+  it('names its acts and why it is neither saved nor posted', () => {
+    // Its paper and its signed copy join with their routes (P6.6); `return` begins a return of a posted one.
+    expect(ADMINISTRATION_STOCK_ISSUE_ACTIONS).toEqual(['edit', 'post', 'cancel', 'return']);
     expect(ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS).toEqual([
       'notIssuable',
       'unknownLine',
       'duplicateLine',
       'qtyTooLarge',
+    ]);
+    // A draft may have no line: a posting takes one at least.
+    expect(ADMINISTRATION_STOCK_ISSUE_POST_PROBLEMS).toEqual([
+      'noLines',
+      ...ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS,
     ]);
   });
 

@@ -2,7 +2,8 @@
 // §7.5, §12.2; P6.3): the draft of what goes out of an approved material request, who writes one, what it
 // copies and what refuses it, its edit and its cancel; and what it does to its request, whose cancel waits for
 // it, and to its store. The register, what is left to issue, the issues of one request and the recipient's box
-// are `administration-stock-issue-reads.spec.ts`'s, over the same world.
+// are `administration-stock-issue-reads.spec.ts`'s, and the posting is
+// `administration-stock-issue-postings.spec.ts`'s, over the same world.
 //
 // What a mocked spec cannot see: a request found by the issues' own key, whatever department asked; a
 // recipient held to the writer's reach as HR has them; the order in which an act is refused, over rows that
@@ -46,6 +47,7 @@ import {
 } from './helpers/material-request-world';
 import {
   BASE,
+  CREATE,
   askIssuable,
   askedFor,
   askedInB,
@@ -53,10 +55,11 @@ import {
   begun,
   bootIssues,
   edit,
+  heldFor,
   issuesOf,
   itemOf,
   letGo,
-  plantPosted,
+  posted,
   record,
   some,
   stored,
@@ -148,12 +151,14 @@ describe('who writes one, and who reads it (P6 plan §4.1, §4.2; OD-10 A)', () 
         }
       }
       expect((await as({ ...giver, token: 'none' }).get(BASE)).status).toBe(401);
-      expect(actsOf(await record(doc))).toEqual(['edit:on', 'cancel:on']);
+      expect(actsOf(await record(doc))).toEqual(['edit:on', 'post:on', 'cancel:on']);
       expect(actsOf(await record(doc, auditor))).toEqual([]);
       // A department's holder finds what is in their branch, and their key writes in none.
       for (const one of writes) refused(await one(unit), 403, 'FORBIDDEN');
       for (const one of creates) refused(await one(unit), 404, 'NOT_FOUND');
-      expect(actsOf(await record(doc, unit))).toEqual(['edit:outOfReach', 'cancel:outOfReach']);
+      expect(actsOf(await record(doc, unit))).toEqual([
+        ...['edit:outOfReach', 'post:outOfReach', 'cancel:outOfReach'],
+      ]);
     });
     expect(await issuesOf(of)).toBe(1);
   });
@@ -224,7 +229,7 @@ describe('a draft of what goes out (P6 plan §4.2, §6.2, §6.6, §7.3)', () => 
 
     const doc = await begun(
       of,
-      // More than the store holds of the last, which its posting alone will refuse (P6.5).
+      // More than the store holds of the last, which its posting alone refuses.
       [some(of, 2, 3, { notes: ' الرف الثالث ' }), some(of, 0, 2)],
       giver,
       { notes: ' يستلم صباحًا ' },
@@ -274,13 +279,9 @@ describe('a draft of what goes out (P6 plan §4.2, §6.2, §6.6, §7.3)', () => 
       otherDrafts: [],
       returns: [],
       availableActions: [
-        { key: 'edit', permission: 'administrationStockIssue.create', enabled: true, reason: null },
-        {
-          key: 'cancel',
-          permission: 'administrationStockIssue.create',
-          enabled: true,
-          reason: null,
-        },
+        { key: 'edit', permission: CREATE, enabled: true, reason: null },
+        { key: 'post', permission: CREATE, enabled: true, reason: null },
+        { key: 'cancel', permission: CREATE, enabled: true, reason: null },
       ],
     });
     // What the store holds is told to whoever may write issues there, and not to a reader alone.
@@ -333,7 +334,7 @@ describe('a draft of what goes out (P6 plan §4.2, §6.2, §6.6, §7.3)', () => 
     refused(await edit(giver, doc, { recipientEmployeeId: id }), 422, LEFT, [
       'recipientEmployeeId:exited',
     ]);
-    // A save that names nobody is not about them: its posting will ask again (P6.5).
+    // A save that names nobody is not about them: its posting asks again.
     const saved = answered<Issue>(await edit(giver, doc, { notes: 'x' }));
     expect(saved).toMatchObject({ recipientName: 'منى سمير', notes: 'x' });
   });
@@ -421,9 +422,9 @@ describe('what refuses a draft, and in what order (P6 plan §4.2)', () => {
     expect(other.otherDrafts).toEqual([draftOf(first)]);
     expect((await record(first)).otherDrafts).toEqual([draftOf(other)]);
 
-    // As the posting of one of them will leave their request (P6.5).
-    await plantPosted(other);
-    await plantRequest(of, { 'lines.0.issuedQty': 3, issueStatus: 'partiallyIssued' });
+    // One of them gives out three of it.
+    await heldFor(of, 0, 3);
+    await posted(answered<Issue>(await edit(second, other, { lines: [some(of, 0, 3)] })));
     const now = await record(first);
     expect(now).toMatchObject({ otherDrafts: [], issuable: true });
     expect(now.lines[0]).toMatchObject({ qty: 5, leftQty: 2 });
@@ -435,7 +436,7 @@ describe('what refuses a draft, and in what order (P6 plan §4.2)', () => {
     answered(await edit(giver, noted, { lines: [some(of, 0, 2)] }));
 
     // Nothing is left of its first line: a draft is written of the other, and names none of that one.
-    await plantRequest(of, { 'lines.0.issuedQty': 4, 'lines.0.cancelledQty': 1 });
+    await plantRequest(of, { 'lines.0.cancelledQty': 2 });
     refused(await write(giver, of, [some(of, 1, 1), some(of, 0, 1)]), 422, BLOCKED, [
       'lines.1.qty:qtyTooLarge:0',
     ]);
@@ -538,8 +539,11 @@ it('a cancel ends a draft for good, by anybody who writes in its store’s branc
   expect(ended.lines[0]).toMatchObject({ qty: 2, leftQty: null, onHandQty: null, unitNow: null });
   expect((await trail(doc)).map(({ action }) => action)).toEqual(['create', 'cancel']);
 
-  const given = await begun(of, [some(of, 0, 2)]);
-  await plantPosted(given);
+  // Its request is as it was all along.
+  expect(await requestRecord(of)).toMatchObject({ version: of.version, issueStatus: 'notIssued' });
+
+  await heldFor(of, 0, 2);
+  const given = await posted(await begun(of, [some(of, 0, 2)]));
   for (const [one, status] of [
     [ended, 'cancelled'],
     [given, 'posted'],
@@ -555,9 +559,8 @@ it('a cancel ends a draft for good, by anybody who writes in its store’s branc
       }
     });
   }
-  // Its request is as it was all along, and another draft of it may begin.
-  expect(await requestRecord(of)).toMatchObject({ version: of.version, issueStatus: 'notIssued' });
-  await begun(of);
+  // Another draft of what is left may begin.
+  await begun(of, [some(of, 0, 3)]);
 });
 
 describe('what a draft does to its request and its store (P6 plan §1.3 item 3, §7.5; OD-70 B)', () => {
@@ -601,7 +604,7 @@ describe('what a draft does to its request and its store (P6 plan §1.3 item 3, 
     overtaken('create', async () => answered(await cancelRequest(keeper, of, 'x')));
     const doc = await begun(of, [some(of, 0, 2)]);
     expect(doc.issuable).toBe(false);
-    expect(actsOf(doc)).toEqual(['edit:notIssuable', 'cancel:on']);
+    expect(actsOf(doc)).toEqual(['edit:notIssuable', 'post:notIssuable', 'cancel:on']);
     refused(await edit(giver, doc, { notes: 'x' }), 422, BLOCKED, NOT_ISSUABLE);
 
     const retire = () =>

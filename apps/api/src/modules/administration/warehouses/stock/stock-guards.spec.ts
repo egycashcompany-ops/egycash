@@ -144,7 +144,7 @@ describe('a movement is never changed or deleted (ADR-050 decision 1)', () => {
       expect(await refused({ unitCostMinor })).toEqual(['unitCostMinor']);
     }
     expect(await refused({ unitCostMinor: 1250, currency: 'EGP' })).toEqual([]);
-    expect(await refused({ kind: 'issue', direction: 'up' })).toEqual(['kind', 'direction']);
+    expect(await refused({ kind: 'reserve', direction: 'up' })).toEqual(['kind', 'direction']);
     expect(await refused({ byUserId: null, source: undefined })).toEqual(
       expect.arrayContaining(['byUserId', 'source.docId', 'source.lineId']),
     );
@@ -252,6 +252,7 @@ describe('one function moves a balance (decision 2)', () => {
       'warehouses/goods-receipts/goods-receipt.service.ts',
       'warehouses/opening-balances/opening-balance.service.ts',
       'warehouses/stock-adjustments/stock-adjustment.service.ts',
+      'warehouses/stock-issues/stock-issue.service.ts',
       'warehouses/stock-returns/stock-return.service.ts',
       `${STOCK}/index.ts`,
       `${STOCK}/stock-posting.ts`,

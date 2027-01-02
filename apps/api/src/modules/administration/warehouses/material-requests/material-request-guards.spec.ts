@@ -29,6 +29,7 @@ const SERVICE = `${FEATURE}material-request.service.ts`;
 const FILES = `${FEATURE}material-request-files.ts`;
 const REPOSITORY = `${FEATURE}material-request.repository.ts`;
 const STORES = `${FEATURE}material-request-warehouses.ts`;
+const ISSUING = `${FEATURE}material-request-issuing.ts`;
 const service = read(SERVICE);
 const repository = read(REPOSITORY);
 const stores = read(STORES);
@@ -75,12 +76,21 @@ describe('one writer of a request’s status (spec 9)', () => {
     const feature = sources().filter((file) => file.startsWith(FEATURE));
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
     expect(feature.filter((file) => links.test(read(file)))).toEqual([FILES]);
-    // One raw write, the repository's own: the cancel of a request past draft.
+    // Three raw writes, the repository's own: the cancel of a request past draft, what an issue gives out
+    // of its lines, and what those then say of it.
     expect(feature.filter((file) => raw.test(read(file)))).toEqual([REPOSITORY]);
     expect(repository.match(/\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g)).toEqual([
       '.findOneAndUpdate(',
+      '.findOneAndUpdate(',
+      '.updateOne(',
     ]);
     expect(body(repository, 'async cancelWrite')).toContain('.findOneAndUpdate(');
+    expect(body(repository, 'async moveIssued')).toContain('.findOneAndUpdate(');
+    expect(body(repository, 'async storeIssued')).toContain('.updateOne(');
+    for (const write of ['moveIssued', 'storeIssued']) {
+      const callers = feature.filter((file) => read(file).includes(`repository.${write}(`));
+      expect(callers, write).toEqual([ISSUING]);
+    }
     for (const link of ['async pushAttachment', 'async pullAttachment']) {
       expect(body(repository, link), link).toContain('return writeLink(');
       expect(body(repository, link), link).toContain('this.draftAt(id, version, scope, {');
@@ -104,7 +114,8 @@ describe('one writer of a request’s status (spec 9)', () => {
     expect(written(method('decide'))).toEqual(['approved', 'rejected']);
     expect(written(method('returnForAmendment'))).toEqual(['draft']);
     expect(written(method('cancel'))).toEqual(['cancelled']);
-    // What the store gave out of it moves with the store's own act: a draft only starts at nothing.
+    // What the store gave out of it moves with the store's own act, which closes it once nothing is left: a
+    // draft only starts at nothing.
     expect([...service.matchAll(/\bissueStatus: '(\w+)'/g)].map((m) => m[1])).toEqual([
       'notIssued',
     ]);

@@ -51,6 +51,7 @@ import {
   AdministrationItemBelowMinPayloadV1,
   AdministrationMaterialRequestApprovedPayloadV1,
   AdministrationMaterialRequestCancelledPayloadV1,
+  AdministrationMaterialRequestClosedPayloadV1,
   AdministrationMaterialRequestRejectedPayloadV1,
   AdministrationMaterialRequestSubmittedPayloadV1,
   AdministrationPersonIdParamSchema,
@@ -74,6 +75,7 @@ import {
   AdministrationStockAdjustmentPostedPayloadV1,
   AdministrationStockAdjustmentRejectedPayloadV1,
   AdministrationStockAdjustmentSubmittedPayloadV1,
+  AdministrationStockIssuePostedPayloadV1,
   AdministrationStockReturnPostedPayloadV1,
   AdministrationSupplierReturnPostedPayloadV1,
   AdministrationTemplates,
@@ -547,7 +549,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares a purchase request’s five events, an RFQ’s three, an order’s six, a stock adjustment’s four, a supplier return’s one, a goods receipt’s one, an item’s one, a material request’s four and a stock return’s one — each name lands with its act (design §8.1)', () => {
+  it('declares a purchase request’s five events, an RFQ’s three, an order’s six, a stock adjustment’s four, a supplier return’s one, a goods receipt’s one, an item’s one, a material request’s five, a stock issue’s one and a stock return’s one — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
@@ -585,6 +587,9 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       MaterialRequestApproved: 'administration.materialRequest.approved',
       MaterialRequestRejected: 'administration.materialRequest.rejected',
       MaterialRequestCancelled: 'administration.materialRequest.cancelled',
+      // P6.5a.
+      MaterialRequestClosed: 'administration.materialRequest.closed',
+      StockIssuePosted: 'administration.stockIssue.posted',
       // P6.4b.
       StockReturnPosted: 'administration.stockReturn.posted',
     });
@@ -671,6 +676,8 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       MaterialRequestUnissuedCancelled: 'administration.materialRequest.unissuedCancelled',
       // P6.3: whoever gives goods out of its store.
       MaterialRequestReadyToIssue: 'administration.materialRequest.readyToIssue',
+      // P6.5a.
+      MaterialRequestIssued: 'administration.materialRequest.issued',
     });
   });
 });
@@ -972,6 +979,7 @@ describe('a material request’s events (P6.2; phase-6 §10.3)', () => {
     ['approved', AdministrationMaterialRequestApprovedPayloadV1],
     ['rejected', AdministrationMaterialRequestRejectedPayloadV1],
     ['cancelled', AdministrationMaterialRequestCancelledPayloadV1],
+    ['closed', AdministrationMaterialRequestClosedPayloadV1],
   ] as const)(
     'the event of one that became %s names it, who asked, its store and that status alone — no item, no reason',
     (status, schema) => {
@@ -1100,6 +1108,44 @@ describe('a supplier return’s event (P5.7b; phase-5 §10.3)', () => {
     expect([...schema.shape.reasonCodes.element.options]).toEqual([
       ...ADMINISTRATION_SUPPLIER_RETURN_REASONS,
     ]);
+  });
+});
+
+describe('a stock issue’s event (P6.5a; phase-6 §10.3)', () => {
+  const oid = (n: number): string => n.toString(16).padStart(24, '0');
+  const schema = AdministrationStockIssuePostedPayloadV1;
+  const payload = {
+    stockIssueId: oid(1),
+    number: 'ISS-2027-000001',
+    branchId: oid(2),
+    lineCount: 3,
+    warehouseId: oid(3),
+    materialRequestId: oid(4),
+    departmentId: oid(5),
+    recipientEmployeeId: oid(6),
+    recipientDepartmentId: oid(7),
+    at: '2027-01-02T08:00:00.000Z',
+  };
+
+  it('names it, its store, its request, the two departments and whoever took the goods, by their id alone', () => {
+    expect(schema.parse(payload)).toEqual(payload);
+    expect(Object.keys(schema.shape).sort()).toEqual(Object.keys(payload).sort());
+    const unplaced = { ...payload, recipientDepartmentId: null };
+    expect(schema.parse(unplaced)).toEqual(unplaced);
+    // Whatever else a sender put beside them goes no further.
+    expect(schema.parse({ ...payload, recipientName: 'هالة', qty: 2 })).toEqual(payload);
+    for (const wrong of [
+      // Only its posting is an event, and a posted one has its number.
+      { ...payload, number: null },
+      { ...payload, materialRequestId: 'MR-2027-000001' },
+      { ...payload, departmentId: null },
+      { ...payload, recipientEmployeeId: null },
+      { ...payload, recipientDepartmentId: undefined },
+      { ...payload, lineCount: 1.5 },
+      { ...payload, at: undefined },
+    ]) {
+      expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
   });
 });
 

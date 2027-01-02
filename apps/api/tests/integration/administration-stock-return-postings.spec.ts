@@ -140,10 +140,14 @@ describe('what a posted return does (P6 plan §7.7)', () => {
       doc = await posted(filed);
     });
 
-    // The record: what it was, now posted, and with nothing left to do to it.
+    // The record: what it was, now posted, and with nothing left to do but its form and the signed copy.
     expect(doc).toEqual({
       ...filed,
-      ...{ status: 'posted', version: filed.version + 1, availableActions: [] },
+      ...{ status: 'posted', version: filed.version + 1 },
+      availableActions: [
+        { key: 'print', permission: VIEW, enabled: true, reason: null },
+        { key: 'signedCopy', permission: CREATE, enabled: true, reason: null },
+      ],
       number: expect.stringMatching(/^RTN-\d{4}-\d{6}$/) as string,
       businessDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as string,
       ...{ postedAt: expect.any(String) as string, postedByUserId: taker.id },

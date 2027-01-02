@@ -245,6 +245,9 @@ const stockIssue = (over: object = {}): AdministrationStockIssueDoc =>
     recipient: SNAP,
     notes: null,
     lines: [{ ...copied(PENS), _id: id(KEPT_LINE), qty: 3 }],
+    signedCopy: null,
+    printCount: 0,
+    lastPrintedAt: null,
     postedAt: null,
     postedByUserId: null,
     cancelledAt: null,
@@ -941,7 +944,8 @@ describe('the record (P6 plan §6.6)', () => {
   const leaves = async (over: object, ctx: AuthContext) => {
     const doc = stockIssue(over);
     const record = await service.recordOf(doc, ctx);
-    return toAdministrationStockIssueDetailDto(doc, record, service.actionsFor(doc, record, ctx));
+    const read = { ...record, signedCopyScan: 'pending' as const };
+    return toAdministrationStockIssueDetailDto(doc, read, service.actionsFor(doc, record, ctx));
   };
   const line = {
     lineId: KEPT_LINE,
@@ -980,7 +984,11 @@ describe('the record (P6 plan §6.6)', () => {
     postedByUserId: null,
     cancelledAt: null,
     cancelledByUserId: null,
+    signedCopy: null,
+    printCount: 0,
+    lastPrintedAt: null,
   };
+  const files = { key: 'signedCopy', permission: CREATE, enabled: true, reason: null };
 
   it('of a draft leaves whole for its writer: what is left, what the store holds, the other drafts, and the acts', async () => {
     const dto = await leaves({}, keeper());
@@ -1061,6 +1069,7 @@ describe('the record (P6 plan §6.6)', () => {
     };
     expect(await leaves(posted, keeper())).toMatchObject({
       ...ended,
+      availableActions: [files],
       lines: [{ ...ended.lines[0], returnedQty: 0, returnableQty: 3 }],
       status: 'posted',
       number: 'ISS-2027-000001',
@@ -1080,6 +1089,24 @@ describe('the record (P6 plan §6.6)', () => {
     for (const unread of [mocks.request, mocks.items, mocks.draftsOn, mocks.onHand]) {
       expect(unread).not.toHaveBeenCalled();
     }
+  });
+
+  it('of a posted one says how often it was printed and when last, and its paper as it was signed, with its scan state', async () => {
+    const copy = '64a0000000000000000000e9';
+    const signedCopy = {
+      fileId: id(copy),
+      fileName: 'signed.pdf',
+      mime: 'application/pdf',
+      size: 5,
+      uploadedAt: new Date('2027-01-03T08:00:00.000Z'),
+    };
+    const lastPrintedAt = new Date('2027-01-02T09:00:00.000Z');
+    const doc = { ...posted, printCount: 2, lastPrintedAt, signedCopy };
+    expect(await leaves(doc, keeper())).toMatchObject({
+      printCount: 2,
+      lastPrintedAt: '2027-01-02T09:00:00.000Z',
+      signedCopy: { fileId: copy, fileName: 'signed.pdf', scanStatus: 'pending' },
+    });
   });
 
   it('of a posted one says what came back of each line, and every return posted of it, each opening by the returns’ own key', async () => {
@@ -1105,7 +1132,7 @@ describe('the record (P6 plan §6.6)', () => {
       { opens: false, id: null, number: 'RTN-2027-000001', day: '2027-01-03', hasDamaged: false },
       { opens: false, id: null, number: 'RTN-2027-000002', day: '2027-01-03', hasDamaged: true },
     ]);
-    expect(writer.availableActions).toEqual([]);
+    expect(writer.availableActions).toEqual([files]);
     expect(mocks.returns.mock.calls).toEqual([[ISSUE]]);
 
     const reader = await told(caller({ [VIEW]: 'branch', [RETURN_VIEW]: 'branch' }));

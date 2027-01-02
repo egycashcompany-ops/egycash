@@ -791,21 +791,21 @@ export type CancelAdministrationStockDocument = z.infer<
 >;
 
 /**
- * The print of a goods receipt, a supplier return or a stock adjustment (phase-5 §8.1): each has one
- * paper, and its version does not move, so nothing is sent.
+ * The print of a goods receipt, a supplier return, a stock adjustment, a stock issue or a stock return
+ * (phase-5 §8.1; phase-6 §8): each has one paper, and its version does not move, so nothing is sent.
  */
 export const PrintAdministrationStockDocumentSchema = z.object({}).strict();
 
 /**
- * Why one of the three does not print (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on it, phase-5
- * §4.4): 'status' with 'notAvailable', on a cancelled receipt, on a return that is not posted, and on an
- * adjustment that neither awaits its decision nor is posted.
+ * Why one of the five does not print (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on it, phase-5
+ * §4.4): 'status' with 'notAvailable', on a cancelled receipt or issue, on a return of either kind that is
+ * not posted, and on an adjustment that neither awaits its decision nor is posted.
  */
 export const ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS = ['notAvailable'] as const;
 export type AdministrationStockDocumentPrintProblem =
   (typeof ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS)[number];
 
-/** The store as a paper names it (phase-5 §8.1): no paper of the three says a price or an amount. */
+/** The store as a paper names it (phase-5 §8.1): no paper of the stores says a price or an amount. */
 export interface AdministrationStockPaperStoreDto {
   code: string;
   name: LocalizedString;
@@ -2600,10 +2600,17 @@ export interface AdministrationMaterialRequestDetailDto extends AdministrationMa
 // them on the request; nothing takes it back, and goods that come back are a return's.
 
 /**
- * The acts an issue's record may offer (phase-6 §4.4): each joins with the slice that ships it. `return`
- * begins a return of a posted one, while something of it may still come back.
+ * The acts an issue's record may offer (phase-6 §4.4). `return` begins a return of a posted one, while
+ * something of it may still come back.
  */
-export const ADMINISTRATION_STOCK_ISSUE_ACTIONS = ['edit', 'post', 'cancel', 'return'] as const;
+export const ADMINISTRATION_STOCK_ISSUE_ACTIONS = [
+  'edit',
+  'post',
+  'cancel',
+  'print',
+  'signedCopy',
+  'return',
+] as const;
 export type AdministrationStockIssueAction = (typeof ADMINISTRATION_STOCK_ISSUE_ACTIONS)[number];
 
 /**
@@ -2798,10 +2805,51 @@ export interface AdministrationStockIssueDetailDto extends AdministrationStockIs
   otherDrafts: AdministrationStockIssueDraftRefDto[];
   /** Its posted returns, oldest first; empty with none, and until the issue is posted. */
   returns: AdministrationStockIssueReturnDto[];
+  /** Its paper as it was signed, once it is posted; null until it is filed. */
+  signedCopy: AdministrationStockDocumentSignedCopyDto | null;
+  /** How many papers of record were printed, and when the last one was; a preview is not counted. */
+  printCount: number;
+  lastPrintedAt: string | null;
   postedByUserId: string | null;
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   availableActions: AdministrationAvailableActionDto[];
+}
+
+/** A line as the paper prints it. */
+export interface AdministrationStockIssuePaperLineDto {
+  itemCode: string;
+  itemName: LocalizedString;
+  unitName: LocalizedString | null;
+  qty: number;
+  notes: string | null;
+}
+
+/**
+ * «إذن صرف», a paper of record (phase-6 §8). `status` and `printNumber` give its mark, as a goods receipt's
+ * do: a draft's is a preview, with no number and no day; once the issue is posted the first print is the
+ * original, and each later one a numbered copy.
+ */
+export interface AdministrationStockIssuePaperDto {
+  number: string | null;
+  /** The Cairo date its number was taken on, YYYY-MM-DD. */
+  businessDate: string | null;
+  /** 'draft' or 'posted'. */
+  status: AdministrationPostingStatus;
+  /** Which print of record this is, from 1; null on a preview. */
+  printNumber: number | null;
+  materialRequestNumber: string;
+  /** The department that asked, as its request names it. */
+  departmentName: LocalizedString | null;
+  warehouse: AdministrationStockPaperStoreDto;
+  /** Who takes the goods, and signs for them. */
+  recipientName: string;
+  recipient: Omit<AdministrationPersonCopyDto, 'departmentId'>;
+  lines: AdministrationStockIssuePaperLineDto[];
+  notes: string | null;
+  /** Who signs for the store, as they were called when it was posted; null prints a blank line. */
+  keeperName: string | null;
+  postedByName: string | null;
 }
 
 /** A line of the request with something left to issue. */
@@ -2882,8 +2930,14 @@ export const ADMINISTRATION_STOCK_RETURN_REASONS = [
 ] as const;
 export type AdministrationStockReturnReason = (typeof ADMINISTRATION_STOCK_RETURN_REASONS)[number];
 
-/** The acts a return's record may offer (phase-6 §4.4): each joins with the slice that ships it. */
-export const ADMINISTRATION_STOCK_RETURN_ACTIONS = ['edit', 'post', 'cancel'] as const;
+/** The acts a return's record may offer (phase-6 §4.4). */
+export const ADMINISTRATION_STOCK_RETURN_ACTIONS = [
+  'edit',
+  'post',
+  'cancel',
+  'print',
+  'signedCopy',
+] as const;
 export type AdministrationStockReturnAction = (typeof ADMINISTRATION_STOCK_RETURN_ACTIONS)[number];
 
 /**
@@ -3048,10 +3102,41 @@ export interface AdministrationStockReturnDetailDto extends AdministrationStockR
   returnedBy: AdministrationPersonCopyDto;
   lines: AdministrationStockReturnLineDto[];
   attachments: AdministrationStockDocumentFileDto[];
+  /** Its form as it was signed, once it is posted; null until it is filed. */
+  signedCopy: AdministrationStockDocumentSignedCopyDto | null;
   postedByUserId: string | null;
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   availableActions: AdministrationAvailableActionDto[];
+}
+
+/** A line as the paper prints it. */
+export interface AdministrationStockReturnPaperLineDto {
+  itemCode: string;
+  itemName: LocalizedString;
+  unitName: LocalizedString | null;
+  qty: number;
+  condition: AdministrationStockReturnCondition;
+  reasonCode: AdministrationStockReturnReason;
+  reason: string | null;
+}
+
+/** «مرتجع صرف», a form that nothing counts (phase-6 §8): a posted return's alone. */
+export interface AdministrationStockReturnPaperDto {
+  number: string | null;
+  /** The Cairo date its number was taken on, YYYY-MM-DD. */
+  businessDate: string | null;
+  stockIssueNumber: string;
+  /** The department that had asked for the goods, as the issue names it. */
+  departmentName: LocalizedString | null;
+  warehouse: AdministrationStockPaperStoreDto;
+  /** Who brought the goods back, and signs it. */
+  returnedByName: string;
+  lines: AdministrationStockReturnPaperLineDto[];
+  notes: string | null;
+  /** Who signs for the store, as they were called when it was posted; null prints a blank line. */
+  keeperName: string | null;
+  postedByName: string | null;
 }
 
 /** What a return of one posted issue starts from (phase-6 §4.1). */

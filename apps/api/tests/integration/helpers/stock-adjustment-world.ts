@@ -211,6 +211,32 @@ export const attach = (doc: Read, label = 'محضر التلف', who = here.keep
     { label, version: String(doc.version) },
     file,
   );
+/** The routes of a document's paper, by the record's own: its print, and the copy of it that was signed. */
+export const paperRoutes = (at: (doc: { id: string }) => string) => {
+  const copyAt = (doc: { id: string }): string => `${at(doc)}/signed-copy`;
+  return {
+    copyAt,
+    /** The body is empty, unless a case sends one. */
+    print: (
+      who: Person,
+      doc: { id: string },
+      body: Record<string, unknown> = {},
+      activeBranchId?: string,
+    ): Promise<Answer> => as(who, activeBranchId).post(`${at(doc)}/print`, body),
+    /** Filed over the one it has, if any. */
+    fileCopy: (
+      who: Person,
+      doc: Read,
+      {
+        file = pdf('موقع'),
+        activeBranchId,
+      }: { file?: ReturnType<typeof pdf>; activeBranchId?: string } = {},
+    ): Promise<Answer> =>
+      as(who, activeBranchId).upload(copyAt(doc), { version: String(doc.version) }, file),
+    withdrawCopy: (who: Person, doc: Read, activeBranchId?: string): Promise<Answer> =>
+      as(who, activeBranchId).delete(`${copyAt(doc)}?version=${String(doc.version)}`),
+  };
+};
 
 export const stored = async ({ id }: { id: string }) => {
   const row = await AdministrationStockAdjustmentModel.findById(id).lean().exec();
@@ -410,7 +436,10 @@ const HOOKS: readonly AdministrationHookPoint[] = [
   'openingBalance.post.beforeWrite',
   'goodsReceipt.post.beforeWrite',
   'stockIssue.post.beforeWrite',
+  'stockIssue.print.beforeWrite',
+  'stockIssue.signedCopy.beforeWrite',
   'stockReturn.post.beforeWrite',
+  'stockReturn.signedCopy.beforeWrite',
 ];
 /**
  * Every suite's `afterEach`: what a store holds is what moved in it, and what moved was approved. The

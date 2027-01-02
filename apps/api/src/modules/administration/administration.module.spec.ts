@@ -61,6 +61,7 @@ import {
   stockAdjustmentFileAuthorizer,
   stockAdjustmentSweeps,
 } from './warehouses/stock-adjustments/index';
+import { stockIssueFileAuthorizer } from './warehouses/stock-issues/index';
 import { stockReturnFileAuthorizer } from './warehouses/stock-returns/index';
 import { supplierReturnFileAuthorizer } from './warehouses/supplier-returns/index';
 import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
@@ -88,6 +89,7 @@ const WAITING_KEYS = [
   'administrationMaterialRequest.cancel',
   'administrationStockIssue.view',
   'administrationStockIssue.create',
+  'administrationStockIssue.print',
   'administrationStockReturn.view',
   'administrationStockReturn.create',
 ];
@@ -146,6 +148,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationStockAdjustment.create',
       'administrationStockAdjustment.view',
       'administrationStockIssue.create',
+      'administrationStockIssue.print',
       'administrationStockIssue.view',
       'administrationStockReturn.create',
       'administrationStockReturn.view',
@@ -242,7 +245,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
 
-  it('claims ten file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’, the order for its signed copy, the stock adjustment for its evidence and its signed copy, the opening balance for its evidence, the goods receipt for what came with the goods and its signed copy, the supplier return for its evidence and its signed copy, the material request for its files, the stock return for its evidence (§11.3; P3.4, P4.6, P5.3a, P5.3b, P5.4, P5.6, P5.7, P5.9, P6.1, P6.4a)', () => {
+  it('claims eleven file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’, the order for its signed copy, the stock adjustment for its evidence and its signed copy, the opening balance for its evidence, the goods receipt for what came with the goods and its signed copy, the supplier return for its evidence and its signed copy, the material request for its files, the stock return for its evidence and its signed copy, the stock issue for its signed copy (§11.3; P3.4, P4.6, P5.3a, P5.3b, P5.4, P5.6, P5.7, P5.9, P6.1, P6.4a, P6.6)', () => {
     expect(administrationModule.fileEntityAuthorizers).toEqual([
       supplierFileAuthorizer,
       purchaseRequestFileAuthorizer,
@@ -254,6 +257,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       supplierReturnFileAuthorizer,
       materialRequestFileAuthorizer,
       stockReturnFileAuthorizer,
+      stockIssueFileAuthorizer,
     ]);
     expect(supplierFileAuthorizer.entityType).toBe('supplier');
     // The request's audited entity type, so the files' own pair is one the registry classifies.
@@ -267,16 +271,19 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(supplierReturnFileAuthorizer.entityType).toBe('supplierReturn');
     expect(materialRequestFileAuthorizer.entityType).toBe('materialRequest');
     expect(stockReturnFileAuthorizer.entityType).toBe('stockReturn');
-    // These six opt into the separate delete intent: the order for a copy it keeps once it closes
+    expect(stockIssueFileAuthorizer.entityType).toBe('stockIssue');
+    // These seven opt into the separate delete intent: the order for a copy it keeps once it closes
     // (OD-59 (iii)), the adjustment for a file its decision rests on, the opening for the sheet its
-    // figures do, the receipt for the paper its goods came with and the two returns for what shows
-    // why the goods went back or came back (P5 plan §4.3; P6 plan §4.3). Of the others a removal is asked as a write (§11.3).
+    // figures do, the receipt for the paper its goods came with, the two returns for what shows why the
+    // goods went back or came back, and the issue for the paper that its recipient signed (P5 plan §4.3;
+    // P6 plan §4.3). Of the others a removal is asked as a write (§11.3).
     expect(purchaseOrderFileAuthorizer.understandsDelete).toBe(true);
     expect(stockAdjustmentFileAuthorizer.understandsDelete).toBe(true);
     expect(openingBalanceFileAuthorizer.understandsDelete).toBe(true);
     expect(goodsReceiptFileAuthorizer.understandsDelete).toBe(true);
     expect(supplierReturnFileAuthorizer.understandsDelete).toBe(true);
     expect(stockReturnFileAuthorizer.understandsDelete).toBe(true);
+    expect(stockIssueFileAuthorizer.understandsDelete).toBe(true);
     expect(supplierFileAuthorizer.understandsDelete).toBeUndefined();
     expect(purchaseRequestFileAuthorizer.understandsDelete).toBeUndefined();
     expect(materialRequestFileAuthorizer.understandsDelete).toBeUndefined();
@@ -681,6 +688,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
         en: 'Record and post stock issues',
         ar: 'تسجيل أذون الصرف وترحيلها',
       },
+      'administrationStockIssue.print': { en: 'Print stock issues', ar: 'طباعة أذون الصرف' },
     });
   });
 
@@ -1882,7 +1890,7 @@ describe('the stock-issue routes (P6 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves its nine, each under its keys and its schema, and deletes no issue (P6.3, P6.4a, P6.5a)', () => {
+  it('serves its thirteen, each under its keys and its schema, and deletes no issue (P6.3, P6.4a, P6.5a, P6.6)', () => {
     expect(
       routes.map((r) =>
         [
@@ -1905,7 +1913,16 @@ describe('the stock-issue routes (P6 plan §4.1)', () => {
       'PATCH /:id administrationStockIssue.create UpdateAdministrationStockIssueSchema',
       'POST /:id/post administrationStockIssue.create PostAdministrationStockDocumentSchema',
       'POST /:id/cancel administrationStockIssue.create CancelAdministrationStockDocumentSchema',
+      'POST /:id/print administrationStockIssue.print PrintAdministrationStockDocumentSchema',
+      'GET /:id/signed-copy administrationStockIssue.view ',
+      'POST /:id/signed-copy administrationStockIssue.create AdministrationStockDocumentFileVersionSchema',
+      // It withdraws the copy: no issue is ever deleted.
+      'DELETE /:id/signed-copy administrationStockIssue.create AdministrationStockDocumentFileVersionSchema',
     ]);
+    // The key is asked before a byte of the file is read.
+    expect(routes.find((r) => r.path === '/:id/signed-copy' && r.method === 'post')?.body).toMatch(
+      /authorize\([^)]*\),\s*multipartUpload\(ADMINISTRATION_SIGNED_PAPER_MAX_MB\),\s*validate\(/,
+    );
     for (const route of routes) expect(route.body, route.path).toContain('authenticate,');
     for (const route of routes.filter((r) => r.path.includes(':'))) {
       expect(route.body, route.path).toContain('params: IdParamSchema');
@@ -1932,7 +1949,7 @@ describe('the stock-return routes (P6 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P6.4a’s eight and its posting, each under its key and its schema, and deletes no return', () => {
+  it('serves its thirteen, each under its key and its schema, and deletes no return (P6.4a, P6.4b, P6.6)', () => {
     expect(
       routes.map((r) =>
         [
@@ -1949,15 +1966,25 @@ describe('the stock-return routes (P6 plan §4.1)', () => {
       'PATCH /:id administrationStockReturn.create UpdateAdministrationStockReturnSchema',
       'POST /:id/post administrationStockReturn.create PostAdministrationStockDocumentSchema',
       'POST /:id/cancel administrationStockReturn.create CancelAdministrationStockDocumentSchema',
+      // Its form is for whoever reads it: no key of its own.
+      'POST /:id/print administrationStockReturn.view PrintAdministrationStockDocumentSchema',
       'POST /:id/attachments administrationStockReturn.create AddAdministrationStockDocumentFileSchema',
       'GET /:id/attachments/:attachmentId administrationStockReturn.view ',
-      // It takes a file's link off a draft: no return is ever deleted.
+      // Each takes a file's link off, a draft's or the signed copy's: no return is ever deleted.
       'DELETE /:id/attachments/:attachmentId administrationStockReturn.create AdministrationStockDocumentFileVersionSchema',
+      'GET /:id/signed-copy administrationStockReturn.view ',
+      'POST /:id/signed-copy administrationStockReturn.create AdministrationStockDocumentFileVersionSchema',
+      'DELETE /:id/signed-copy administrationStockReturn.create AdministrationStockDocumentFileVersionSchema',
     ]);
     // The key is asked before a byte of the file is read.
-    expect(routes.find((r) => r.path === '/:id/attachments' && r.method === 'post')?.body).toMatch(
-      /authorize\([^)]*\),\s*multipartUpload\(ADMINISTRATION_EVIDENCE_MAX_MB\),\s*validate\(/,
-    );
+    for (const [path, limit] of [
+      ['/:id/attachments', 'ADMINISTRATION_EVIDENCE_MAX_MB'],
+      ['/:id/signed-copy', 'ADMINISTRATION_SIGNED_PAPER_MAX_MB'],
+    ] as const) {
+      expect(routes.find((r) => r.path === path && r.method === 'post')?.body, path).toMatch(
+        new RegExp(`authorize\\([^)]*\\),\\s*multipartUpload\\(${limit}\\),\\s*validate\\(`),
+      );
+    }
     for (const route of routes) expect(route.body, route.path).toContain('authenticate,');
     for (const route of routes.filter((r) => r.path.includes(':'))) {
       const params = route.path.includes(':attachmentId')

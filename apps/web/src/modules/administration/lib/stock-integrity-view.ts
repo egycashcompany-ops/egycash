@@ -51,7 +51,8 @@ export const STOCK_DIFFERENCE_DOCUMENTS: Readonly<
     path: STOCK_DOCUMENT_PATHS.stockAdjustment,
     openedBy: ['administrationStockAdjustment.view', 'administrationStockAdjustment.approve'],
   },
-  // These two are named as their movements are until they have a paper (P6.6).
+  // These two are named as their movements are until the web has their papers, and the papers' titles with
+  // them (P6.W5b).
   stockIssue: {
     word: 'administration.stock.kind.issue',
     path: STOCK_DOCUMENT_PATHS.stockIssue,

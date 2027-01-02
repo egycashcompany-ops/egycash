@@ -428,11 +428,16 @@ const movedBooks = async (): Promise<{ asked: string[]; moved: string[] }> => {
   };
 };
 
-/** The prints of record that the trail tells of each receipt, by its id: their numbers, the lowest first. */
-const printsTold = async (): Promise<ReadonlyMap<string, number[]>> => {
+/**
+ * The prints of record that the trail tells of each document of one kind, by its id: their numbers, the lowest
+ * first.
+ */
+export const printsTold = async (
+  entityType: 'goodsReceipt' | 'stockIssue' | 'stockReturn',
+): Promise<ReadonlyMap<string, number[]>> => {
   const rows = await AuditLogModel.find({
     'entityRef.moduleId': 'administration',
-    'entityRef.entityType': 'goodsReceipt',
+    'entityRef.entityType': entityType,
     action: 'administrationPrint',
   })
     .lean()
@@ -468,7 +473,7 @@ export const receiptsHeldAfterEach = async (): Promise<void> => {
     AdministrationSupplierReturnModel.find({ status: 'posted' }).lean().exec(),
     AdministrationPurchaseOrderModel.find().lean().exec(),
     AdministrationWarehouseModel.find().lean().exec(),
-    printsTold(),
+    printsTold('goodsReceipt'),
   ]);
   await numbersHeld('goodsReceipt', receipts);
   const took = summed(

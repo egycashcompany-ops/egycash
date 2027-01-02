@@ -797,8 +797,8 @@ kinds then say «ألغاه: النظام» / "Cancelled by: System" (P6.W1a, fo
 
 | Paper | Of what, and when | Key | Counted | Says |
 |---|---|---|---|---|
-| «إذن صرف» | an issue: a preview of a draft, marked as one and with no number; the paper of record once posted | `administrationStockIssue.print` | yes: `printCount`, an audit row each, «نسخة رقم n» from the second | its number and day; the store and its branch; the request's number and its department; the recipient with their code, job title and department; per line the item, its unit, the quantity and notes; who posted it. Signed by the named keeper and by the recipient (P6Q-7) |
-| «مرتجع صرف» | a posted return | `administrationStockReturn.view` | no, a form | its number and day; the store; the issue's number and the asking department; who returned the goods; per line the item, its unit, the quantity, the condition and the reason; who posted it. Signed by whoever returned the goods and by the named keeper |
+| «إذن صرف» | an issue: a preview of a draft, marked as one and with no number; the paper of record once posted | `administrationStockIssue.print` | yes: `printCount`, an audit row each, «نسخة رقم n» from the second | its number and day; the store and its branch; the request's number and its department; the recipient with their code, job title and department; per line the item, its unit, the quantity and notes; the notes (added 2027-01-02, P6.6); who posted it. Signed by the named keeper and by the recipient (P6Q-7) |
+| «مرتجع صرف» | a posted return | `administrationStockReturn.view` | no, a form | its number and day; the store; the issue's number and the asking department; who returned the goods; per line the item, its unit, the quantity, the condition and the reason; the notes (added 2027-01-02, P6.6); who posted it. Signed by whoever returned the goods and by the named keeper |
 
 - Each is composed by the web from the server's data on the module's letterhead (`lib/administration-letterhead.ts`), as
   the receipt's and the supplier return's are. A cancelled draft has no paper. No paper says a price.

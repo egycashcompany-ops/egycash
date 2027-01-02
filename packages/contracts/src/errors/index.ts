@@ -1079,8 +1079,8 @@ export const ErrorCodes = {
    * `ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS`, as listed there; on its posting, one of
    * `ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS`. On the posting of an opening balance or of an
    * adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store keeps). On the print of a
-   * goods receipt, a supplier return or a stock adjustment, 'status' with 'notAvailable' (a paper it does
-   * not have). On a material request's create or draft edit, one of
+   * goods receipt, a supplier return, a stock adjustment, a stock issue or a stock return, 'status' with
+   * 'notAvailable' (a paper it does not have). On a material request's create or draft edit, one of
    * `ADMINISTRATION_MATERIAL_REQUEST_DRAFT_PROBLEMS`, as listed there; its submission answers 'otherBranch'
    * again, and one of `ADMINISTRATION_MATERIAL_REQUEST_SUBMIT_PROBLEMS`; a decision's cuts, one of
    * `ADMINISTRATION_MATERIAL_REQUEST_DECISION_PROBLEMS`, a purchase request's; and its cancel, one of

@@ -250,6 +250,7 @@ describe('a draft of what goes out (P6 plan §4.2, §6.2, §6.6, §7.3)', () => 
       ...{ lineCount: 2, postedAt: null, businessDate: null, postedByUserId: null },
       ...{ createdByUserId: giver.id, createdAt: (await stored(doc)).createdAt.toISOString() },
       ...{ cancelledAt: null, cancelledByUserId: null },
+      ...{ signedCopy: null, printCount: 0, lastPrintedAt: null },
       notes: 'يستلم صباحًا',
       recipient: {
         employeeCode: (await stored(doc)).recipient.employeeCode,

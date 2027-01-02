@@ -20,6 +20,7 @@ import {
   POSTING_IS_POSTED,
   formatAdministrationNumber,
   type AdministrationAvailableActionDto,
+  type AdministrationStockIssuePaperDto,
   type AdministrationLineUnitDto,
   type AdministrationPostingGuardSet,
   type AdministrationStockIssueDraftRefDto,
@@ -83,9 +84,11 @@ import {
   auditStockIssueCreated,
   auditStockIssueEdited,
   auditStockIssuePosted,
+  auditStockIssuePrinted,
 } from './stock-issue-audit';
 import { announceStockIssuePosted } from './stock-issue-events';
-import { CREATE, RETURN_VIEW, VIEW } from './stock-issue-lifecycle';
+import { CREATE, PRINT, RETURN_VIEW, VIEW } from './stock-issue-lifecycle';
+import { stockIssuePaper } from './stock-issue-paper';
 import { stockIssueReturnsOf } from './stock-issue-returns';
 import {
   draftRefusal,
@@ -95,6 +98,8 @@ import {
   issueSourceOf,
   linesFrom,
   postingRefusal,
+  printRefusal,
+  printsAs,
   recipientRefusal,
   requestFactsOf,
   returnOf,
@@ -496,6 +501,24 @@ class AdministrationStockIssueService {
   }
 
   /**
+   * Its paper (P6 plan §8): a preview of a draft, which writes nothing; the paper of record once it is
+   * posted, each print counted and audited; 422 `notAvailable` of a cancelled one.
+   */
+  async print(id: string, ctx: AuthContext): Promise<AdministrationStockIssuePaperDto> {
+    const { before, scope } = await this.reached(PRINT, id, ctx);
+    const kind = printsAs(before.status);
+    if (kind === null) throw printRefusal();
+    if (kind === 'preview') return stockIssuePaper(before, null);
+    await repository.ensureCollection();
+    await runAdministrationHook('stockIssue.print.beforeWrite');
+    const printed = await repository.recordPrint(id, new Date(), scope);
+    // Nothing leaves `posted`, so a miss is an issue no longer there.
+    if (printed === null) throw new NotFoundError('stock issue not found');
+    await auditStockIssuePrinted(printed);
+    return stockIssuePaper(printed, printed.printCount);
+  }
+
+  /**
    * Whoever a save names to take the goods, as HR has them now (P6 plan §1.3 item 9): 404 when nobody, or
    * somebody the writer's key does not reach; 422 once they have left. Of `stored`, the draft's own
    * recipient named again, the reach is not asked a second time: another keeper chose them within theirs.
@@ -526,15 +549,10 @@ class AdministrationStockIssueService {
     return postingRefusal(lines, issuingProblems(request, goingOut(lines)));
   }
 
-  /**
-   * The issue an act of `key` writes, from one of the statuses in `from`, held to the plan's order (§4.2):
-   * 404, 403, 422, 409.
-   */
-  private async loadFor(
+  /** The issue `key` is asked over, and the scope that found it: 404, then 403 (P6 plan §4.2). */
+  private async reached(
     key: string,
-    from: AdministrationPostingGuardSet,
     id: string,
-    input: { version: number },
     ctx: AuthContext,
   ): Promise<{ before: AdministrationStockIssueDoc; scope: ScopeSelector }> {
     const scope = scopeSelector(ctx, key);
@@ -543,6 +561,21 @@ class AdministrationStockIssueService {
     if (!keyReachesBranch(ctx, key, String(before.branchId))) {
       throw new ForbiddenError(`${key} does not reach this stock issue's branch`);
     }
+    return { before, scope };
+  }
+
+  /**
+   * The issue an act of `key` writes, from one of the statuses in `from`, held to the plan's order (§4.2):
+   * 404, 403, 422, 409. Its signed copy is judged by it too (`stock-issue-files.ts`).
+   */
+  async loadFor(
+    key: string,
+    from: AdministrationPostingGuardSet,
+    id: string,
+    input: { version: number },
+    ctx: AuthContext,
+  ): Promise<{ before: AdministrationStockIssueDoc; scope: ScopeSelector }> {
+    const { before, scope } = await this.reached(key, id, ctx);
     if (!from[before.status]) throw invalidTransition(before.status);
     assertCurrentVersion(before, input.version);
     return { before, scope };

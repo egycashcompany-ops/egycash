@@ -1962,8 +1962,15 @@ describe('a stock issue (P6 plan §4.1, §6.2; P6.3)', () => {
   };
 
   it('names its acts and why it is neither saved nor posted', () => {
-    // Its paper and its signed copy join with their routes (P6.6); `return` begins a return of a posted one.
-    expect(ADMINISTRATION_STOCK_ISSUE_ACTIONS).toEqual(['edit', 'post', 'cancel', 'return']);
+    // Once it is posted, and a print of its draft too: its paper, the copy of it that was signed, and a return.
+    expect(ADMINISTRATION_STOCK_ISSUE_ACTIONS).toEqual([
+      'edit',
+      'post',
+      'cancel',
+      'print',
+      'signedCopy',
+      'return',
+    ]);
     expect(ADMINISTRATION_STOCK_ISSUE_DRAFT_PROBLEMS).toEqual([
       'notIssuable',
       'unknownLine',
@@ -2143,8 +2150,13 @@ describe('a stock return (P6 plan §4.1, §6.3; P6.4a)', () => {
   };
 
   it('names its acts, in what condition goods come back and why, and why it is neither saved nor posted', () => {
-    // Its paper and its signed copy join with their routes (P6.6).
-    expect(ADMINISTRATION_STOCK_RETURN_ACTIONS).toEqual(['edit', 'post', 'cancel']);
+    expect(ADMINISTRATION_STOCK_RETURN_ACTIONS).toEqual([
+      'edit',
+      'post',
+      'cancel',
+      'print',
+      'signedCopy',
+    ]);
     expect(ADMINISTRATION_STOCK_RETURN_CONDITIONS).toEqual(['good', 'damaged']);
     expect(ADMINISTRATION_STOCK_RETURN_REASONS).toEqual([
       'surplus',

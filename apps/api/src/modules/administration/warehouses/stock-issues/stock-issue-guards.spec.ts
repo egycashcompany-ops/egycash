@@ -4,8 +4,9 @@
 // names, a request, a store or a department that an edit changes, lines that an act stores without asking
 // the request first, an act that answers in another order than P6 plan §4.2's, an act other than the posting
 // that moves stock or a request, or tells anybody, a posting that writes outside its one transaction or tells
-// before its commit, or what the store holds told to a reader who asked about a request. How the service
-// answers is `stock-issue.service.spec.ts`'s.
+// before its commit, a print whose number is not its own, or what the store holds told to a reader who asked
+// about a request. How the service answers is `stock-issue.service.spec.ts`'s and
+// `stock-issue-print.spec.ts`'s.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +30,7 @@ const sources = (dir = MODULE, out: string[] = []): string[] => {
 const read = (file: string): string => readFileSync(join(MODULE, file), 'utf8');
 const FEATURE = 'warehouses/stock-issues/';
 const SERVICE = `${FEATURE}stock-issue.service.ts`;
+const FILES = `${FEATURE}stock-issue-files.ts`;
 const REPOSITORY = `${FEATURE}stock-issue.repository.ts`;
 const RULES = `${FEATURE}stock-issue-rules.ts`;
 const service = read(SERVICE);
@@ -42,7 +44,8 @@ const body = (source: string, signature: string): string => {
   return source.slice(start, source.indexOf('\n  }\n', start));
 };
 const method = (name: string): string => body(service, `async ${name}`);
-const loadFor = body(service, 'private async loadFor');
+const reached = body(service, 'private async reached');
+const loadFor = method('loadFor');
 
 const inOrder = (text: string, steps: string[]): void => {
   let from = 0;
@@ -63,14 +66,20 @@ describe('spec 9: one writer of an issue’s status', () => {
     ]);
   });
 
-  it('inside the feature every write is the service’s, and none is raw', () => {
+  it('inside the feature every write is the service’s but the signed copy’s link, and the repository has three of its own', () => {
     const calls =
-      /\brepository\.(create|updateById|moveStatus|softDeleteById|restoreById|createManyUnordered)\(/;
+      /\brepository\.(create|updateById|moveStatus|recordPrint|softDeleteById|restoreById|createManyUnordered)\(/;
+    const links = /\brepository\.linkSignedCopy\(/;
     const raw = /\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g;
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
+    expect(feature.filter((file) => links.test(read(file)))).toEqual([FILES]);
     expect(feature.filter((file) => read(file).match(raw) !== null)).toEqual([REPOSITORY]);
-    // Its own status moves by the first; what the stock returns bring back of its lines by the second.
-    expect(repository.match(raw)).toEqual(['.findOneAndUpdate(', '.findOneAndUpdate(']);
+    // A status moves by the one, and the signed copy's link with it, which moves none; a print counts by
+    // another, and what the stock returns bring back of its lines is raised by the third.
+    expect(repository.match(raw)).toEqual(Array.from({ length: 3 }, () => '.findOneAndUpdate('));
+    expect(body(repository, 'async linkSignedCopy')).toContain(
+      'return this.moveStatus(id, read, { signedCopy }, by, scope);',
+    );
     expect(service).not.toContain('AdministrationStockIssueModel');
     // An issue is never deleted: it ends in a status.
     expect(service).not.toMatch(/softDelete|restoreById/);
@@ -99,14 +108,22 @@ describe('the posting (ADR-050; P6 plan §7.3, §7.6, §10.3, §11.1)', () => {
     expect(others).toContain('async cancel(');
     expect(others).not.toContain('async post(');
     expect(others).not.toMatch(
-      /StockLegs\(|StockRows\(|stockReady\(|issueMaterialRequestLines\(|unitOfWork\(|runAdministrationHook\(/,
+      /StockLegs\(|StockRows\(|stockReady\(|issueMaterialRequestLines\(|unitOfWork\(/,
     );
+    // Its hook has one other beside it: a print's own.
+    expect(others.match(/runAdministrationHook\([^)]*\)/g)).toEqual([
+      "runAdministrationHook('stockIssue.print.beforeWrite')",
+    ]);
     expect(others).not.toMatch(
       /nextNumber\(|businessDate:|postedAt:|keeperName:|\b(?:announce|notify)\w*\(|\bsignal\w+\(/,
     );
     for (const file of feature.filter((name) => name !== SERVICE)) {
       expect(read(file), file).not.toMatch(
-        /postStockLegs|issueMaterialRequestLines|issuedQty|unitOfWork|runAdministrationHook/,
+        /postStockLegs|issueMaterialRequestLines|issuedQty|unitOfWork/,
+      );
+      // And the files one, before the signed copy's link.
+      expect(read(file).match(/runAdministrationHook\([^)]*\)/g) ?? [], file).toEqual(
+        file === FILES ? ["runAdministrationHook('stockIssue.signedCopy.beforeWrite')"] : [],
       );
     }
     // What it emits is one file's to say; whom a notice goes to is the request's.
@@ -219,6 +236,10 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
     );
     expect(body(repository, 'private async refsOn')).toContain(
       'status: { $in: statusesWhere(among) },',
+    );
+    // A draft's preview is no print of record.
+    expect(body(repository, 'async recordPrint')).toContain(
+      'status: { $in: statusesWhere(POSTING_IS_POSTED) },',
     );
   });
 });
@@ -333,10 +354,13 @@ describe('spec 10: every write is version-checked, and answers in one order (P6 
   });
 
   it('an issue is found, reached, in its status and at its version, in that order', () => {
-    inOrder(loadFor, [
+    inOrder(reached, [
       'repository.findById(id, scope)',
       'throw new NotFoundError(',
       'keyReachesBranch(ctx, key,',
+    ]);
+    inOrder(loadFor, [
+      'await this.reached(key, id, ctx)',
       'from[before.status]',
       'assertCurrentVersion(before, input.version)',
     ]);
@@ -427,5 +451,27 @@ describe('spec 10: every write is version-checked, and answers in one order (P6 
       'auditStockIssueCancelled(',
     ]);
     expect(cancel).not.toMatch(/materialRequest|issuingProblems|warehouseToFileOn/);
+  });
+
+  it('a print answers whether there is a paper, then counts it, and composes it of what the count answered (P6 plan §8)', () => {
+    const print = method('print');
+    inOrder(print, [
+      'this.reached(PRINT, id, ctx)',
+      'if (kind === null) throw printRefusal();',
+      "if (kind === 'preview') return stockIssuePaper(before, null);",
+      'repository.ensureCollection()',
+      "runAdministrationHook('stockIssue.print.beforeWrite')",
+      'repository.recordPrint(id, new Date(), scope)',
+      'auditStockIssuePrinted(printed)',
+      'return stockIssuePaper(printed, printed.printCount);',
+    ]);
+    expect(service.match(/\brepository\.recordPrint\(/g)).toHaveLength(1);
+    // Nothing is read but the issue, not what an item or a store is called today: those five are all it waits
+    // for. Its write raises no version, so it refuses nobody who has the record open, and it is nobody's edit.
+    expect(print.match(/\bawait /g)).toHaveLength(5);
+    expect(print).not.toMatch(/materialRequest|this\.loadFor|invalidTransition/);
+    const count = body(repository, 'async recordPrint');
+    expect(count).toContain('{ $inc: { printCount: 1 }, $set: { lastPrintedAt: at } },');
+    expect(count).not.toMatch(/__v|updatedBy|session/);
   });
 });

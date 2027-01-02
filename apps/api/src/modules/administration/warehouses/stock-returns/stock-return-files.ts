@@ -1,16 +1,21 @@
 // The files of a stock return (P6 plan §4.3; design §11.2, §11.4; ADR-023): its evidence, photographs of what
-// came back, a typed list of at most 20, changed only while it is a draft. Files owns the bytes, filed under
-// the return, and asks this file's AUTHORIZER. The list's flow is every draft's, in `shared/attachments.ts`.
-import { POSTING_CONTENT_EDITABLE } from '@ecms/contracts';
-import { type FileEntityAuthorizer } from '../../../../platform/files';
+// came back, a typed list of at most 20, changed only while it is a draft; and its form once it is signed,
+// filed, replaced or withdrawn once it is posted. Files owns the bytes, filed under the return, and asks this
+// file's AUTHORIZER. The list's flow is every draft's, in `shared/attachments.ts`, and the copy's every signed
+// paper's, in `shared/signed-papers.ts`.
+import { POSTING_CONTENT_EDITABLE, POSTING_IS_POSTED } from '@ecms/contracts';
+import { fileService, type FileEntityAuthorizer } from '../../../../platform/files';
 import { keyReachesBranch, scopeSelector } from '../../../../shared/types';
 import { DraftAttachments } from '../../shared/attachments';
 import { EVIDENCE_CATEGORY } from '../../shared/evidence';
+import { SignedPapers } from '../../shared/signed-papers';
+import { runAdministrationHook } from '../../shared/test-hooks';
 import {
   auditStockReturnAttachmentAdded,
   auditStockReturnAttachmentRemoved,
+  auditStockReturnSignedCopy,
 } from './stock-return-audit';
-import { CREATE } from './stock-return-lifecycle';
+import { CREATE, VIEW } from './stock-return-lifecycle';
 import { invalidTransition } from './stock-return-rules';
 import { type AdministrationStockReturnDoc } from './stock-return.model';
 import { administrationStockReturnRepository as repository } from './stock-return.repository';
@@ -20,10 +25,11 @@ import { administrationStockReturnService as service } from './stock-return.serv
  * May this caller reach a return's files? A read is the record's own. A write and a delete ask `.create`
  * over the store's branch.
  *
- * WHILE IT IS A DRAFT both are free. AFTERWARDS its evidence is what the return rests on, and is neither
- * added to, replaced nor deleted: a delete takes only a file that it does not name, an upload that another
- * act overtook. Its signed copy opens the write with its own route (P6.6). A return the caller cannot find
- * denies rather than throws: they learn nothing.
+ * WHILE IT IS A DRAFT both are free: it names no signed copy yet. AFTERWARDS its evidence is what the return
+ * rests on, and is neither replaced, archived nor deleted. A write is let through once it is posted, for its
+ * signed copy: for an upload, which names no file, and for any file but one on its list. A delete takes only
+ * a file that it does not name: a copy just withdrawn, or an upload that another act overtook. A return the
+ * caller cannot find denies rather than throws: they learn nothing.
  */
 export const stockReturnFileAuthorizer: FileEntityAuthorizer = {
   entityType: 'stockReturn',
@@ -33,8 +39,10 @@ export const stockReturnFileAuthorizer: FileEntityAuthorizer = {
     const doc = await repository.findById(entityId, scopeSelector(ctx, CREATE));
     if (doc === null || !keyReachesBranch(ctx, CREATE, String(doc.branchId))) return false;
     if (POSTING_CONTENT_EDITABLE[doc.status]) return true;
-    if (intent === 'write' || fileId === undefined) return false;
-    return !doc.attachments.some((entry) => String(entry.fileId) === fileId);
+    const isListed = doc.attachments.some((entry) => String(entry.fileId) === fileId);
+    if (intent === 'write') return POSTING_IS_POSTED[doc.status] && !isListed;
+    const isCopy = doc.signedCopy !== null && String(doc.signedCopy.fileId) === fileId;
+    return fileId !== undefined && !isListed && !isCopy;
   },
 };
 
@@ -65,3 +73,35 @@ export const administrationStockReturnAttachments =
     auditAdded: auditStockReturnAttachmentAdded,
     auditRemoved: auditStockReturnAttachmentRemoved,
   });
+
+/** Its form as it was signed. */
+export const administrationStockReturnSignedCopy = new SignedPapers<AdministrationStockReturnDoc>({
+  readKey: VIEW,
+  none: 'this stock return has no signed copy',
+  linked: (doc) => doc.signedCopy,
+  judge: async (ctx, id, input) => {
+    const { before, scope } = await service.loadFor(CREATE, POSTING_IS_POSTED, id, input, ctx);
+    return { doc: before, scope };
+  },
+  ready: () => repository.ensureCollection(),
+  // A literal entity pair (design §11.1).
+  upload: (ctx, doc, categoryId, binary) =>
+    fileService.upload(
+      ctx,
+      {
+        moduleId: 'administration',
+        entityType: 'stockReturn',
+        entityId: String(doc._id),
+        categoryId,
+        visibility: 'private',
+        tags: [],
+      },
+      binary,
+    ),
+  write: async ({ doc, scope }, link, by) => {
+    const read = { version: doc.__v, from: POSTING_IS_POSTED };
+    await runAdministrationHook('stockReturn.signedCopy.beforeWrite');
+    return repository.linkSignedCopy(String(doc._id), read, link, by, scope);
+  },
+  audit: auditStockReturnSignedCopy,
+});

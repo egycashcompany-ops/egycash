@@ -1136,11 +1136,13 @@ prefixed `administration_` and their indexes are built at boot
   cancelledAt|null, cancelledByUserId|null, + base fields }
 ```
 - What a store gives out of one approved material request, into one person's hands. Since P6.3 an issue is written,
-  edited and cancelled as a draft, and since P6.5a it is posted; what its paper writes is in the collection already,
-  null or zero, until the slice that writes it.
+  edited and cancelled as a draft, and since P6.5a it is posted.
 - Its posting is one transaction: the number of its year, `postedAt`, each line of its request's `issuedQty`, and a
   movement of the kind `issue` for each line, out, each of them only while the store holds that much. A posted issue
-  never changes afterwards, but for what its lines say came back.
+  never changes afterwards, but for what its lines say came back, its prints and its signed copy.
+- Each print of a posted issue raises `printCount` by one and sets `lastPrintedAt`, in one write that raises no version
+  and names no editor; the preview of a draft writes nothing. `signedCopy` is null until the signed paper is filed,
+  which only a posted issue takes; it is replaced or withdrawn from then on, and each of these raises the version.
 - `postedByName` is whoever posted it and `keeperName` whoever kept the store that day, as they were called then. A
   store without a keeper leaves both fields of the keeper null.
 - `returnedQty` is what came back of a line by the returns posted of the issue, and never passes its `qty`. Their
@@ -1175,10 +1177,12 @@ prefixed `administration_` and their indexes are built at boot
   keeperEmployeeId|null, keeperName|null, cancelledAt|null, cancelledByUserId|null, + base fields }
 ```
 - What comes back to a store of one posted issue. Since P6.4a a return is written, edited and cancelled as a draft, and
-  since P6.4b it is posted; `signedCopy` is in the collection already, null, until the slice that writes it.
+  since P6.4b it is posted.
 - Its posting is one transaction: the number of its year, `postedAt`, each line of its issue's `returnedQty`, and a
   movement of the kind `issueReturn` for each line, in, whatever its `condition`. A posted return never changes
-  afterwards. Its condition is on no movement.
+  afterwards, but for its signed copy. Its condition is on no movement.
+- `signedCopy` is null until the signed paper is filed, which only a posted return takes; it is replaced or withdrawn
+  from then on, and each of these raises the version. A print is counted nowhere.
 - `postedByName` is whoever posted it and `keeperName` whoever kept the store that day, as they were called then. A
   store without a keeper leaves both fields of the keeper null.
 - A draft moves nothing and keeps nothing back of its issue. What may still come back of a line, `qty` less

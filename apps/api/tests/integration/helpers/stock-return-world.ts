@@ -3,7 +3,9 @@
 // posted by the module's own routes; and what is held after every case. `administration-stock-returns.spec.ts`
 // has the draft, its evidence and what it does to its store, `administration-stock-return-reads.spec.ts` the
 // register, what may still come back, what an issue and a request say of it, and the returner's box (P6.4a),
-// and `administration-stock-return-postings.spec.ts` and `-races.spec.ts` its posting (P6.4b).
+// `administration-stock-return-postings.spec.ts` and `-races.spec.ts` its posting (P6.4b), and
+// `administration-stock-issue-papers.spec.ts` and `administration-issue-signed-copies.spec.ts` its form and the
+// copy of it that was signed, beside its issue's (P6.6).
 import { Types } from 'mongoose';
 import { expect } from 'vitest';
 import type {
@@ -21,6 +23,7 @@ import {
   numbersHeld,
   onDay,
   onHand,
+  printsTold,
 } from './goods-receipt-world';
 import { toldBy } from './order-closing-world';
 import { stored as requestStored, trail as requestTrail } from './material-request-world';
@@ -29,6 +32,7 @@ import {
   as,
   heldAfterEach,
   holding,
+  paperRoutes,
   pdf,
   person,
   type Answer,
@@ -197,7 +201,7 @@ export const trail = ({ id }: { id: string }) =>
     .lean()
     .exec();
 
-// ── Its evidence ────────────────────────────────────────────────────────────
+// ── Its evidence and its paper ────────────────────────────────────────────────────────────
 
 /** What its evidence is called, unless the case names it. */
 export const SHOWN = 'صورة المرتجع';
@@ -212,6 +216,8 @@ export const fileAt = (doc: Return, place = 0): string =>
   `${at(doc)}/attachments/${doc.attachments[place]?.attachmentId ?? String(new Types.ObjectId())}`;
 export const takeOff = (who: Person, doc: Return): Promise<Answer> =>
   as(who).delete(`${fileAt(doc)}?version=${String(doc.version)}`);
+/** Its form, and the copy of it that whoever brought the goods signed. */
+export const { copyAt, fileCopy, print, withdrawCopy } = paperRoutes(at);
 /** What the platform keeps of a return's files, one taken off among them. */
 export const filesOf = ({ id }: { id: string }) =>
   FileModel.find({ 'entityRef.entityType': 'stockReturn', 'entityRef.entityId': id })
@@ -254,8 +260,9 @@ export const untouched = async (
 /**
  * Whatever a case was about: what each store holds is what moved in it, and the integrity report finds a
  * movement for every posted return and none for another; each year's series gave as many numbers as there are
- * posted returns, with no gap; each line of an issue says what its posted returns brought back; and only a
- * posted return has a number, a day and the names of that day, only a cancelled one the stamp of it.
+ * posted returns, with no gap; each line of an issue says what its posted returns brought back; only a posted
+ * return has a number, a day and the names of that day, and may hold a signed copy, only a cancelled one the
+ * stamp of it; and no print of one is on the trail, for its form is not counted.
  */
 export const returnsHeldAfterEach = async (): Promise<void> => {
   await heldAfterEach();
@@ -264,6 +271,7 @@ export const returnsHeldAfterEach = async (): Promise<void> => {
     AdministrationStockReturnModel.find().lean().exec(),
   ]);
   await numbersHeld('stockReturn', returns);
+  expect([...(await printsTold('stockReturn')).keys()], 'the prints of returns').toEqual([]);
   const came = new Map<string, number>();
   for (const { status, lines } of returns) {
     for (const { issueLineId, qty } of status === 'posted' ? lines : []) {
@@ -284,8 +292,9 @@ export const returnsHeldAfterEach = async (): Promise<void> => {
       name,
     ).toEqual(stamps.map(() => doc.status === 'posted'));
     if (doc.status !== 'posted') {
-      const { postedByName, keeperEmployeeId, keeperName } = doc;
-      expect([postedByName, keeperEmployeeId, keeperName], name).toEqual([null, null, null]);
+      const { postedByName, keeperEmployeeId, keeperName, signedCopy } = doc;
+      const ofADay = [postedByName, keeperEmployeeId, keeperName, signedCopy];
+      expect(ofADay, name).toEqual([null, null, null, null]);
     }
     expect(doc.cancelledAt !== null, name).toBe(doc.status === 'cancelled');
   }

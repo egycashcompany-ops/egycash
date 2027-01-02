@@ -1,12 +1,12 @@
-// How the stock returns' hooks read and write (P6 plan §4.1, §9.4; P6.W4a): the register asked for as the page
-// hands it, and not while the page waits; the record by its id, once, and again on the return to the tab; and
-// while a file is scanned; and each write handing the API what the screen handed it. What each re-reads after
-// its answer is in `act-rereads.spec.ts`.
+// How the stock returns' hooks read and write (P6 plan §4.1, §9.4; P6.W4a, P6.W4b): the register asked for as
+// the page hands it, and not while the page waits; the record by its id, once, and again on the return to the
+// tab; and while a file is scanned; and each write handing the API what the screen handed it. What each
+// re-reads after its answer is in `act-rereads.spec.ts`.
 // The specs have no DOM, so each hook is called for the options it hands the query or the mutation, over an api
 // client that is watched.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as clientModule from '../../../shared/lib/api-client';
-import { del, fetchBlob, get, getPage, post, upload } from '../../../shared/lib/api-client';
+import { del, fetchBlob, get, getPage, patch, post, upload } from '../../../shared/lib/api-client';
 import { pageOf } from '../screen-fixtures';
 import { evidenceFile } from '../stock-fixtures';
 import { stockReturnCancelled, stockReturnDraft, stockReturnRow } from '../stock-return-fixtures';
@@ -15,17 +15,21 @@ import { fetchStockReturnAttachment } from './stock-returns-api';
 import {
   useAddStockReturnAttachment,
   useCancelStockReturn,
+  useCreateStockReturn,
   usePostStockReturn,
   useRemoveStockReturnAttachment,
+  useRereadStockReturn,
   useStockReturn,
   useStockReturns,
+  useUpdateStockReturn,
 } from './stock-returns-queries';
 
 vi.mock('@tanstack/react-query', async (original) => ({
   ...(await original<object>()),
   useQuery: (options: unknown) => options,
   useMutation: (options: unknown) => options,
-  useQueryClient: () => ({}),
+  // The re-read is proved over a real client in `administration-keys.spec.ts`; here, what it asks for.
+  useQueryClient: () => ({ fetchQuery: ({ queryFn }: ReadOptions) => queryFn() }),
 }));
 vi.mock('../../../shared/lib/api-client', async (original) => ({
   ...(await original<typeof clientModule>()),
@@ -33,6 +37,7 @@ vi.mock('../../../shared/lib/api-client', async (original) => ({
   fetchBlob: vi.fn(),
   get: vi.fn(),
   getPage: vi.fn(),
+  patch: vi.fn(),
   post: vi.fn(),
   upload: vi.fn(),
 }));
@@ -49,7 +54,8 @@ const optionsOf = (hook: unknown): ReadOptions => hook as ReadOptions;
 const AT = '/administration/stock-returns';
 
 beforeEach(() => {
-  for (const call of [del, fetchBlob, get, getPage, post, upload]) vi.mocked(call).mockReset();
+  for (const call of [del, fetchBlob, get, getPage, patch, post, upload])
+    vi.mocked(call).mockReset();
 });
 
 describe('the reads', () => {
@@ -101,6 +107,12 @@ describe('the reads', () => {
     expect(refetchIntervalInBackground).toBe(false);
   });
 
+  it('ask for the record by its id once more after a stale save, for its form to be laid over (P6.W4b)', async () => {
+    vi.mocked(get).mockResolvedValueOnce(stockReturnDraft({ version: 3 }));
+    await expect(useRereadStockReturn()('rt-1')).resolves.toEqual(stockReturnDraft({ version: 3 }));
+    expect(get).toHaveBeenCalledExactlyOnceWith(`${AT}/rt-1`);
+  });
+
   it('ask for a file’s bytes under the record’s own read', async () => {
     const bytes = new Blob(['x']);
     vi.mocked(fetchBlob).mockResolvedValue(bytes);
@@ -112,6 +124,24 @@ describe('the reads', () => {
 describe('a write hands the API what the screen handed it', () => {
   const press = (hook: () => unknown, input: unknown): Promise<unknown> =>
     (hook() as { mutationFn: (input: unknown) => Promise<unknown> }).mutationFn(input);
+
+  it('a new one: its body, and a draft’s edit by its id, and `undefined` to whoever may not read it (P6.W4b)', async () => {
+    const body = { stockIssueId: 'si-1', returnedByEmployeeId: 'e-1', lines: [] };
+    vi.mocked(post).mockResolvedValueOnce(stockReturnDraft()).mockResolvedValueOnce(undefined);
+    await expect(press(useCreateStockReturn, body)).resolves.toEqual(stockReturnDraft());
+    expect(post).toHaveBeenCalledExactlyOnceWith(AT, body);
+    await expect(press(useCreateStockReturn, body)).resolves.toBeUndefined();
+
+    const edited = { version: 2, notes: null };
+    vi.mocked(patch).mockResolvedValueOnce(stockReturnDraft()).mockResolvedValueOnce(undefined);
+    await expect(press(useUpdateStockReturn, { id: 'rt-1', body: edited })).resolves.toEqual(
+      stockReturnDraft(),
+    );
+    expect(patch).toHaveBeenCalledExactlyOnceWith(`${AT}/rt-1`, edited);
+    await expect(
+      press(useUpdateStockReturn, { id: 'rt-1', body: edited }),
+    ).resolves.toBeUndefined();
+  });
 
   it.each([
     ['posting', usePostStockReturn, 'post'],

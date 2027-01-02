@@ -22738,6 +22738,7 @@ const en: Record<string, string> = {
     'This item’s unit has changed since the material request was written, so the stock issue cannot be posted — cancel this draft, and ask for the item again on a new request.',
   'administration.stockIssues.acts.edit': 'Edit stock issue',
   'administration.stockIssues.acts.cancel': 'Cancel stock issue',
+  'administration.stockIssues.acts.return': 'Return to warehouse',
   'administration.stockIssues.reasons.outOfReach':
     'Your permission for this act does not reach this stock issue — its warehouse’s branch, or the branch chosen in the top bar.',
   'administration.stockIssues.reasons.notIssuable':
@@ -22835,6 +22836,7 @@ const en: Record<string, string> = {
     'This item is now counted in {{unit}}; this line is in the stock issue’s unit, so the stock return is not posted until the unit is put back.',
   'administration.stockReturns.lines.unitChanged':
     'This item’s unit has changed since the stock issue was written, so the stock return is not posted until it is put back.',
+  'administration.stockReturns.acts.edit': 'Edit stock return',
   'administration.stockReturns.acts.post': 'Post',
   'administration.stockReturns.acts.cancel': 'Cancel stock return',
   'administration.stockReturns.reasons.outOfReach':
@@ -22881,6 +22883,32 @@ const en: Record<string, string> = {
     'What the file is — such as a photo of the damage.',
   'administration.stockReturns.attachments.removeBody':
     'The file leaves this stock return’s documents. It stays in the system’s records.',
+  'administration.stockReturns.updated': 'Stock return saved',
+  'administration.stockReturns.editor.newTitle': 'New stock return',
+  'administration.stockReturns.editor.startsFromIssue':
+    'A stock return starts from a posted stock issue',
+  'administration.stockReturns.editor.nothingLeft':
+    'Nothing on this stock issue is left to return.',
+  'administration.stockReturns.editor.recipientAgain':
+    'Choose the recipient of the stock issue: {{name}}',
+  'administration.stockReturns.editor.returnerAgain': 'Choose whom this draft names: {{name}}',
+  'administration.stockReturns.editor.notFound':
+    'The stock issue, its return or whoever returned the items could not be found. If that employee was removed from the employee records, choose somebody else.',
+  'administration.stockReturns.editor.recordUnknown':
+    'The server did not confirm the save, so this stock return may have been saved. Look at the stock returns before saving again.',
+  'administration.stockReturns.editor.drafts': 'This stock issue’s draft returns',
+  'administration.stockReturns.editor.notEditable': 'This stock return cannot be edited now',
+  'administration.stockReturns.editor.movedOn':
+    'This stock return can no longer be edited: it is now “{{status}}”.',
+  'administration.stockReturns.editor.record': 'The stock return’s page',
+  'administration.stockReturns.editor.unread':
+    'This stock return could not be read again — the form stays as it is, with your changes, and the return may have changed since.',
+  'administration.stockReturns.editor.returnableNeverRead':
+    'The stock issue’s lines left to return could not be read, so only this draft’s own lines are shown.',
+  'administration.stockReturns.editor.stale':
+    'This stock return was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
+  'administration.stockReturns.editor.staleUnread':
+    'This stock return was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
   // The opening balances (P5.W2): the register, the record with its evidence and its two acts, what a
   // refusal says, and the draft's editor (§9.4).
   'administration.openingBalances.title': 'Opening balances',
@@ -46320,6 +46348,7 @@ const ar: Record<string, string> = {
     'تغيَّرت وحدة هذا الصنف بعد كتابة طلب الصرف، فلا يمكن ترحيل الإذن — ألغِ هذه المسودة، ويُطلب الصنف من جديد بطلب صرف آخر.',
   'administration.stockIssues.acts.edit': 'تعديل إذن الصرف',
   'administration.stockIssues.acts.cancel': 'إلغاء إذن الصرف',
+  'administration.stockIssues.acts.return': 'مرتجع إلى المخزن',
   'administration.stockIssues.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى إذن الصرف هذا — إلى فرع مخزنه، أو إلى الفرع المختار في الشريط العلوي.',
   'administration.stockIssues.reasons.notIssuable': 'لم يعد يُصرف شيء على طلب الصرف هذا.',
@@ -46412,6 +46441,7 @@ const ar: Record<string, string> = {
     'أصبحت وحدة هذا الصنف {{unit}}، وكمية هذا البند بوحدة إذن الصرف، فلا يُرحَّل المرتجع حتى تُعاد الوحدة كما كانت.',
   'administration.stockReturns.lines.unitChanged':
     'تغيَّرت وحدة هذا الصنف بعد كتابة إذن الصرف، فلا يُرحَّل المرتجع حتى تُعاد كما كانت.',
+  'administration.stockReturns.acts.edit': 'تعديل مرتجع الصرف',
   'administration.stockReturns.acts.post': 'ترحيل',
   'administration.stockReturns.acts.cancel': 'إلغاء مرتجع الصرف',
   'administration.stockReturns.reasons.outOfReach':
@@ -46456,6 +46486,29 @@ const ar: Record<string, string> = {
   'administration.stockReturns.attachments.labelHint': 'ما هذا الملف — مثل صورة التلف.',
   'administration.stockReturns.attachments.removeBody':
     'يُزال الملف من مستندات هذا المرتجع، ويبقى محفوظًا في سجلات النظام.',
+  'administration.stockReturns.updated': 'حُفظ مرتجع الصرف',
+  'administration.stockReturns.editor.newTitle': 'مرتجع صرف جديد',
+  'administration.stockReturns.editor.startsFromIssue': 'يبدأ مرتجع الصرف من إذن صرف مُرحَّل',
+  'administration.stockReturns.editor.nothingLeft': 'لم يبقَ في إذن الصرف هذا ما يمكن إرجاعه.',
+  'administration.stockReturns.editor.recipientAgain': 'اختيار مستلم إذن الصرف: {{name}}',
+  'administration.stockReturns.editor.returnerAgain': 'اختيار المسجَّل في هذه المسودة: {{name}}',
+  'administration.stockReturns.editor.notFound':
+    'تعذّر العثور على إذن الصرف أو على مرتجعه أو على من أعاد الأصناف. إن كان من أعادها قد حُذف من سجلات الموظفين، فاختر غيره.',
+  'administration.stockReturns.editor.recordUnknown':
+    'لم يؤكد الخادم الحفظ، وربما حُفظ هذا المرتجع. راجع مرتجعات الصرف قبل الحفظ مجددًا.',
+  'administration.stockReturns.editor.drafts': 'مسودات مرتجعات إذن الصرف هذا',
+  'administration.stockReturns.editor.notEditable': 'لا يمكن تعديل هذا المرتجع الآن',
+  'administration.stockReturns.editor.movedOn':
+    'لم يعد تعديل هذا المرتجع ممكنًا: حالته الآن «{{status}}».',
+  'administration.stockReturns.editor.record': 'صفحة المرتجع',
+  'administration.stockReturns.editor.unread':
+    'تعذّرت قراءة هذا المرتجع من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّر المرتجع منذ آخر قراءة.',
+  'administration.stockReturns.editor.returnableNeverRead':
+    'تعذّرت قراءة بنود إذن الصرف المتاح إرجاعها، فلا تظهر هنا إلا بنود هذه المسودة.',
+  'administration.stockReturns.editor.stale':
+    'حُفظ هذا المرتجع في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
+  'administration.stockReturns.editor.staleUnread':
+    'حُفظ هذا المرتجع في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
   // الأرصدة الافتتاحية (P5.W2): السجل، وصفحة الرصيد ومستنداته والترحيل والإلغاء، وما يقال عند الرفض،
   // ثم محرر المسودة.
   'administration.openingBalances.title': 'الأرصدة الافتتاحية',

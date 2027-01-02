@@ -1,6 +1,6 @@
 // What the module's editors share of a save: a purchase request's, an RFQ's, a quotation's, a purchase
 // order's, a stock adjustment's, an opening balance's, a goods receipt's, a supplier return's, a material
-// request's and a stock issue's, each on a page of its own.
+// request's, a stock issue's and a stock return's, each on a page of its own.
 //
 // ONE PRESS, ONE SAVE. A second press may come before the first has drawn the button as busy, and of a new
 // document it would write two. So one save is out at a time, and none goes once one was taken: the page is

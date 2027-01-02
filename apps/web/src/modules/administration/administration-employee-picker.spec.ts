@@ -142,13 +142,14 @@ describe('the people the module names', () => {
     expect(code('api/people-api.ts')).toContain('/administration/people');
   });
 
-  it('are named as a store’s keeper in its form, and as whoever takes a stock issue’s goods in its editor (P6.W3b)', () => {
+  it('are named as a store’s keeper in its form, and in their editors as whoever takes a stock issue’s goods, or brings them back (P6.W3b, P6.W4b)', () => {
     const users = sources().flatMap((file) =>
       [...code(file).matchAll(/<EmployeePicker\b[^>]*?\bof="(\w+)"/gu)].map((m) => [file, m[1]]),
     );
     expect(users.sort()).toEqual([
       ['components/WarehouseFormDialog.tsx', 'warehouse'],
       ['pages/StockIssueEditorPage.tsx', 'stockIssue'],
+      ['pages/StockReturnEditorPage.tsx', 'stockReturn'],
     ]);
     // None is drawn without the document it is for.
     for (const file of sources()) {

@@ -1,8 +1,10 @@
-// One stock issue's record (P6 plan §6.6, §9.4; P6.W3a, P6.W3b, P6.W4a): the request and the store it was
+// One stock issue's record (P6 plan §6.6, §9.4; P6.W3a to P6.W4b): the request and the store it was
 // written on, who takes the goods, and what is given of each line. Written after the goods receipt's record.
 //
 // THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, which opens the editor, and its cancel,
-// a dialog here. An act that is held says why in words under the buttons: a title is read with a mouse alone.
+// a dialog here; and a posted one's return, which opens the form of a new stock return. That form opens for
+// whoever reads returns too, and so is the button drawn. An act that is held says why in words under the
+// buttons: a title is read with a mouse alone.
 //
 // TWO DEPARTMENTS MAY STAND ON IT: the one that asked, whose consumption this is (OD-41 A), and the
 // recipient's own, as HR had it. Each is named as such.
@@ -277,14 +279,15 @@ const ReturnsCard = ({
 
 // ── The page ────────────────────────────────────────────────────────────────
 
-/** The acts that are dialogs here: the edit has a page of its own. */
-type OpenAct = Exclude<StockIssueAct['key'], 'edit'>;
+/** The acts that are dialogs here: the edit and the return have pages of their own. */
+type OpenAct = Exclude<StockIssueAct['key'], 'edit' | 'return'>;
 
 /** One issue's record, mounted for one id: no dialog of it outlives it. */
 const StockIssueRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
   const { data: issue, isPending, isFetching, isPaused, error, refetch } = useStockIssue(id);
   const navigate = useNavigate();
+  const can = useCan();
   const [open, setOpen] = useState<OpenAct | null>(null);
   /** Closes the dialog of the act answered, and never another opened while its answer was out. */
   const close = (answered: OpenAct) => (): void =>
@@ -312,7 +315,9 @@ const StockIssueRecord = ({ id }: { id: string }): JSX.Element => {
   // Lost with the connection, an act's re-read waits for it to come back: it has read nothing yet.
   const rereading = isFetching || isPaused;
   const title = issue.number ?? t(stockAdjustmentUnnumberedKey(issue.status));
-  const acts = stockIssueActs(issue);
+  const acts = stockIssueActs(issue).filter(
+    ({ key }) => key !== 'return' || can('administrationStockReturn.view'),
+  );
   const reasonOf = (act: StockIssueAct): string | undefined =>
     act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
   /** Why acts are held, each reason once, to stand under the buttons. */
@@ -329,9 +334,12 @@ const StockIssueRecord = ({ id }: { id: string }): JSX.Element => {
         data-issue-act={key}
         {...(why === undefined ? {} : { title: why })}
         {...(key === 'edit' ? { leftIcon: <EditIcon className="h-4 w-4" /> } : {})}
-        onClick={() =>
-          key === 'edit' ? navigate(`/administration/stock-issues/${issue.id}/edit`) : setOpen(key)
-        }
+        onClick={() => {
+          if (key === 'edit') navigate(`/administration/stock-issues/${issue.id}/edit`);
+          else if (key === 'return') {
+            navigate(`/administration/stock-returns/new?stockIssueId=${issue.id}`);
+          } else setOpen(key);
+        }}
       >
         {t(`${P}.acts.${key}`)}
       </Button>

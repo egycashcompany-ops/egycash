@@ -8326,6 +8326,42 @@ Repository-wide findings outside this module are listed for the owner in
     that the reader may not open is named all the same, as text.
   - *Files §13 did not give this slice,* added there: the mark of damaged goods, and `api/administration-keys.ts`.
   - *Rollback* (RK-30): revert the change. The returns stay, and the API goes on answering for them.
+- **P6.W4b built** (2027-01-02). The form that writes a stock return and edits its draft, as the P6 re-detail's §6.6,
+  §9.2, §9.4 and §13.2 say: one form on two pages with no navigation row, opened by «مرتجع إلى المخزن» on a posted
+  issue's record and by «تعديل مرتجع الصرف» on a draft's. No route, key or contract of the API changes. Where the code
+  had to choose, or does other than the re-detail says:
+  - *The cards are the issue's lines,* as a supplier return's are its receipt's: what may still come back, in the
+    server's order; then what the draft holds of lines with nothing left; then a line that a newer reading dropped,
+    while its card says anything. None is added and none is taken off. A line stands once on a return, so goods of it
+    that came back in two conditions are two returns.
+  - *Nothing of the goods is filled in,* unlike an issue's, whose lines open with what is left: what came back is
+    counted by whoever takes it, and a figure already there would be taken as counted.
+  - *The condition and the reason hold a save,* once anything is typed on a card, for the contract takes no line without
+    both, and neither is chosen for the writer. The words of «أخرى» do not: the posting asks for them.
+  - *Whoever brought the goods starts with the issue's recipient, who may have left.* The person box finds only who
+    works here today, and could not name them again once emptied: a button under it does, and on a draft that names
+    somebody else another one names that person. The server takes the recipient of the issue, and the draft's own
+    returner, whether they work here or not.
+  - *A save that finds nothing says of whom,* as the posting does: the recipient that a new return starts with may have
+    been erased from the employee records since, and another may be named in their place.
+  - *More than may come back holds a save only where the save sends the lines,* and where the last reading of it did not
+    fail. Whoever mends the notes alone answers for no return that was posted since.
+  - *Two saves of a draft meet by the issue's line,* in four values: the quantity, the condition, the reason with its
+    words, and the note. A line that the other save took off keeps the condition and the reason that it has here. A card
+    filled here and emptied again says nothing of a line that the other save added: the condition and the reason it kept
+    replaced that save's. The form of a return to a supplier did the same with the reason, and is mended with it.
+  - *The button asks for the returns' view key too,* as the form's two routes do: whoever writes returns and reads none
+    would meet a closed page. The server lists the act to them all the same.
+  - *A draft names no other draft of its issue.* Neither its record nor what may still come back of the issue tells
+    them, as an issue's two answers do. After a save that no answer came to, the alert leads to the issue's draft
+    returns.
+  - *A top bar on another branch has no words of its own here,* unlike an issue's: the API finds no issue to return on
+    from there, and answers as for what was not found.
+  - *What may still come back is read with the stock issues' calls,* since the issue answers it, and not with the
+    returns'.
+  - *Files §13 did not give this slice,* added there: the calls and the keys, the acts of an issue, the headers of the
+    parts that the stock documents' editors share, and the supplier return's form, mended as said above.
+  - *Rollback* (RK-30): revert the change. Drafts that were written stay, and are posted, cancelled and read as before.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

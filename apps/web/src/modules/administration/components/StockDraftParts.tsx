@@ -1,8 +1,8 @@
 // What the editors of the stock documents' drafts say alike around their own boxes (P5 plan §9.4): the red
 // box over the form with its ways out, the draft that could not be read again, the store a draft keeps, and
 // why one can no longer be edited. Lifted out of the adjustment's editor (P5.W1c) for the opening balance's
-// (P5.W2), the goods receipt's (P5.W3b), the supplier return's (P5.W4b) and the stock issue's (P6.W3b). They
-// hold nothing: each editor owns its form, its words and its saves.
+// (P5.W2), the goods receipt's (P5.W3b), the supplier return's (P5.W4b), the stock issue's (P6.W3b) and the
+// stock return's (P6.W4b). They hold nothing: each editor owns its form, its words and its saves.
 import { forwardRef } from 'react';
 import { Link } from 'react-router-dom';
 import { type AdministrationAvailableActionDto, type Locale } from '@ecms/contracts';

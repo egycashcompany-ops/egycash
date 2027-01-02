@@ -1,8 +1,9 @@
 // What the card of one line looks like on a stock document's form, whichever document it is on (P5 plan
 // §9.4): the card with its number and its bin, its item, its quantity and its notes. Lifted out of the
 // adjustment's line (P5.W1c) for the opening balance's (P5.W2), the goods receipt's (P5.W3b), the supplier
-// return's (P5.W4b) and the stock issue's (P6.W3b); each lays them out with its own boxes. The lines of the
-// last three are another document's: their cards have no bin, and their item is text.
+// return's (P5.W4b), the stock issue's (P6.W3b) and the stock return's (P6.W4b); each lays them out with its
+// own boxes. The lines of the last four are another document's: their cards have no bin, and their item is
+// text.
 //
 // They hold nothing and read nothing: the editor owns the form and its refusals, and hands each its own.
 //

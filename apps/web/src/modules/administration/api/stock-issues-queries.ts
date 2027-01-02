@@ -30,6 +30,7 @@ import {
 import {
   administrationKeys,
   issuableLinesKey,
+  issueReturnableLinesKey,
   requestStockIssuesKey,
   stockIssueKey,
   stockIssueListKey,
@@ -78,6 +79,19 @@ export const useIssuableLines = (materialRequestId: string, enabled: boolean) =>
     enabled,
     retry: false,
     staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+
+/**
+ * What may still come back of a posted issue. No page is kept: another issue's lines must never show here.
+ * Whoever writes returns and opens no issue joins no room of it, so it is read again on the return to the tab.
+ */
+export const useIssueReturnableLines = (stockIssueId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: issueReturnableLinesKey(stockIssueId),
+    queryFn: () => api.getIssueReturnableLines(stockIssueId),
+    enabled,
+    retry: false,
     refetchOnWindowFocus: true,
   });
 

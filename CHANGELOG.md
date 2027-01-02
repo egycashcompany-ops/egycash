@@ -11,6 +11,20 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: a stock return is written on screen.** P6.W4b of Phase 6
+  ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). A return is of a posted stock issue, and the issues
+  are posted from a screen with the next part, so there is none to start from until then.
+  - «مرتجع إلى المخزن» on the page of a posted issue opens a new return of it, for whoever both writes and views
+    returns, and «تعديل مرتجع الصرف» opens a draft again.
+  - The form lists the lines of the issue that may still come back, each with how much. The quantities are written by
+    hand, and a line that is left empty did not come back. Each line that did says in what condition, good or damaged,
+    and why; the words of «أخرى» may wait for the posting.
+  - Whoever received the goods is named as the one who brought them back, and another can be chosen. Once the box is
+    emptied, a button names them again though they have left the company since, and so does one whom the draft named.
+  - More than may still come back is refused before the save. What was typed stays on the page when a save is refused,
+    when it gets no answer, and when somebody else saved, posted or cancelled the draft meanwhile.
+  - On the form of a return to a supplier, a reason left on a line that was emptied again no longer replaces the one
+    that somebody else gave the same line, when both save one draft.
 - **Administrative Affairs: stock returns, on screen.** P6.W4a of Phase 6
   ([plan](docs/12-planning/administration-module-phase-6.md) §9.4). What came back of a stock issue is read here, with
   its files, and a draft is posted or cancelled. Writing one comes with the next part, so the list stays empty until

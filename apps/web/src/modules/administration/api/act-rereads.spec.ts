@@ -1,5 +1,5 @@
 // What an act on a request of either kind, an RFQ, a stock adjustment, an opening balance, a goods receipt, a
-// supplier return or a stock issue re-reads once it is answered, or is not: its reader is told to look at
+// stock issue or a return of either kind re-reads once it is answered, or is not: its reader is told to look at
 // where the document stands, so the page has to show that (after P4.W4). The signed copy of a warehouse's
 // paper, filed or taken off, is an act of its document (P5.W6a). So does a receipt's print, by what refuses it
 // alone: an adjustment's and a return's count nothing, and their pages ask again themselves. Each hook is run
@@ -308,6 +308,18 @@ const ACTS: Case[] = [
   ['write a stock issue', issues.useCreateStockIssue, issuesApi.createStockIssue, ISSUES],
   ['edit a stock issue', issues.useUpdateStockIssue, issuesApi.updateStockIssue, ISSUES],
   ['cancel a stock issue', issues.useCancelStockIssue, issuesApi.cancelStockIssue, ISSUES],
+  [
+    'write a stock return',
+    takenBack.useCreateStockReturn,
+    takenBackApi.createStockReturn,
+    TAKEN_BACK,
+  ],
+  [
+    'edit a stock return',
+    takenBack.useUpdateStockReturn,
+    takenBackApi.updateStockReturn,
+    TAKEN_BACK,
+  ],
   ['post a stock return', takenBack.usePostStockReturn, takenBackApi.postStockReturn, TAKEN_BACK],
   [
     'cancel a stock return',
@@ -416,7 +428,7 @@ describe('a material request’s write refused (P6.W1a, P6.W1b, P6.W2)', () => {
   );
 });
 
-describe('a stock return’s write refused (P6.W4a)', () => {
+describe('a stock return’s write refused (P6.W4a, P6.W4b)', () => {
   const {
     ADMINISTRATION_INVALID_TRANSITION: ENDED,
     ADMINISTRATION_ITEM_UNIT_CHANGED: UNIT,
@@ -425,21 +437,33 @@ describe('a stock return’s write refused (P6.W4a)', () => {
     ADMINISTRATION_WAREHOUSE_INACTIVE: RETIRED,
     VALIDATION_FAILED,
   } = ErrorCodes;
+  // Others may have returned of the same issue since its form was filled, with no version moved.
+  const judgedFor = (name: string): string[] =>
+    name.startsWith('post')
+      ? [BLOCKED, UNIT, RETIRED]
+      : /^(?:write|edit)/u.test(name)
+        ? [BLOCKED]
+        : [];
   it.each(
     ACTS.flatMap(([name, useAct, send, all]) =>
       all === TAKEN_BACK ? [{ name, useAct, send }] : [],
     ),
   )(
-    're-reads the return where the refusal says that it moved on, and its posting what refused it: $name',
+    're-reads the return where the refusal says that it moved on, and what judged a save or a posting: $name',
     async ({ name, useAct, send }) => {
+      const forgotten = vi.spyOn(QueryClient.prototype, 'removeQueries');
       const refused = (code: string): Promise<unknown[]> =>
         after(useAct, send, new ApiError(code, 'x', 422));
       expect(await refused(ENDED)).toEqual(TAKEN_BACK);
       for (const code of [BLOCKED, UNIT, RETIRED])
-        expect(await refused(code), code).toEqual(name.startsWith('post') ? TAKEN_BACK : []);
-      // A row of the stock not ready is asked for again as it stands.
-      for (const code of [NOT_READY, VALIDATION_FAILED])
+        expect(await refused(code), code).toEqual(judgedFor(name).includes(code) ? TAKEN_BACK : []);
+      // A row of the stock not ready is asked for again as it stands. Whoever brings the goods back may be
+      // out of reach: another is named, and what may come back is as it was.
+      for (const code of [NOT_READY, VALIDATION_FAILED, ErrorCodes.NOT_FOUND])
         expect(await refused(code), code).toEqual([]);
+      // No box of a return searches the items.
+      expect(forgotten).not.toHaveBeenCalled();
+      forgotten.mockRestore();
     },
   );
 });

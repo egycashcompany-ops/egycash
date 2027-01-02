@@ -18,11 +18,12 @@ const P = 'administration.stockIssues';
 const STOCK = 'administration.stockAdjustments';
 
 describe('the acts of its record', () => {
-  it('are a draft’s edit and its cancel, and the server lists others that no button is drawn for yet', () => {
+  it('are a draft’s edit and its cancel, and a posted one’s return, and the server lists others that no button is drawn for yet', () => {
     const listed = ADMINISTRATION_STOCK_ISSUE_ACTIONS.map((key) => act(key, CREATE));
     expect(stockIssueActs({ availableActions: listed }).map(({ key }) => key)).toEqual([
       'edit',
       'cancel',
+      'return',
     ]);
     expect(stockIssueActs({ availableActions: [] })).toEqual([]);
   });

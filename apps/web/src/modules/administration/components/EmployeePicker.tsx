@@ -5,8 +5,9 @@
 // `employee.view`, and never IT's.
 //
 // WHO IT FINDS: the people who work here today, within the reach of the keys of the document it serves,
-// `of`, that the reader holds (the server's `peopleScopesOf`). It names nobody who has left — the endpoint
-// takes no status, and the server refuses a leaver too (`ADMINISTRATION_EMPLOYEE_EXITED`). Whoever a
+// `of`, that the reader holds (the server's `peopleScopesOf`). It names nobody who has left: the endpoint
+// takes no status, and the server refuses a leaver as a keeper and as an issue's recipient
+// (`ADMINISTRATION_EMPLOYEE_EXITED`). A return takes one, whom its form offers under the box. Whoever a
 // stored document names is shown by the caller from that document, so no read of them is needed here.
 //
 // WHO MAY OPEN IT: exactly whoever holds a key of that document, as the endpoint answers it. Without one

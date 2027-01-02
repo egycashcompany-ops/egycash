@@ -1,7 +1,8 @@
-// How the stock issues' hooks read and write (P6 plan §4.1, §9.4; P6.W3a, P6.W3b): the register asked for as
-// the page hands it; the record, a request's issues and what is left of it by their ids, once, and again on the
-// return to the tab, for no signal says what a store holds; and each write handing the API what the screen
-// handed it. What each re-reads after its answer is in `administration-keys.spec.ts` and `act-rereads.spec.ts`.
+// How the stock issues' hooks read and write (P6 plan §4.1, §9.4; P6.W3a to P6.W4b): the register asked for as
+// the page hands it; the record, a request's issues, what is left of it, and what may still come back of an
+// issue, by their ids, once, and again on the return to the tab, for no signal says what a store holds; and
+// each write handing the API what the screen handed it. What each re-reads after its answer is in
+// `administration-keys.spec.ts` and `act-rereads.spec.ts`.
 // The specs have no DOM, so each hook is called for the options it hands the query or the mutation, over an api
 // client that is watched.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,8 +10,10 @@ import type * as clientModule from '../../../shared/lib/api-client';
 import { get, getPage, patch, post } from '../../../shared/lib/api-client';
 import { pageOf } from '../screen-fixtures';
 import { issuableLines, issueCancelled, issueDraft, issueRow } from '../stock-issue-fixtures';
+import { comesBack } from '../stock-return-fixtures';
 import {
   issuableLinesKey,
+  issueReturnableLinesKey,
   requestStockIssuesKey,
   stockIssueKey,
   stockIssueListKey,
@@ -19,6 +22,7 @@ import {
   useCancelStockIssue,
   useCreateStockIssue,
   useIssuableLines,
+  useIssueReturnableLines,
   useRequestStockIssues,
   useRereadStockIssue,
   useStockIssue,
@@ -88,6 +92,13 @@ describe('the reads', () => {
       '/administration/stock-issues/issuable-lines?materialRequestId=mr-1',
       issuableLines(),
     ],
+    [
+      'what may still come back of an issue',
+      useIssueReturnableLines('si-1', true),
+      issueReturnableLinesKey('si-1'),
+      '/administration/stock-issues/returnable-lines?stockIssueId=si-1',
+      comesBack(),
+    ],
   ])(
     'ask for %s once by the id, and again on the return to the tab',
     async (_what, hook, queryKey, path, answer) => {
@@ -109,7 +120,9 @@ describe('the reads', () => {
   it('ask at once for what is left, whatever an earlier visit read: a new issue is filled from it once', () => {
     // The client's own default would hand back a reading half a minute old, and no signal says it is.
     expect(optionsOf(useIssuableLines('mr-1', true))).toMatchObject({ staleTime: 0 });
-    expect(optionsOf(useStockIssue('si-1'))).not.toHaveProperty('staleTime');
+    // A posted return says so to whoever reads returns, which re-reads what may still come back.
+    for (const hook of [useStockIssue('si-1'), useIssueReturnableLines('si-1', true)])
+      expect(optionsOf(hook)).not.toHaveProperty('staleTime');
   });
 
   it('ask for none without an id, nor while the page asks for none', () => {
@@ -117,6 +130,7 @@ describe('the reads', () => {
       useStockIssue(''),
       useRequestStockIssues('mr-1', false),
       useIssuableLines('mr-1', false),
+      useIssueReturnableLines('si-1', false),
     ]) {
       expect(optionsOf(hook).enabled).toBe(false);
     }

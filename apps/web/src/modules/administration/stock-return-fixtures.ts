@@ -1,7 +1,10 @@
 // The stock returns the specs read (P6.W4a), as the API answers them: a row of the register, a line, the
-// record as a draft, posted and cancelled, and what a stock issue's own page is told of its returns.
-// Imported by specs only. The names and numbers are invented: the repository is public.
+// record as a draft, posted and cancelled, what a stock issue's own page is told of its returns, and what may
+// still come back of it (P6.W4b). Imported by specs only. The names and numbers are invented: the repository
+// is public.
 import {
+  type AdministrationIssueReturnableLineDto,
+  type AdministrationIssueReturnableLinesDto,
   type AdministrationStockIssueReturnDto,
   type AdministrationStockReturnDetailDto,
   type AdministrationStockReturnDto,
@@ -147,5 +150,46 @@ export const issueReturn = (
   number: 'RTN-2027-000001',
   day: '2027-01-12',
   hasDamaged: false,
+  ...over,
+});
+
+/** Three reams were given out, and none came back yet. */
+export const comesBackLine = (
+  over: Partial<AdministrationIssueReturnableLineDto> = {},
+): AdministrationIssueReturnableLineDto => ({
+  issueLineId: reams.lineId,
+  itemId: reams.itemId,
+  itemCode: reams.itemCode,
+  itemName: reams.itemName,
+  unitId: reams.unitId,
+  unitName: reams.unitName,
+  issuedQty: 3,
+  returnedQty: 0,
+  returnableQty: 3,
+  ...over,
+});
+
+/** The two boxes given out with them. */
+export const comesBackBox = comesBackLine({
+  issueLineId: stockReturnBox.issueLineId,
+  itemId: stockReturnBox.itemId,
+  itemCode: stockReturnBox.itemCode,
+  itemName: stockReturnBox.itemName,
+  unitId: stockReturnBox.unitId,
+  unitName: stockReturnBox.unitName,
+  issuedQty: 2,
+  returnableQty: 2,
+});
+
+/** What may still come back of the issue. */
+export const comesBack = (
+  over: Partial<AdministrationIssueReturnableLinesDto> = {},
+): AdministrationIssueReturnableLinesDto => ({
+  stockIssueId: 'si-1',
+  stockIssueNumber: 'ISS-2027-000001',
+  departmentName: { ar: 'خدمة العملاء', en: 'Customer service' },
+  warehouse: STORE,
+  recipient: { employeeId: 'e-1', name: 'سمير عادل' },
+  lines: [comesBackLine(), comesBackBox],
   ...over,
 });

@@ -1,14 +1,15 @@
 // The stock issues' calls (ADR-013; P6 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/warehouses/stock-issues/stock-issue.routes.ts` serves and a screen asks
 // for: the register, the record, the issues of a request, and a draft's cancel (P6.W3a); what is left to
-// issue of a request, a draft's create and its edit (P6.W3b). No issue is deleted: each ends in a terminal
-// status.
+// issue of a request, a draft's create and its edit (P6.W3b); and what may still come back of a posted one
+// (P6.W4b). No issue is deleted: each ends in a terminal status.
 //
 // A write answers the issue it wrote, with this reader's acts, so a screen that wrote it holds its new version
 // — except to a caller who may write and not read: the API answers 204 with no body, which these calls hand
 // back as `undefined`.
 import {
   type AdministrationIssuableLinesDto,
+  type AdministrationIssueReturnableLinesDto,
   type AdministrationRequestStockIssueDto,
   type AdministrationStockIssueDetailDto,
   type AdministrationStockIssueDto,
@@ -46,6 +47,17 @@ export const getIssuableLines = (
 ): Promise<AdministrationIssuableLinesDto> =>
   get<AdministrationIssuableLinesDto>(
     `/administration/stock-issues/issuable-lines${buildQuery({ materialRequestId })}`,
+  );
+
+/**
+ * What a return of one posted issue starts from: who received the goods, and what may still come back of each
+ * line. For whoever reads issues or writes returns at its store.
+ */
+export const getIssueReturnableLines = (
+  stockIssueId: string,
+): Promise<AdministrationIssueReturnableLinesDto> =>
+  get<AdministrationIssueReturnableLinesDto>(
+    `/administration/stock-issues/returnable-lines${buildQuery({ stockIssueId })}`,
   );
 
 /** A new draft, on one request. No body when its writer may not read it: a 204. */

@@ -1111,7 +1111,7 @@ const ORDER_LINE_DETAIL =
   /^lines\.(\d+)\.(deliveryWarehouseId|itemId|lineId|qty|quotationLineId)$/u;
 
 /** The whole number a detail carries as its message. */
-const carriedNumber = (detail: ApiErrorDetail): number | null =>
+export const carriedNumber = (detail: ApiErrorDetail): number | null =>
   /^\d+$/u.test(detail.message) ? Number(detail.message) : null;
 
 /** What is left, in the words the record marks a line with; null when the detail carries no number. */

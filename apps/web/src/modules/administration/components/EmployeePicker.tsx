@@ -36,6 +36,25 @@ const SEARCHES: Record<AdministrationPeopleDocument, ReturnType<typeof peopleSea
   stockReturn: peopleSearchFor('stockReturn'),
 };
 
+/**
+ * What the box says of the person it names: a warehouse's is its keeper, and whoever a stock document names
+ * is called by no office, for the field's own label says what they do with the goods.
+ */
+const WORDS: Record<AdministrationPeopleDocument, { noAccess: string; clearPick: string }> = {
+  warehouse: {
+    noAccess: 'administration.people.noAccess',
+    clearPick: 'administration.people.clearPick',
+  },
+  stockIssue: {
+    noAccess: 'administration.people.noAccessDocument',
+    clearPick: 'administration.people.clearName',
+  },
+  stockReturn: {
+    noAccess: 'administration.people.noAccessDocument',
+    clearPick: 'administration.people.clearName',
+  },
+};
+
 /** The label a pick carries to the caller's chip — «محمد أحمد (9910052)». */
 export const pickerLabel = (person: Pick<AdministrationPersonDto, 'fullNameAr' | 'code'>): string =>
   `${person.fullNameAr} (${person.code})`;
@@ -87,8 +106,7 @@ export const EmployeePicker = ({
       texts={{
         placeholder: 'administration.people.placeholder',
         noResults: 'administration.people.noResults',
-        noAccess: 'administration.people.noAccess',
-        clearPick: 'administration.people.clearPick',
+        ...WORDS[of],
       }}
     />
   );

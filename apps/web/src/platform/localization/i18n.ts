@@ -21047,6 +21047,9 @@ const en: Record<string, string> = {
   'administration.people.noResults': 'No one who works here today matches.',
   'administration.people.noAccess': 'Naming a keeper needs the right to add or edit warehouses.',
   'administration.people.clearPick': 'Clear the keeper',
+  'administration.people.noAccessDocument':
+    'Naming a person here needs the right to write this document.',
+  'administration.people.clearName': 'Clear the name',
   'administration.people.exited': 'Left',
   'administration.refusals.duplicate.name':
     'Another record, active or retired, already has this name — in any spelling. A retired one is brought back, not added again.',
@@ -21253,6 +21256,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.acts.cancel': 'Cancel request',
   'administration.purchaseRequests.acts.cancelRemainder': 'Cancel what is left to buy',
   'administration.purchaseRequests.acts.withdraw': 'Withdraw request',
+  'administration.purchaseRequests.acts.issue': 'Issue goods',
   'administration.purchaseRequests.reasons.notRequester':
     'Only the request’s requester can do this.',
   'administration.purchaseRequests.reasons.notYourStep':
@@ -22724,13 +22728,19 @@ const en: Record<string, string> = {
   'administration.stockIssues.lines.overLeft':
     'More is issued here than is left to issue now: {{qty}}.',
   'administration.stockIssues.lines.leftNone': 'Nothing is left to issue of this line.',
+  'administration.stockIssues.lines.leftIs': 'Left to issue: {{qty}}',
+  'administration.stockIssues.lines.onHandIs': 'On hand now: {{qty}}',
+  'administration.stockIssues.lines.askedNotes': 'Note on the request',
   'administration.stockIssues.lines.unitNow':
     'This item is now counted in {{unit}}, and this line is in the material request’s unit, so the stock issue cannot be posted — cancel this draft, and ask for the item again on a new request.',
   'administration.stockIssues.lines.unitChanged':
     'This item’s unit has changed since the material request was written, so the stock issue cannot be posted — cancel this draft, and ask for the item again on a new request.',
+  'administration.stockIssues.acts.edit': 'Edit stock issue',
   'administration.stockIssues.acts.cancel': 'Cancel stock issue',
   'administration.stockIssues.reasons.outOfReach':
     'Your permission for this act does not reach this stock issue — its warehouse’s branch, or the branch chosen in the top bar.',
+  'administration.stockIssues.reasons.notIssuable':
+    'Nothing is issued on this material request any more.',
   'administration.stockIssues.notes.requestEnded':
     'Nothing is issued on this material request any more. Cancel this draft.',
   'administration.stockIssues.notes.otherDraft':
@@ -22752,6 +22762,41 @@ const en: Record<string, string> = {
     'This stock issue changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
   'administration.stockIssues.refusals.moved':
     'This stock issue changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.stockIssues.refusals.unknownLine': 'This line is not on the material request.',
+  'administration.stockIssues.refusals.duplicateLine':
+    'This line is on the stock issue twice. Keep it once.',
+  'administration.stockIssues.refusals.recipientExited':
+    'The recipient has left — choose somebody who works here today.',
+  // A draft's editor (P6.W3b).
+  'administration.stockIssues.updated': 'Stock issue saved',
+  'administration.stockIssues.errors.qty':
+    'Write a whole number from 1 to 1,000,000, or leave the line empty if none of it is issued.',
+  'administration.stockIssues.editor.newTitle': 'New stock issue',
+  'administration.stockIssues.editor.startsFromRequest':
+    'A stock issue starts from an approved material request',
+  'administration.stockIssues.editor.nothingLeft':
+    'Nothing on this material request can be issued now.',
+  'administration.stockIssues.editor.linesHint':
+    'Leave a line empty when none of it is issued: it is not saved.',
+  'administration.stockIssues.editor.recipientHint':
+    'Whoever asked for these goods has left, or is outside your permission — choose who takes them.',
+  'administration.stockIssues.editor.recordUnknown':
+    'The server did not confirm the save, so this stock issue may have been saved. Look at the stock issues before saving again.',
+  'administration.stockIssues.editor.drafts': 'This material request’s draft issues',
+  'administration.stockIssues.editor.notEditable': 'This stock issue cannot be edited now',
+  'administration.stockIssues.editor.movedOn':
+    'This stock issue can no longer be edited: it is now “{{status}}”.',
+  'administration.stockIssues.editor.record': 'The stock issue’s page',
+  'administration.stockIssues.editor.unread':
+    'This stock issue could not be read again — the form stays as it is, with your changes, and the stock issue may have changed since.',
+  'administration.stockIssues.editor.issuableUnread':
+    'What is left to issue could not be read again — the figures on the lines are from the last reading and may have changed since.',
+  'administration.stockIssues.editor.issuableNeverRead':
+    'The material request’s lines left to issue could not be read, so only this draft’s own lines are shown.',
+  'administration.stockIssues.editor.stale':
+    'This stock issue was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
+  'administration.stockIssues.editor.staleUnread':
+    'This stock issue was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
   // The opening balances (P5.W2): the register, the record with its evidence and its two acts, what a
   // refusal says, and the draft's editor (§9.4).
   'administration.openingBalances.title': 'Opening balances',
@@ -44565,6 +44610,8 @@ const ar: Record<string, string> = {
   'administration.people.noResults': 'لا يوجد ممن يعملون لدينا اليوم من يطابق البحث.',
   'administration.people.noAccess': 'تحديد أمين المخزن يتطلب صلاحية إضافة المخازن أو تعديلها.',
   'administration.people.clearPick': 'إزالة أمين المخزن',
+  'administration.people.noAccessDocument': 'اختيار الشخص هنا يتطلب صلاحية كتابة هذا المستند.',
+  'administration.people.clearName': 'إزالة الاسم',
   'administration.people.exited': 'منتهي الخدمة',
   'administration.refusals.duplicate.name':
     'هذا الاسم مسجَّل لسجل آخر بأي طريقة كتابة، نشطًا كان أو موقوفًا — والموقوف يُعاد تفعيله ولا يُضاف مرة أخرى.',
@@ -44764,6 +44811,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.acts.cancel': 'إلغاء الطلب',
   'administration.purchaseRequests.acts.cancelRemainder': 'إلغاء المتبقي للشراء',
   'administration.purchaseRequests.acts.withdraw': 'سحب الطلب',
+  'administration.purchaseRequests.acts.issue': 'صرف',
   'administration.purchaseRequests.reasons.notRequester': 'لا يملك هذا الإجراء إلا مقدم الطلب.',
   'administration.purchaseRequests.reasons.notYourStep': 'لست على خطوة ينتظرها هذا الطلب في مسار الموافقة.',
   'administration.purchaseRequests.reasons.separationOfDuties':
@@ -46178,13 +46226,18 @@ const ar: Record<string, string> = {
     'تعذّرت قراءة إذن الصرف من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
   'administration.stockIssues.lines.overLeft': 'الكمية أكبر من المتبقي للصرف الآن: {{qty}}.',
   'administration.stockIssues.lines.leftNone': 'لم يبقَ من هذا البند ما يُصرف.',
+  'administration.stockIssues.lines.leftIs': 'المتبقي للصرف: {{qty}}',
+  'administration.stockIssues.lines.onHandIs': 'الرصيد الحالي: {{qty}}',
+  'administration.stockIssues.lines.askedNotes': 'ملاحظة في الطلب',
   'administration.stockIssues.lines.unitNow':
     'أصبحت وحدة هذا الصنف {{unit}}، وكمية هذا البند بوحدة طلب الصرف، فلا يمكن ترحيل الإذن — ألغِ هذه المسودة، ويُطلب الصنف من جديد بطلب صرف آخر.',
   'administration.stockIssues.lines.unitChanged':
     'تغيَّرت وحدة هذا الصنف بعد كتابة طلب الصرف، فلا يمكن ترحيل الإذن — ألغِ هذه المسودة، ويُطلب الصنف من جديد بطلب صرف آخر.',
+  'administration.stockIssues.acts.edit': 'تعديل إذن الصرف',
   'administration.stockIssues.acts.cancel': 'إلغاء إذن الصرف',
   'administration.stockIssues.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى إذن الصرف هذا — إلى فرع مخزنه، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.stockIssues.reasons.notIssuable': 'لم يعد يُصرف شيء على طلب الصرف هذا.',
   'administration.stockIssues.notes.requestEnded':
     'لم يعد يُصرف شيء على طلب الصرف هذا. ألغِ هذه المسودة.',
   'administration.stockIssues.notes.otherDraft':
@@ -46206,6 +46259,39 @@ const ar: Record<string, string> = {
     'تغيّر إذن الصرف بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
   'administration.stockIssues.refusals.moved':
     'تغيّر إذن الصرف بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
+  'administration.stockIssues.refusals.unknownLine': 'هذا البند ليس في طلب الصرف.',
+  'administration.stockIssues.refusals.duplicateLine':
+    'هذا البند مكرر في إذن الصرف. أبقِه مرة واحدة.',
+  'administration.stockIssues.refusals.recipientExited':
+    'ترك المستلم العمل — اختر أحدًا ممن يعملون لدينا اليوم.',
+  // محرر المسودة (P6.W3b).
+  'administration.stockIssues.updated': 'حُفظ إذن الصرف',
+  'administration.stockIssues.errors.qty':
+    'اكتب عددًا صحيحًا من 1 إلى 1,000,000، أو اترك البند فارغًا إن لم يُصرف منه شيء.',
+  'administration.stockIssues.editor.newTitle': 'إذن صرف جديد',
+  'administration.stockIssues.editor.startsFromRequest': 'يبدأ إذن الصرف من طلب صرف معتمد',
+  'administration.stockIssues.editor.nothingLeft': 'لا يوجد في طلب الصرف هذا ما يمكن صرفه الآن.',
+  'administration.stockIssues.editor.linesHint':
+    'اترك البند الذي لا يُصرف منه شيء فارغًا، فلا يُحفظ في الإذن.',
+  'administration.stockIssues.editor.recipientHint':
+    'مقدم الطلب ترك العمل أو هو خارج صلاحيتك — اختر من يستلم الأصناف.',
+  'administration.stockIssues.editor.recordUnknown':
+    'لم يؤكد الخادم الحفظ، وربما حُفظ إذن الصرف هذا. راجع أذون الصرف قبل الحفظ مجددًا.',
+  'administration.stockIssues.editor.drafts': 'مسودات أذون صرف هذا الطلب',
+  'administration.stockIssues.editor.notEditable': 'لا يمكن تعديل إذن الصرف هذا الآن',
+  'administration.stockIssues.editor.movedOn':
+    'لم يعد تعديل إذن الصرف هذا ممكنًا: حالته الآن «{{status}}».',
+  'administration.stockIssues.editor.record': 'صفحة إذن الصرف',
+  'administration.stockIssues.editor.unread':
+    'تعذّرت قراءة إذن الصرف من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّر الإذن منذ آخر قراءة.',
+  'administration.stockIssues.editor.issuableUnread':
+    'تعذّرت قراءة المتبقي للصرف من جديد — الأرقام الظاهرة في البنود من آخر قراءة، وربما تغيّرت بعدها.',
+  'administration.stockIssues.editor.issuableNeverRead':
+    'تعذّرت قراءة بنود طلب الصرف المتبقي صرفها، فلا تظهر هنا إلا بنود هذه المسودة.',
+  'administration.stockIssues.editor.stale':
+    'حُفظ إذن الصرف هذا في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
+  'administration.stockIssues.editor.staleUnread':
+    'حُفظ إذن الصرف هذا في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
   // الأرصدة الافتتاحية (P5.W2): السجل، وصفحة الرصيد ومستنداته والترحيل والإلغاء، وما يقال عند الرفض،
   // ثم محرر المسودة.
   'administration.openingBalances.title': 'الأرصدة الافتتاحية',

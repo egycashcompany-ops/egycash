@@ -44,8 +44,8 @@ export const leftToIssue = ({
   qty - cancelledQty - issuedQty;
 
 /**
- * The acts the record draws, in the contracts' order: all but the issue, whose editor comes with P6.W3b, and
- * the cancel of what is left, whose dialog comes with P6.W5a.
+ * The acts the record draws, in the contracts' order: all but the cancel of what is left, whose dialog comes
+ * with P6.W5a. The issue leads to an issue's editor (P6.W3b).
  */
 export const MATERIAL_RECORD_ACTS = [
   'edit',
@@ -54,6 +54,7 @@ export const MATERIAL_RECORD_ACTS = [
   'return',
   'cancel',
   'withdraw',
+  'issue',
 ] as const satisfies readonly AdministrationMaterialRequestAction[];
 
 /**

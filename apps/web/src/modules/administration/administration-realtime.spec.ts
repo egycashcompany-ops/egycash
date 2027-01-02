@@ -668,8 +668,8 @@ describe('the stock issue’s realtime row', () => {
     expect(STOCK_ISSUE_SUBTREES.map((key) => [...key])).toContainEqual(requests);
   });
 
-  it('says nothing of what a store holds, so a record and a request’s issues are read again on the return to the tab', () => {
-    for (const name of ['useStockIssue', 'useRequestStockIssues']) {
+  it('says nothing of what a store holds, so a record, a request’s issues and what is left of it are read again on the return to the tab', () => {
+    for (const name of ['useStockIssue', 'useRequestStockIssues', 'useIssuableLines']) {
       const at = ISSUE_QUERIES.indexOf(`export const ${name} = (`);
       expect(at, name).toBeGreaterThan(-1);
       expect(ISSUE_QUERIES.slice(at, ISSUE_QUERIES.indexOf('\n  });', at)), name).toContain(

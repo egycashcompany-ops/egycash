@@ -713,7 +713,7 @@ describe('its acts', () => {
   };
 
   it('are those the server listed, whatever the status, the edit first', () => {
-    const listed = [...ALL].reverse().concat(act('issue', CREATE));
+    const listed = [...ALL].reverse();
     for (const status of ADMINISTRATION_MATERIAL_REQUEST_STATUSES) {
       const html = render(materialDetail({ status, availableActions: listed }), [VIEW, CREATE]);
       // Whoever may cancel it withdraws nothing beside that.
@@ -723,6 +723,7 @@ describe('its acts', () => {
         'decide:on',
         'return:on',
         'cancel:on',
+        'issue:on',
       ]);
       expect(actsIn(render(materialDetail({ status, availableActions: [] }))), status).toEqual([]);
     }
@@ -732,6 +733,7 @@ describe('its acts', () => {
       ['decide', 'primary'],
       ['return', 'secondary'],
       ['cancel', 'secondary'],
+      ['issue', 'primary'],
     ] as const) {
       render(materialDraft({ availableActions: ALL }));
       expect(buttonOf(key), key).toMatchObject({ variant, children: ar(`${ANY}.acts.${key}`) });
@@ -771,7 +773,7 @@ describe('its acts', () => {
     expect(reasonsIn(headerOf(held))).toEqual([why('decided')]);
     expect(reasonsIn(panelOf(held))).toEqual([why('separationOfDuties')]);
     expect(held).toContain(`title="${why('decided')}"`);
-    // A stock issue in draft holds the cancel of one that is to be issued, and the issue has no button yet.
+    // A stock issue in draft holds the cancel of one that is to be issued, and its next issue is held by none.
     const drafted = render(
       materialDetail({
         status: 'approved',
@@ -779,12 +781,28 @@ describe('its acts', () => {
       }),
       [VIEW, CANCEL],
     );
-    expect(actsIn(drafted)).toEqual(['cancel:off']);
+    expect(actsIn(drafted)).toEqual(['cancel:off', 'issue:on']);
     expect(reasonsIn(headerOf(drafted))).toEqual([why('draftIssue')]);
     // One that may be done says nothing.
     expect(
       reasonsIn(render(materialPending({ availableActions: [act('decide', APPROVE)] }))),
     ).toEqual([]);
+  });
+
+  it('open a new stock issue on this request by the issue, and no dialog (P6.W3b)', () => {
+    const offered = (reason?: string) =>
+      materialDetail({ status: 'approved', availableActions: [act('issue', ISSUE, reason)] });
+    render(offered(), [VIEW, ISSUE]);
+    (buttonOf('issue').onClick as () => void)();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(
+      '/administration/stock-issues/new?materialRequestId=mr-1',
+    );
+    expect(state.open).toBeNull();
+    expect(render(offered(), [VIEW, ISSUE])).not.toContain('role="dialog"');
+    // Whoever writes issues at other stores sees it held, and why.
+    const held = render(offered('outOfReach'), [VIEW, ISSUE]);
+    expect(actsIn(headerOf(held))).toEqual(['issue:off']);
+    expect(reasonsIn(headerOf(held))).toEqual([ar(`${ANY}.reasons.outOfReach`)]);
   });
 
   it('open the draft’s editor by the edit, and no dialog', () => {

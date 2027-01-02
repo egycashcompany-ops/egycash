@@ -1,8 +1,8 @@
 // What the card of one line looks like on a stock document's form, whichever document it is on (P5 plan
 // §9.4): the card with its number and its bin, its item, its quantity and its notes. Lifted out of the
-// adjustment's line (P5.W1c) for the opening balance's (P5.W2), the goods receipt's (P5.W3b) and the supplier
-// return's (P5.W4b); each lays them out with its own boxes. The lines of the last two are another document's:
-// their cards have no bin, and their item is text.
+// adjustment's line (P5.W1c) for the opening balance's (P5.W2), the goods receipt's (P5.W3b), the supplier
+// return's (P5.W4b) and the stock issue's (P6.W3b); each lays them out with its own boxes. The lines of the
+// last three are another document's: their cards have no bin, and their item is text.
 //
 // They hold nothing and read nothing: the editor owns the form and its refusals, and hands each its own.
 //
@@ -97,15 +97,18 @@ export const StockLineCard = ({
   );
 };
 
-/** The item of a line that is another document's, as text: its name and code, its unit, and what is left. */
+/** The item of a line that is another document's, as text: its name and code, its unit, and its figures. */
 export const LineItemText = ({
   line,
   left,
+  onHand = null,
   children,
 }: {
   line: { itemCode: string; itemName: LocalizedString; unitName: LocalizedString | null };
   /** What the other document leaves to this one, in words; null while it is not known. */
   left: string | null;
+  /** What the store holds of the item, in words; null where it is not known, or not this document's to say. */
+  onHand?: string | null;
   /** What is odd about the item, under it. */
   children?: ReactNode;
 }): JSX.Element => {
@@ -128,6 +131,7 @@ export const LineItemText = ({
           {line.unitName === null ? '—' : localized(line.unitName, locale)}
         </span>
         {left !== null && <span className="whitespace-nowrap tabular-nums">{left}</span>}
+        {onHand !== null && <span className="whitespace-nowrap tabular-nums">{onHand}</span>}
       </p>
       {children}
     </div>

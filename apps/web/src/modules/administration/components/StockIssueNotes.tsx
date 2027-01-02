@@ -4,6 +4,9 @@
 //
 // THEY WARN, AND REFUSE NOTHING, so none holds a button: what the server holds says so itself. Both are of a
 // draft: the server holds each back once the issue has ended, and the page draws them for a draft alone.
+//
+// ON A FORM A LINK OPENS IN A TAB OF ITS OWN (`apart`), so that nothing typed there is left (P6.W3b); on the
+// record it stays in the same one.
 import { Link } from 'react-router-dom';
 import { type AdministrationStockIssueDetailDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -19,8 +22,11 @@ const NOTE =
 export const StockIssueNotes = ({
   issuable,
   otherDrafts,
+  apart = false,
   className = '',
 }: Pick<AdministrationStockIssueDetailDto, 'issuable' | 'otherDrafts'> & {
+  /** Opens its links in a tab of their own. */
+  apart?: boolean;
   className?: string;
 }): JSX.Element | null => {
   const t = useT();
@@ -39,7 +45,11 @@ export const StockIssueNotes = ({
         return (
           <p key={id} role="note" data-issue-note="otherDraft" className={NOTE}>
             {name === null ? t(`${P}.otherDraftOf`, on) : t(`${P}.otherDraft`, { name, ...on })}{' '}
-            <Link to={`/administration/stock-issues/${id}`} className="font-medium underline">
+            <Link
+              to={`/administration/stock-issues/${id}`}
+              {...(apart ? { target: '_blank', rel: 'noreferrer' } : {})}
+              className="font-medium underline"
+            >
               {t(`${P}.open`)}
             </Link>
           </p>

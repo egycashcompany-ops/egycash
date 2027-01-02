@@ -58,6 +58,7 @@ import {
 } from './lib/refusals';
 import { GOODS_RECEIPT_RECORD_ACTS } from './lib/goods-receipt-view';
 import { MATERIAL_REFUSAL_KEYS } from './lib/material-request-refusals';
+import { ISSUE_REFUSAL_KEYS } from './lib/stock-issue-refusals';
 import { MATERIAL_RECORD_ACTS } from './lib/material-request-view';
 import { STOCK_ISSUE_RECORD_ACTS } from './lib/stock-issue-view';
 import { PURCHASE_ORDER_RECORD_ACTS } from './lib/purchase-order-view';
@@ -318,9 +319,11 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     keys: STOCK_ISSUE_RECORD_ACTS.map((act) => `administration.stockIssues.acts.${act}`),
   },
   {
-    // Its cancel needs no request that takes one, and no order: what is said of those joins the acts that do.
+    // The edit needs a request that still takes an issue; what is said of an order joins the act it holds.
     name: 'stock issue act reason',
-    keys: ['outOfReach'].map((reason) => `administration.stockIssues.reasons.${reason}`),
+    keys: ['outOfReach', 'notIssuable'].map(
+      (reason) => `administration.stockIssues.reasons.${reason}`,
+    ),
   },
   {
     name: 'an empty register of stock issues',
@@ -335,6 +338,32 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'refusals.staleUnread',
       'dialogs.cancel.landed',
       'dialogs.cancel.overtaken',
+    ].map((word) => `administration.stockIssues.${word}`),
+  },
+  { name: 'a stock issue refusal’s detail', keys: ISSUE_REFUSAL_KEYS },
+  // What the form of an issue says, and what is asked of one of its boxes (P6.W3b).
+  {
+    name: 'a stock issue’s editor',
+    keys: [
+      'editor.newTitle',
+      'editor.startsFromRequest',
+      'editor.nothingLeft',
+      'editor.recipientHint',
+      'editor.linesHint',
+      'editor.recordUnknown',
+      'editor.drafts',
+      'editor.notEditable',
+      'editor.movedOn',
+      'editor.record',
+      'editor.unread',
+      'editor.issuableUnread',
+      'editor.issuableNeverRead',
+      'editor.stale',
+      'editor.staleUnread',
+      'errors.qty',
+      'lines.leftIs',
+      'lines.onHandIs',
+      'lines.askedNotes',
     ].map((word) => `administration.stockIssues.${word}`),
   },
   // An adjustment's pill, the acts its record draws and why the API holds one of them, its steps, what
@@ -833,6 +862,8 @@ describe('a toast’s title is read whole on a phone', () => {
       'supplierReturns.updated',
       // P6.W3a.
       'stockIssues.outcomes.cancelled',
+      // P6.W3b.
+      'stockIssues.updated',
       // P5.W6a.
       'stock.exportFailed',
       'stock.movements.exportFailed',

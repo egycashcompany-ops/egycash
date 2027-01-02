@@ -8271,6 +8271,34 @@ Repository-wide findings outside this module are listed for the owner in
     `lib/stock-adjustment-view.ts`; and `lib/material-request-view.ts` and `api/administration-keys.ts`, for the
     keeper's list and the place where a request's issues are kept.
   - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
+- **P6.W3b built** (2027-01-02). The form that writes a stock issue and edits its draft, as the P6 re-detail's §6.6,
+  §9.2, §9.4 and §13.2 say: one form on two pages with no navigation row, opened by «صرف» on an approved request's
+  record and by «تعديل إذن الصرف» on a draft's. No route, key or contract of the API changes. Where the code
+  had to choose, or does other than the re-detail says:
+  - *The cards are the request's lines,* as a supplier return's are its receipt's: what is left to issue, in the
+    server's order; then what the draft holds of lines with nothing left; then a line that a newer reading dropped, once
+    somebody typed on it. None is added and none is taken off, and one with neither a quantity nor a note is not sent.
+  - *A new issue is filled once,* from a reading that is not being asked again, for a kept one may be older than another
+    issue of the request. What a later reading says stands under the boxes, and moves nothing in them. What the store
+    does not hold at all opens empty.
+  - *What is left holds a save, and what the store holds does not.* The server refuses the first and takes the second,
+    which only the posting refuses. Where the last reading of what is left failed, its figures hold no save either.
+  - *An edit that leaves the lines alone is not held by them:* a draft of which others issued since keeps its lines, and
+    its notes or its recipient may be changed. The line says all the same, in amber, that it gives more than is left.
+  - *The recipient starts empty where the server names nobody,* with a word of why, and whoever writes the issue names
+    them. HR's answer is the server's at the save: a recipient who has left since is refused at their box.
+  - *Two saves of a draft meet by the request's line,* the quantity one value and the note another, as two edits of a
+    supplier return do.
+  - *A save refused for its request reads the requests again too,* with what is left of each: another issue may have
+    taken it.
+  - *The draft keeps a form whose request ended open,* with what was typed, and says so in the red box alone; the note
+    that the record shows for that is not said a second time.
+  - *The person box calls nobody a keeper on a document.* Its two sentences named the warehouse's keeper; those of a
+    stock document name nobody, and serve the return's too.
+  - *«صرف» is a primary button,* as the submission and the decision are: it is what an approved request is
+    opened for by whoever issues goods.
+  - *Files §13 did not give this slice,* added there: the changes of the shared parts of a stock document's editor.
+  - *Rollback* (RK-30): revert the change. Drafts that were written stay, and are read and cancelled as before.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

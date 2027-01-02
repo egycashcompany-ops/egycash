@@ -74,7 +74,7 @@ const NAV_ROWS: NavRow[] = [
 describe('the Administrative Affairs routes', () => {
   const paths = declaredPaths();
 
-  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’, the stock’s, its two cards’, the opening balances’, the integrity report’s, the goods receipts’, the supplier returns’, the stock adjustments’ and the material requests’ — no act as a route, and an editor route only for the nine documents', () => {
+  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’, the stock’s, its two cards’, the opening balances’, the integrity report’s, the goods receipts’, the supplier returns’, the stock adjustments’, the material requests’ and the stock issues’ — no act as a route, and an editor route only for the ten documents', () => {
     expect([...paths].sort()).toEqual(
       [
         'catalogs',
@@ -129,17 +129,20 @@ describe('the Administrative Affairs routes', () => {
         'material-requests/:id',
         'material-requests/:id/edit',
         'stock-issues',
+        'stock-issues/new',
         'stock-issues/:id',
+        'stock-issues/:id/edit',
       ].sort(),
     );
     // A request of either kind, an RFQ, a quotation, an order, a stock adjustment, an opening balance, a goods
-    // receipt or a supplier return of up to a hundred lines is edited on a page (design §13.4 rule 2, P2 plan
-    // §9.2, P3 plan §9.4, P4 plan §9.4, P5 plan §9.4, P6 plan §9.4); every other create and edit is a dialog, and no act — submit,
-    // decide, return, cancel, issue, close the bidding, withdraw, award, print, post — is ever a route. An
+    // receipt, a supplier return or a stock issue of up to a hundred lines is edited on a page (design §13.4
+    // rule 2, P2 plan §9.2, P3 plan §9.4, P4 plan §9.4, P5 plan §9.4, P6 plan §9.4); every other create and
+    // edit is a dialog, and no act — submit, decide, return, cancel, issue, close the bidding, withdraw,
+    // award, print, post — is ever a route. An
     // RFQ has no `new`: the queue's lines make it. A quotation has one, under its RFQ, and so have an order,
     // whose address names the award it is written from (P4.W2), a receipt, whose address names the order and
-    // the store (P5.W3b), and a return, whose address names its receipt (P5.W4b). The policy is one record,
-    // edited where it is read (P3.W3).
+    // the store (P5.W3b), a return, whose address names its receipt (P5.W4b), and a stock issue, whose
+    // address names its request (P6.W3b). The policy is one record, edited where it is read (P3.W3).
     for (const act of [
       'new',
       'edit',
@@ -169,6 +172,7 @@ describe('the Administrative Affairs routes', () => {
               'supplier-returns/new',
               'stock-adjustments/new',
               'material-requests/new',
+              'stock-issues/new',
             ]
           : act === 'edit'
             ? [
@@ -181,6 +185,7 @@ describe('the Administrative Affairs routes', () => {
                 'supplier-returns/:id/edit',
                 'stock-adjustments/:id/edit',
                 'material-requests/:id/edit',
+                'stock-issues/:id/edit',
               ]
             : [],
       );
@@ -190,10 +195,10 @@ describe('the Administrative Affairs routes', () => {
   it('gate every one of them, the index and the 404 excepted', () => {
     // An editor nests its write key inside the register's read key (design §13.4 rule 3): two
     // guards on each of a request's two routes, of either kind, of the quotation's, of the order's, of the
-    // opening balance's, of the goods receipt's, of the supplier return's and of the stock adjustment's, and
-    // on the RFQ's one.
+    // opening balance's, of the goods receipt's, of the supplier return's, of the stock adjustment's and of
+    // the stock issue's, and on the RFQ's one.
     const guarded = [...ROUTES.matchAll(/<RequirePermission\s+(?:permission|anyOf)=/g)].length;
-    expect(guarded).toBe(paths.length + 17);
+    expect(guarded).toBe(paths.length + 19);
     expect(ROUTES).toContain('<Route index element={<AdministrationHomePage />} />');
     expect(ROUTES).toContain('<Route path="*" element={<NotFoundPage />} />');
     expect(ROUTES.indexOf('<Route element={<AppShell />}>')).toBeLessThan(
@@ -333,6 +338,13 @@ describe('the Administrative Affairs routes', () => {
     // One key reads the stock issues, the register's and the record's (P6.W3a).
     expect(guardOf('stock-issues')).toEqual(['administrationStockIssue.view']);
     expect(guardOf('stock-issues/:id')).toEqual(['administrationStockIssue.view']);
+    // One key begins an issue and edits it, for the server lists the edit by it too (P6.W3b).
+    for (const path of ['stock-issues/new', 'stock-issues/:id/edit']) {
+      expect(guardOf(path), path).toEqual([
+        'administrationStockIssue.view',
+        'administrationStockIssue.create',
+      ]);
+    }
     // One key reads the policy and changes it (P3.W3).
     expect(guardOf('procurement-policy')).toEqual(['administrationProcurementPolicy.manage']);
     for (const path of paths) {
@@ -381,6 +393,8 @@ describe('the pages that no guard tells apart', () => {
         'supplier-returns/:id',
         'stock-issues',
         'stock-issues/:id',
+        'stock-issues/new',
+        'stock-issues/:id/edit',
       ].map(drawnAt),
     ).toEqual([
       'StockPage',
@@ -396,6 +410,8 @@ describe('the pages that no guard tells apart', () => {
       'SupplierReturnDetailPage',
       'StockIssuesPage',
       'StockIssueDetailPage',
+      'StockIssueEditorPage',
+      'StockIssueEditorPage',
     ]);
   });
 
@@ -600,7 +616,9 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
       '/administration/material-requests/new',
       '/administration/material-requests/:id',
       '/administration/material-requests/:id/edit',
+      '/administration/stock-issues/new',
       '/administration/stock-issues/:id',
+      '/administration/stock-issues/:id/edit',
     ]);
   });
 });

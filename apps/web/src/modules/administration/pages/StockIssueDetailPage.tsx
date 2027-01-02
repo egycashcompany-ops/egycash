@@ -1,8 +1,8 @@
-// One stock issue's record (P6 plan §6.6, §9.4; P6.W3a): the request and the store it was written on, who
-// takes the goods, and what is given of each line. Written after the goods receipt's record.
+// One stock issue's record (P6 plan §6.6, §9.4; P6.W3a, P6.W3b): the request and the store it was written on,
+// who takes the goods, and what is given of each line. Written after the goods receipt's record.
 //
-// THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's cancel, a dialog here. An act that is held
-// says why in words under the buttons: a title is read with a mouse alone.
+// THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, which opens the editor, and its cancel,
+// a dialog here. An act that is held says why in words under the buttons: a title is read with a mouse alone.
 //
 // TWO DEPARTMENTS MAY STAND ON IT: the one that asked, whose consumption this is (OD-41 A), and the
 // recipient's own, as HR had it. Each is named as such.
@@ -23,7 +23,7 @@
 // A RE-READ THAT FAILS LEAVES THE RECORD, and a line above it says so with a retry. The record holds account
 // ids, whose names are the platform directory's. An account gone, or not yet read, is a dash.
 import { Fragment, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   type AdministrationStockIssueDetailDto,
   type AdministrationStockIssueLineDto,
@@ -37,6 +37,7 @@ import { PageContainer, PageHeader } from '../../../platform/layout/PageContaine
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
+import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { useStockIssue } from '../api/stock-issues-queries';
@@ -259,13 +260,17 @@ const LinesCard = ({ issue }: { issue: AdministrationStockIssueDetailDto }): JSX
 
 // ── The page ────────────────────────────────────────────────────────────────
 
+/** The acts that are dialogs here: the edit has a page of its own. */
+type OpenAct = Exclude<StockIssueAct['key'], 'edit'>;
+
 /** One issue's record, mounted for one id: no dialog of it outlives it. */
 const StockIssueRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
   const { data: issue, isPending, isFetching, isPaused, error, refetch } = useStockIssue(id);
-  const [open, setOpen] = useState<StockIssueAct['key'] | null>(null);
+  const navigate = useNavigate();
+  const [open, setOpen] = useState<OpenAct | null>(null);
   /** Closes the dialog of the act answered, and never another opened while its answer was out. */
-  const close = (answered: StockIssueAct['key']) => (): void =>
+  const close = (answered: OpenAct) => (): void =>
     setOpen((now) => (now === answered ? null : now));
 
   if (isPending) {
@@ -297,17 +302,21 @@ const StockIssueRecord = ({ id }: { id: string }): JSX.Element => {
   const reasons = [...new Set(acts.flatMap((act) => reasonOf(act) ?? []))];
   const actButton = (act: StockIssueAct): JSX.Element => {
     const why = reasonOf(act);
+    const { key } = act;
     return (
       <Button
-        key={act.key}
+        key={key}
         size="sm"
         variant="secondary"
         disabled={!act.enabled}
-        data-issue-act={act.key}
+        data-issue-act={key}
         {...(why === undefined ? {} : { title: why })}
-        onClick={() => setOpen(act.key)}
+        {...(key === 'edit' ? { leftIcon: <EditIcon className="h-4 w-4" /> } : {})}
+        onClick={() =>
+          key === 'edit' ? navigate(`/administration/stock-issues/${issue.id}/edit`) : setOpen(key)
+        }
       >
-        {t(`${P}.acts.${act.key}`)}
+        {t(`${P}.acts.${key}`)}
       </Button>
     );
   };

@@ -288,6 +288,13 @@ export const requestStockIssuesKey = (id: string): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'materialRequests', { issuesOf: id });
 
 /**
+ * What is left to issue of a request, by the REQUEST's id (P6.W3b) — under `materialRequests` too: it follows
+ * what the request says of its lines, and names the request's drafts, which the request's signal tells of.
+ */
+export const issuableLinesKey = (id: string): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'materialRequests', { issuable: id });
+
+/**
  * What is left to return of a receipt, by the RECEIPT's id (P5.W4) — under `goodsReceipts`: what would
  * become of the quantity follows the order, whose topic does not reach `supplierReturns`.
  */

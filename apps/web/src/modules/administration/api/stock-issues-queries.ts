@@ -6,16 +6,30 @@
 //
 // An act refused because the issue moved on — a stale version (409 `STALE_DOCUMENT`), or a status that no
 // longer allows it (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads them too, so the record behind its
-// dialog shows the issue as it now is. So does an act no answer came to, which may have landed
-// (`useAdministrationAct`).
+// dialog shows the issue as it now is. So does a save refused for what its request still gives (422
+// `ADMINISTRATION_TRANSITION_BLOCKED`), which moves no version of the issue's; and an act no answer came to,
+// which may have landed (`useAdministrationAct`).
 //
 // NO SIGNAL SAYS WHAT ELSE A DRAFT IS SHOWN WITH: what its store holds, and whether its request still takes
-// one. So its record is read again on the return to the tab; and so are a request's issues, for whoever holds
-// the request's `.approve` and not its `.view` opens that page and joins no room.
-import { useQuery } from '@tanstack/react-query';
-import { ErrorCodes, type CancelAdministrationStockDocument } from '@ecms/contracts';
+// one. So its record is read again on the return to the tab, and what is left to issue of its request with it;
+// and so are a request's issues, for whoever holds the request's `.approve` and not its `.view` opens that
+// page and joins no room.
+import {
+  isCancelledError,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
+import {
+  ErrorCodes,
+  type AdministrationStockIssueDetailDto,
+  type CancelAdministrationStockDocument,
+  type CreateAdministrationStockIssue,
+  type UpdateAdministrationStockIssue,
+} from '@ecms/contracts';
 import {
   administrationKeys,
+  issuableLinesKey,
   requestStockIssuesKey,
   stockIssueKey,
   stockIssueListKey,
@@ -52,6 +66,44 @@ export const useRequestStockIssues = (id: string, enabled: boolean) =>
     refetchOnWindowFocus: true,
   });
 
+/**
+ * What is left to issue of a request, and what its store holds of it. No page is kept: another request's lines
+ * must never show here.
+ */
+export const useIssuableLines = (materialRequestId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: issuableLinesKey(materialRequestId),
+    queryFn: () => api.getIssuableLines(materialRequestId),
+    enabled,
+    retry: false,
+    refetchOnWindowFocus: true,
+  });
+
+/**
+ * The issue as it now is — what the editor rebases on after a stale save. A read dropped with none in its
+ * place is asked again, as a receipt's (`rereadGoodsReceipt`); only a read that failed rejects.
+ */
+export const rereadStockIssue = (
+  qc: QueryClient,
+  id: string,
+): Promise<AdministrationStockIssueDetailDto> =>
+  qc
+    .fetchQuery({
+      queryKey: stockIssueKey(id),
+      queryFn: () => api.getStockIssue(id),
+      staleTime: 0,
+    })
+    .catch((error: unknown) =>
+      isCancelledError(error) ? rereadStockIssue(qc, id) : Promise.reject(error),
+    );
+
+export const useRereadStockIssue = (): ((
+  id: string,
+) => Promise<AdministrationStockIssueDetailDto>) => {
+  const qc = useQueryClient();
+  return (id) => rereadStockIssue(qc, id);
+};
+
 /** What an issue's write moves: the issues, their requests, what may come back of them, and the stock. */
 export const STOCK_ISSUE_SUBTREES = [
   administrationKeys.stockIssues,
@@ -65,6 +117,28 @@ export const STOCK_ISSUE_ACT_REREADS = [
   ErrorCodes.STALE_DOCUMENT,
   ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
 ] as const;
+
+/** What can refuse a save: a draft that moved on, or its request, of which others may have issued since. */
+export const STOCK_ISSUE_SAVE_REREADS = [
+  ...STOCK_ISSUE_ACT_REREADS,
+  ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+] as const;
+
+// Not `useStockDocumentSave`, which forgets what the item box found: an issue's lines are its request's.
+export const useCreateStockIssue = () =>
+  useAdministrationAct(
+    (body: CreateAdministrationStockIssue) => api.createStockIssue(body),
+    STOCK_ISSUE_SUBTREES,
+    STOCK_ISSUE_SAVE_REREADS,
+  );
+
+export const useUpdateStockIssue = () =>
+  useAdministrationAct(
+    ({ id, body }: { id: string; body: UpdateAdministrationStockIssue }) =>
+      api.updateStockIssue(id, body),
+    STOCK_ISSUE_SUBTREES,
+    STOCK_ISSUE_SAVE_REREADS,
+  );
 
 export const useCancelStockIssue = () =>
   useAdministrationAct(

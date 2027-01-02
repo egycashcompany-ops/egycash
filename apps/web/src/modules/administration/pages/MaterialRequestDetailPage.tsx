@@ -204,7 +204,7 @@ const RequestCard = ({
       key: 'cancelledAt',
       by: request.cancelledByUserId === null ? t('timeline.actor.system') : cancelledBy,
       byKey: 'cancelledBy',
-      // A draft that never took a number ends with no reason.
+      // A draft that never took a number may end with no reason.
       ...(request.cancelReason === null ? {} : { why: ['cancelReason', request.cancelReason] }),
     },
     { at: request.closedAt, key: 'closedAt' },

@@ -1,8 +1,8 @@
 // TanStack Query hooks for the stock issues (ADR-013; P6 plan §9.4, §10). Every write re-reads the
-// `stockIssues` subtree, the register, each record and a request's issues alike; the `materialRequests`
-// subtree, whose record says how much of it was issued; the `stockReturns` subtree, whose drafts say what may
+// `stockIssues` subtree, the register and each record alike; the `materialRequests` subtree, whose record says
+// how much of it was issued, and where a request's own issues are kept; the `stockReturns` subtree, whose drafts say what may
 // still come back of an issue; and the `stock` subtree, which a posting moves. The branch signal of
-// `administration.stockIssue` re-reads the first three's own for every other reader.
+// `administration.stockIssue` re-reads the first two's own for every other reader.
 //
 // An act refused because the issue moved on — a stale version (409 `STALE_DOCUMENT`), or a status that no
 // longer allows it (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads them too, so the record behind its

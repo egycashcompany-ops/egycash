@@ -17,20 +17,17 @@
 //
 // THE BRANCH IS SHOWN ONLY TO WHOEVER READS MORE THAN ONE (`seesSeveralBranches`), as on the receipts'
 // register. No cost stands here for anybody: no screen outside the balances shows one (§9.3).
-import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ADMINISTRATION_POSTING_STATUSES,
   type AdministrationPostingStatus,
   type AdministrationStockIssueDto,
   type Locale,
-  type LocalizedString,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
-import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
@@ -43,11 +40,10 @@ import { getActiveBranch } from '../../../shared/lib/api-client';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
-import { useAdministrationItem, useItemFilterSearch } from '../api/catalog-queries';
 import { useStockIssues } from '../api/stock-issues-queries';
 import { DayBox } from '../components/DayBox';
 import { DepartmentFilter, useDepartmentFilter } from '../components/DepartmentFilter';
-import { ITEM_PICKER_GRANTS } from '../components/ItemPicker';
+import { useStockedItemFilter } from '../components/ItemPicker';
 import { LinkChip } from '../components/LinkChip';
 import { PostingStatusBadge } from '../components/PostingStatusBadge';
 import { ReferencePicker } from '../components/ReferencePicker';
@@ -78,8 +74,6 @@ const DEFAULT_PAGE_SIZE = 25;
 const P = 'administration.stockIssues';
 /** What every stock document says alike is said in the adjustment's words. */
 const STOCK = 'administration.stockAdjustments';
-/** What any request is called by: a purchase request's own words, which name neither kind. */
-const REQUEST = 'administration.purchaseRequests';
 /** The days of a posting, as the openings' register words them. */
 const DAYS = 'administration.openingBalances.filters';
 
@@ -161,18 +155,9 @@ export const StockIssuesPage = (): JSX.Element => {
     noRow,
   });
 
-  // No row says an item: the pick names it, kept WITH the id it was picked for, else its own record. Until
-  // one says it, no name is said.
-  const maySearchItems = ITEM_PICKER_GRANTS.some((grant) => can(grant));
-  const [picked, setPicked] = useState<{ id: string; name: LocalizedString | null }>({
-    id: '',
-    name: null,
-  });
-  const pickedName = picked.id === itemId ? picked.name : null;
-  const item = useAdministrationItem(pickedName === null && maySearchItems ? itemId : '');
-  const itemName = pickedName ?? item.data?.name;
-  const itemLabel =
-    itemName === undefined ? t('administration.stock.filters.item') : localized(itemName, locale);
+  // No row says an item, so its own record names one the address holds. Stocked items alone: nothing else is
+  // requested of a store, nor issued.
+  const item = useStockedItemFilter({ id: itemId, ofRow: undefined, noRow: true });
 
   // A page past the last one would say that there are no issues, over a count of them: choosing a branch in
   // the top bar keeps the page and leaves fewer, and a draft once cancelled is not in the list of drafts.
@@ -218,7 +203,7 @@ export const StockIssuesPage = (): JSX.Element => {
     },
     {
       key: 'department',
-      header: t(`${REQUEST}.columns.department`),
+      header: t(`${P}.fields.department`),
       render: (issue) =>
         issue.departmentName === null ? '—' : localized(issue.departmentName, locale),
     },
@@ -357,49 +342,21 @@ export const StockIssuesPage = (): JSX.Element => {
               />
             </div>
           )}
-          {itemId !== '' && !maySearchItems ? (
+          {itemId !== '' && !item.allowed ? (
             <LinkChip
               of="item"
-              label={itemLabel}
+              label={item.label}
               clearLabel={t('administration.items.picker.clearPick')}
               onClear={() => patch({ item: null })}
             />
           ) : (
             <div className="w-64">
               <ReferencePicker
-                inBar
-                value={itemId}
-                valueLabel={itemLabel}
-                onChange={(id, _label, row) => {
-                  setPicked({ id, name: row?.name ?? null });
-                  patch({ item: id || null });
-                }}
-                allowed={maySearchItems}
-                useSearch={useItemFilterSearch}
+                {...item.box}
                 searchLabel={t(`${STOCK}.lines.item`)}
-                rowId={(one) => one.id}
-                rowLabel={(one) => localized(one.name, locale)}
-                renderRow={(one) => (
-                  <>
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span>{localized(one.name, locale)}</span>
-                      {!one.isActive && (
-                        <Badge size="sm">{t('administration.status.inactive')}</Badge>
-                      )}
-                    </span>
-                    <span
-                      className="shrink-0 whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
-                      dir="ltr"
-                    >
-                      {one.code}
-                    </span>
-                  </>
-                )}
-                texts={{
-                  placeholder: 'administration.stock.searchPlaceholder',
-                  noResults: 'administration.goodsReceipts.filters.itemNone',
-                  noAccess: 'administration.stock.filters.itemNoAccess',
-                  clearPick: 'administration.items.picker.clearPick',
+                onChange={(id, _label, row) => {
+                  item.pick(id, row);
+                  patch({ item: id || null });
                 }}
               />
             </div>

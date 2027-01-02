@@ -379,16 +379,10 @@ describe('the module’s query keys', () => {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
       }
     }
-    // A stock issue's signal reaches its register, its record and the issues of a request, which the request's
-    // id names and no issue's would; a return's does too, and a request's does not (P6.W3a).
-    const ofIssues = [
-      stockIssueListKey({ page: 1 }),
-      stockIssueKey('si-1'),
-      requestStockIssuesKey('mr-1'),
-    ];
-    expect(new Set(ofIssues.map((key) => JSON.stringify(key))).size).toBe(3);
-    expect(requestStockIssuesKey('mr-1')).not.toEqual(stockIssueKey('mr-1'));
-    expect(requestStockIssuesKey('mr-1')).not.toEqual(requestStockIssuesKey('mr-2'));
+    // A stock issue's signal reaches its register and its record; a return's does too, and a request's does
+    // not (P6.W3a).
+    const ofIssues = [stockIssueListKey({ page: 1 }), stockIssueKey('si-1')];
+    expect(new Set(ofIssues.map((key) => JSON.stringify(key))).size).toBe(2);
     for (const key of ofIssues) {
       for (const topic of ['administration.stockIssue', 'administration.stockReturn']) {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(true);
@@ -396,6 +390,19 @@ describe('the module’s query keys', () => {
       for (const topic of ['administration.materialRequest', 'administration.stock']) {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
       }
+    }
+    // A request's issues are reached by all three, for who asked may hear the request's signal alone. The
+    // request's id names them, and neither its record nor a page of the register is taken for them.
+    for (const topic of ['materialRequest', 'stockIssue', 'stockReturn']) {
+      expect(reachedBy(`administration.${topic}`, requestStockIssuesKey('mr-1')), topic).toBe(true);
+    }
+    expect(reachedBy('administration.stock', requestStockIssuesKey('mr-1'))).toBe(false);
+    for (const other of [
+      materialRequestKey('mr-1'),
+      materialRequestListKey({ page: 1 }),
+      requestStockIssuesKey('mr-2'),
+    ]) {
+      expect(requestStockIssuesKey('mr-1')).not.toEqual(other);
     }
     // An opening's signal reaches its register and its record, and neither the stock's nor an adjustment's
     // does (P5.W2).

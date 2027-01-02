@@ -81,7 +81,7 @@ export const auditWarehouseEdited = async (
 
 /**
  * The store's named keeper has left the company (P6 plan §7.9): one `alertRaised` row, by nobody, for
- * whoever asks later since when the store has had no keeper.
+ * whoever asks later why the store has no keeper.
  */
 export const auditWarehouseKeeperLeft = async (
   doc: AdministrationWarehouseDoc,

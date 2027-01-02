@@ -8235,8 +8235,41 @@ Repository-wide findings outside this module are listed for the owner in
     failure, and cancels nothing.
   - *The query for a keeper's stores names the `$type` of its partial index,* as that of an RFQ's orders does: an
     equality alone read every store.
+  - *Files §13 did not give this slice,* added there: the two `-leavers.ts`; `shared/nobody.ts`;
+    `shared/approval-host.ts`, whose read of a page now serves the drafts too; and `people/people.service.ts`, which
+    says who has left. The two services did not change. HR's `separation-closeout.spec.ts`, which names whoever listens
+    to an exit, names the stores' listener too.
   - *Rollback* (RK-30): revert the change. The drafts that were cancelled stay cancelled, with their reason, and the
     rows stay in the stores' histories; the index is dropped by hand, or left.
+- **P6.W3a built** (2027-01-02). The stock issues have their register «أذون الصرف», their record with a draft's cancel,
+  and their place on a material request's record, as the P6 re-detail's §9.2 to §9.4 and §13.2 say, with the navigation
+  row, the home page's tile, the keeper's list «بانتظار الصرف» and its count. Where the code had to choose, or does other
+  than the re-detail says:
+  - *A request's issues are kept under the request* in the page's memory, and not under the issues: who asked for the
+    materials may hold no key of the issues, joins no room of theirs, and hears the request's signal alone. Their card
+    is read again with the record that stands over it.
+  - *The record reads the request again when its issues are refused.* Then the request is out of the reader's reach, and
+    its own read says so. A read that failed is no refusal, and the card offers it again.
+  - *The record draws the cancel alone,* whatever the server lists, as P6.W1a's did: the edit comes with P6.W3b, the
+    posting with P6.W5a, the paper and the signed copy with P6.W5b, the return with P6.W4b. The request's record has no
+    «صرف» button before P6.W3b, for the same reason.
+  - *What is left and what is on hand are columns only while the server tells them:* of a draft, and the second to
+    whoever could write it. A line that gives more than either is marked in amber and not refused, as the save of a draft
+    takes it. Once the request takes no issue the note above says so, and no line says it again.
+  - *The register names the department that asked as the record does,* «الإدارة الطالبة», where the requests' register
+    says «الإدارة»: whoever took the goods stands beside it, and may be of another department. In English it is the
+    "Asking department", the name of that column in the movements' file (§7.11).
+  - *The request's number is text in the register,* for the row opens the issue, whose record opens the request.
+  - *The register's item box searches the stocked items alone,* as the movements' does, and not every item, as the
+    receipts': an item that no warehouse keeps is neither asked of a store nor issued.
+  - *«بانتظار الصرف» is a link with both states in it,* and with the store that is chosen. The count on the home page
+    takes the key that reads the requests as well as the one that issues, since it is a count of their register.
+  - *The rule of a short line is the adjustments',* `shortNow`, whose lines may now be of any document: of two lines of
+    one item, the second is measured by what the first leaves.
+  - *Files §13 did not give this slice,* added there: `components/StockIssueNotes.tsx`, for what is said above a draft,
+    which the editor says too; and, for the links and the marks, `components/StockMoves.tsx`, `lib/stock-view.ts` and
+    `lib/stock-adjustment-view.ts`.
+  - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

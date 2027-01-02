@@ -20,6 +20,8 @@ import { emit } from '../../src/platform/kernel/event-bus';
 import { NotificationModel } from '../../src/platform/notifications/notification.model';
 import { registerHrDirectorySeams } from '../../src/modules/hr/directory-seams';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import { type LeaverDrafts } from '../../src/modules/administration/shared/leaver-drafts';
+import { purchaseRequestLeaverDrafts } from '../../src/modules/administration/procurement/purchase-requests';
 import { AdministrationPurchaseRequestModel } from '../../src/modules/administration/procurement/purchase-requests/purchase-request.model';
 import { materialRequestLeaverDrafts } from '../../src/modules/administration/warehouses/material-requests';
 import { AdministrationWarehouseModel } from '../../src/modules/administration/warehouses/warehouses/warehouse.model';
@@ -41,6 +43,7 @@ import {
   line,
   record,
   requester,
+  returned,
   stored,
   submitted,
   trail,
@@ -168,12 +171,35 @@ describe('the drafts of somebody who has left (§7.10; P6.7)', () => {
     expect(await trail(wanted)).toHaveLength(2);
   });
 
-  it('only the drafts: what they had sent to its approvers waits for them still', async () => {
+  it('only the drafts: what they had sent to its approvers waits for them still, and is not read', async () => {
     const who = await asker();
     const sent = await submitted(await draft(await store(), [line(await item())], who), who);
+    const bought = await purchase(who);
+    await AdministrationPurchaseRequestModel.updateOne(
+      { _id: bought.id },
+      { $set: { status: 'pendingApproval' } },
+    );
     await gone(who);
+    const read = async (drafts: LeaverDrafts): Promise<string[]> =>
+      (await drafts.pageAfter(null)).map(({ _id }) => String(_id));
+    expect(await read(materialRequestLeaverDrafts)).not.toContain(sent.id);
+    expect(await read(purchaseRequestLeaverDrafts)).not.toContain(bought.id);
     expect(await ran()).toBe(204);
     expect(await stored(sent)).toMatchObject({ status: 'pendingApproval', __v: sent.version });
+    expect((await storedPurchase(bought))?.status).toBe('pendingApproval');
+  });
+
+  it('one that was returned for amendment is a draft again: it is cancelled, and keeps its number', async () => {
+    const who = await asker();
+    const sent = await submitted(await draft(await store(), [line(await item())], who), who);
+    const back = answered<Detail>(await returned(here.unitHead, sent));
+    expect([back.status, back.number]).toEqual(['draft', sent.number]);
+    expect(sent.number).toEqual(expect.stringMatching(/^MR-/));
+    await gone(who);
+    expect(await ran()).toBe(204);
+    expect(await stored(sent)).toMatchObject({
+      ...{ status: 'cancelled', number: sent.number, cancelReason: WHY, cancelledByUserId: null },
+    });
   });
 
   it('asks HR, and does not guess: an answer that names nobody, and no answer at all, cancel nothing', async () => {

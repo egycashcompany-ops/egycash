@@ -40,6 +40,7 @@ const REPOSITORY = `${FEATURE}purchase-request.repository.ts`;
 /** The chain's writes, every approval document's (P4.1). */
 const HOST = '../../platform/approval-hosts/document.ts';
 const FILES = `${FEATURE}purchase-request-files.ts`;
+const LEAVERS = `${FEATURE}purchase-request-leavers.ts`;
 const PROGRESS = `${FEATURE}purchase-request-progress.ts`;
 
 /**
@@ -76,7 +77,7 @@ describe('spec 9: one writer of a request’s status', () => {
     expect(model).toEqual(['administration-indexes.ts']);
   });
 
-  it('inside the feature, every write of a request is the service’s — but the file links’', () => {
+  it('inside the feature, every write of a request is the service’s — but the file links’ and a leaver’s drafts’', () => {
     const writes =
       /\brepository\.(create|updateById|softDeleteById|restoreById|createManyUnordered)\(|\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/;
     const writers = sources()
@@ -84,6 +85,12 @@ describe('spec 9: one writer of a request’s status', () => {
       .filter((file) => writes.test(read(file)));
     // The repository writes for one caller: the file links (P2.6), below.
     expect(writers).toEqual([REPOSITORY, SERVICE]);
+    // One file hands the repository on: the cancel of a leaver's drafts is written for both kinds of request at
+    // once, in `shared/leaver-drafts.ts`, whose own spec holds what it writes (P6.7).
+    const handed = sources()
+      .filter((file) => file.startsWith(FEATURE))
+      .filter((file) => /: administrationPurchaseRequestRepository\b/.test(read(file)));
+    expect(handed).toEqual([LEAVERS]);
   });
 
   it('the repository’s own writes are the two cancels’, what orders move and the file links’, and the chain’s is every approval document’s (P2.4–P2.6; P4.1; P4.3)', () => {

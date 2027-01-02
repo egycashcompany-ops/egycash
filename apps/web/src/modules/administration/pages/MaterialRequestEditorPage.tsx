@@ -325,7 +325,7 @@ const EditorForm = ({
   // With no store to choose in its place, whom to ask is said, and not that another be chosen.
   const storeWord =
     stores.read?.length === 0
-      ? t(`${E}.noStoreWhy`)
+      ? t(`${E}.noStoreLeft`)
       : (wordAt({ warehouse: true }) ?? (missing === null ? undefined : t(missingWord)));
   const chosen = form.store?.warehouseId ?? '';
   const gone = retiredItems(current);

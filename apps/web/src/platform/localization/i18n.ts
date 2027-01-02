@@ -22669,6 +22669,8 @@ const en: Record<string, string> = {
   'administration.materialRequests.editor.noStore': 'Your branch has no active warehouse',
   'administration.materialRequests.editor.noStoreWhy':
     'A material request is made to an active warehouse of your own branch — ask whoever keeps the warehouses’ details.',
+  'administration.materialRequests.editor.noStoreLeft':
+    'The request’s branch has no active warehouse — ask whoever keeps the warehouses’ details.',
   'administration.materialRequests.editor.storesUnread':
     'The branch’s warehouses could not be read, so another cannot be chosen now.',
   'administration.materialRequests.editor.otherBranch':
@@ -46057,6 +46059,8 @@ const ar: Record<string, string> = {
   'administration.materialRequests.editor.noStore': 'لا يوجد مخزن نشط في فرعك',
   'administration.materialRequests.editor.noStoreWhy':
     'يُوجَّه طلب الصرف إلى مخزن نشط في فرعك — راجع المسؤول عن بيانات المخازن.',
+  'administration.materialRequests.editor.noStoreLeft':
+    'لا يوجد في فرع الطلب مخزن نشط — راجع المسؤول عن بيانات المخازن.',
   'administration.materialRequests.editor.storesUnread':
     'تعذّرت قراءة مخازن الفرع، فلا يمكن اختيار مخزن آخر الآن.',
   'administration.materialRequests.editor.otherBranch':

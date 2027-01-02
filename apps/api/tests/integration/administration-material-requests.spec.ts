@@ -172,7 +172,7 @@ describe('a draft', () => {
       ...{ approvalTrail: null, approvalRounds: [], submittedBy: null },
       ...{ approvedAt: null, approvedByUserId: null, rejectedAt: null, rejectedByUserId: null },
       ...{ returnedAt: null, returnedByUserId: null, returnReason: null },
-      ...{ cancelledAt: null, cancelledByUserId: null, cancelReason: null },
+      ...{ cancelledAt: null, cancelledByUserId: null, cancelReason: null, closedAt: null },
       createdAt: expect.any(String) as string,
       version: 0,
       availableActions: [

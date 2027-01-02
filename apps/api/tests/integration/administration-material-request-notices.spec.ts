@@ -137,7 +137,7 @@ const withTemplatesOff = async (act: () => Promise<void>): Promise<void> => {
       { key: { $regex: `^${OF.replaceAll('.', '\\.')}\\.` } },
       { $set: { status } },
     ).exec();
-  expect((await turn('inactive')).modifiedCount).toBe(9);
+  expect((await turn('inactive')).modifiedCount).toBe(10);
   try {
     await act();
   } finally {

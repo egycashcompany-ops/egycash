@@ -766,19 +766,19 @@ describe('a card as a file (P5 plan §8.3)', () => {
     );
     const rest = ' | Ream | 0';
     expect(await linesOf(res)).toEqual([
-      'Item code | Item | Category | Unit | Start of period | Opening balance | Receipt | Supplier return | Stock return | Adjustment in | Adjustment out | Write-off | In | Out | End of period',
-      `${paper.code} | Paper | Stationery${rest} | 0 | 6 | 2 | 0 | 0 | 0 | 0 | 6 | 2 | 4`,
-      `${pen.code} | Pen | Stationery${rest} | 0 | 10 | 0 | 0 | 0 | 0 | 0 | 10 | 0 | 10`,
-      `${soap.code} | Liquid soap | Soaps${rest} | 2 | 0 | 0 | 0 | 0 | 0 | 2 | 2 | 2 | 0`,
-      `${mop.code} | Mop | Tools${rest} | 5 | 0 | 0 | 0 | 1 | 0 | 0 | 6 | 0 | 6`,
+      'Item code | Item | Category | Unit | Start of period | Opening balance | Receipt | Supplier return | Issue | Stock return | Adjustment in | Adjustment out | Write-off | In | Out | End of period',
+      `${paper.code} | Paper | Stationery${rest} | 0 | 6 | 2 | 0 | 0 | 0 | 0 | 0 | 6 | 2 | 4`,
+      `${pen.code} | Pen | Stationery${rest} | 0 | 10 | 0 | 0 | 0 | 0 | 0 | 0 | 10 | 0 | 10`,
+      `${soap.code} | Liquid soap | Soaps${rest} | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 2 | 2 | 0`,
+      `${mop.code} | Mop | Tools${rest} | 5 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 6 | 0 | 6`,
     ]);
     const [taken] = await takenOf('stock', daysOf(query), 1);
     expect(taken?.changes.slice(0, 3).map(saidOf)).toEqual(['warehouse-card', 4, true]);
     const ofCleaning = await exported(STORE_CARD, arab, `${query}&categoryId=${cleaning.id}`);
     expect(await linesOf(ofCleaning)).toEqual([
-      'كود الصنف | الصنف | التصنيف | الوحدة | أول المدة | رصيد افتتاحي | توريد | مرتجع مشتريات | مرتجع صرف | تسوية بالزيادة | تسوية بالنقص | هالك | وارد | صادر | آخر المدة',
-      `${soap.code} | صابون سائل | صابون | رزمة | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 2 | 2 | 2 | 0`,
-      `${mop.code} | ممسحة | أدوات | رزمة | 0 | 5 | 0 | 0 | 0 | 1 | 0 | 0 | 6 | 0 | 6`,
+      'كود الصنف | الصنف | التصنيف | الوحدة | أول المدة | رصيد افتتاحي | توريد | مرتجع مشتريات | صرف | مرتجع صرف | تسوية بالزيادة | تسوية بالنقص | هالك | وارد | صادر | آخر المدة',
+      `${soap.code} | صابون سائل | صابون | رزمة | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 2 | 2 | 0`,
+      `${mop.code} | ممسحة | أدوات | رزمة | 0 | 5 | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 6 | 0 | 6`,
     ]);
     // An item named as a formula, or as a day, is the text of it.
     const namedOddly = async (who: Person): Promise<string[]> => {

@@ -108,6 +108,8 @@ describe('a stock issue’s refusal', () => {
     for (const error of [
       refused(BLOCKED, ['recipientEmployeeId', 'exited']),
       refused(BLOCKED, ['lines.0.qty', 'unknownLine']),
+      // Nor is another problem of a quantity said as what is left of it, though it carries a figure.
+      refused(BLOCKED, ['lines.0.qty', 'unknownLine', '4']),
       refused(BLOCKED, ['lines.0.mrLineId', 'qtyTooLarge', '4']),
       // What is left is its message: with no figure there is nothing to say.
       refused(BLOCKED, ['lines.0.qty', 'qtyTooLarge', 'four']),

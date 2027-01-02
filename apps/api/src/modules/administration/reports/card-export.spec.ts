@@ -225,6 +225,12 @@ describe('the item card’s columns (P5 plan §8.3)', () => {
       ...{ reasonCode: 'damaged', reason: 'مبلل' },
     });
     expect([other(moved()), other(back)]).toEqual(['Palm Stationers', '=Nile']);
+    // Goods that an issue gave out came back: why they did is not whom they came from.
+    const ofAnIssue = { docType: 'stockReturn', docId: id(PEN), docNumber: 'RTN-2027-000001' };
+    const returned = moved({
+      ...{ kind: 'issueReturn', source: ofAnIssue, reasonCode: 'other', reason: 'انتهى المشروع' },
+    });
+    expect([other(returned), other(returned, 'ar')]).toEqual(['', '']);
     // A write-off's word and a return's are not one: this is the write-off's.
     expect(other(writtenOff(), 'ar')).toBe('تلف: سقط من الرف');
     expect(other(writtenOff())).toBe('Damaged: سقط من الرف');

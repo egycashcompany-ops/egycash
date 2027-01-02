@@ -2,9 +2,8 @@
 // each refusal of a create before the next thing is read, what a draft stores of its issue, of whoever brought
 // the goods and of what was sent, what an edit leaves alone, what a posting writes, in what order and what it
 // tells, why an act that missed is refused, what the record says beside the return, and what the register is
-// asked. The issues' own rules are the real ones. The
-// same acts run through their routes, on a real database, in `administration-stock-returns.spec.ts` and
-// `administration-stock-return-postings.spec.ts`.
+// asked. The issues' own rules are the real ones. The same acts run through their routes, on a real database,
+// in `administration-stock-returns.spec.ts` and `administration-stock-return-postings.spec.ts`.
 import {
   ADMINISTRATION_POSTING_STATUSES,
   POSTING_IS_POSTED,

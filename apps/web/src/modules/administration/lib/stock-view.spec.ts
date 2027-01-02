@@ -1,7 +1,7 @@
 // How the stock's screens read a balance and a movement (P5 plan §4.1, §9.4), proven by their rules:
 // each kind's pill and its words; what an address may hold; which sentence an empty list says; the days
 // the movements open on, and the two refusals the server would answer; where a balance's row leads, so
-// that it never opens on an empty list; when a document is a link; and one item's six totals.
+// that it never opens on an empty list; when a document is a link; and one item's totals.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES,

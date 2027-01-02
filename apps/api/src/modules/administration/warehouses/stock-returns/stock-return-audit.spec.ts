@@ -1,9 +1,9 @@
 // A return's trail (P6 plan §10.1, §10.2): the literal ref the realtime registry scans for; a `create` row of
 // its facts, its lines summarized, with no name of a person among them; an `update` row of what an edit
 // changed or of a file put on it or taken off, and nothing at all — no row, no signal — for a save that
-// changed none; a `return` row of what came back; a `cancel` row; and after each row one `update` signal of the return alone, carrying the
-// store's branch, which a branch's room hears and the audit row alone never reaches. The platform's audit
-// and realtime mocked.
+// changed none; a `return` row of what came back; a `cancel` row; and after each row one `update` signal of the
+// return alone, carrying the store's branch, which a branch's room hears and the audit row alone never
+// reaches. The platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

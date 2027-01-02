@@ -771,9 +771,9 @@ export type AdministrationStockDocumentActionReason =
   (typeof ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS)[number];
 
 /**
- * A goods receipt, a supplier return or an opening balance posted, and a draft of one, of a stock issue or
- * of a stock return cancelled: the version it was read at, and nothing else (phase-5 §7.2). The number, its
- * date and the instant are the server's, and a draft has told nobody, so its cancel gives no reason.
+ * A goods receipt, a supplier return, a stock return or an opening balance posted, and a draft of one, or of
+ * a stock issue, cancelled: the version it was read at, and nothing else (phase-5 §7.2). The number, its date
+ * and the instant are the server's, and a draft has told nobody, so its cancel gives no reason.
  */
 export const PostAdministrationStockDocumentSchema = z
   .object({ version: zod3Number().check(integer()).min(0) })

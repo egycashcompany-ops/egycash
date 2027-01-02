@@ -218,6 +218,11 @@ export const LicenceImportDialog = ({
                 tone="border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"
               />
               <Count
+                label={t('security.licenceImport.counts.merged')}
+                value={counts.merged}
+                tone="border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"
+              />
+              <Count
                 label={t('security.licenceImport.counts.holding')}
                 value={counts.unmatched + counts.ambiguous}
                 tone="border-amber-200 text-amber-700 dark:border-amber-800 dark:text-amber-300"

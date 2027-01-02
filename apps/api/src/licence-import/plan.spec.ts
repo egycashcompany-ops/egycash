@@ -2,12 +2,13 @@
 // overwrites a value, a value never overwrites a different value, and everything else is filled.
 import { describe, expect, it } from 'vitest';
 import {
+  mergeReadings,
   planPracticeRow,
   planWeaponRow,
   type ExistingPracticeLicence,
   type ExistingWeaponLicence,
 } from './plan';
-import { readRow } from './reading';
+import { readRow, type RowReading } from './reading';
 
 const weapon = (over: Partial<ExistingWeaponLicence> = {}): ExistingWeaponLicence => ({
   id: '65b000000000000000000001',
@@ -35,6 +36,110 @@ const practice = (over: Partial<ExistingPracticeLicence> = {}): ExistingPractice
 });
 
 const sheet = { note: 'مؤمنة', licenceNumber: '493/2', issued: '11/2/2024', expiry: '31/12/2029' };
+
+describe('mergeReadings — two rows of one upload about one holder', () => {
+  const reading = (over: Partial<RowReading> = {}): RowReading => ({
+    kind: null,
+    licenceNumber: null,
+    issuedAt: null,
+    expiresAt: null,
+    exemption: null,
+    ownership: 'company',
+    notes: null,
+    leaver: false,
+    unreadable: [],
+    ...over,
+  });
+
+  it('takes the value from the row that has one, where the other is blank', () => {
+    // THE COMMONEST SHAPE BY FAR: the sheets name a man twice, once with his licence and once with
+    // nothing but his name. Eight of the owner's nine doubled rows were this.
+    const { read, conflicts } = mergeReadings(
+      reading({ licenceNumber: '493/2', issuedAt: '2024-02-11' }),
+      reading(),
+    );
+    expect(read.licenceNumber).toBe('493/2');
+    expect(read.issuedAt).toBe('2024-02-11');
+    expect(conflicts).toEqual([]);
+  });
+
+  it('takes it the other way round too — the bare row may come first', () => {
+    const { read, conflicts } = mergeReadings(
+      reading(),
+      reading({ licenceNumber: '493/2', expiresAt: '2029-12-31' }),
+    );
+    expect(read.licenceNumber).toBe('493/2');
+    expect(read.expiresAt).toBe('2029-12-31');
+    expect(conflicts).toEqual([]);
+  });
+
+  it('folds the two STAGES of one licence into the one licence they are', () => {
+    // «مؤقتة» then «مؤمنة» is one licence whose kind moved, not two licences — the module design
+    // settles that (Q6), and planning the rows apart opened a second one.
+    const { read, conflicts } = mergeReadings(
+      reading({ kind: 'temporary', licenceNumber: '660', issuedAt: '2025-05-05' }),
+      reading({ kind: 'secured', issuedAt: '2025-05-05' }),
+    );
+    expect(read.kind).toBe('temporary');
+    expect(read.licenceNumber).toBe('660');
+    // The kind DISAGREES, so neither is written and a person is told. The import must not decide
+    // which stage a licence has reached from two rows of paper that say different things.
+    expect(conflicts).toEqual([{ field: 'kind', stored: 'temporary', sheet: 'secured' }]);
+  });
+
+  it('reports a disagreement and writes NEITHER value', () => {
+    // The owner's own set has this: one man, two expiry dates. Picking either would be guessing
+    // about a legal document, so the field is left for him — the rule `reconcile` already applies
+    // between the register and the sheet.
+    const { read, conflicts } = mergeReadings(
+      reading({ expiresAt: '2027-12-31' }),
+      reading({ expiresAt: '2026-12-31' }),
+    );
+    expect(conflicts).toEqual([{ field: 'expiresAt', stored: '2027-12-31', sheet: '2026-12-31' }]);
+    // The first row's value stands in the reading, and the conflict is what stops it being written:
+    // `planWeaponRow`/`planPracticeRow` put a conflicted field in `conflicts`, never in `set`.
+    expect(read.expiresAt).toBe('2027-12-31');
+  });
+
+  it('says nothing about two values that agree', () => {
+    const { conflicts } = mergeReadings(
+      reading({ licenceNumber: '493/2', issuedAt: '2024-02-11' }),
+      reading({ licenceNumber: '493/2', issuedAt: '2024-02-11' }),
+    );
+    expect(conflicts).toEqual([]);
+  });
+
+  it('treats «مغادرة» on either row as the man having gone', () => {
+    // A flag, not a value: one sheet marking him gone is not in disagreement with another that is
+    // silent about it.
+    expect(mergeReadings(reading({ leaver: true }), reading()).read.leaver).toBe(true);
+    expect(mergeReadings(reading(), reading({ leaver: true })).read.leaver).toBe(true);
+    expect(mergeReadings(reading(), reading()).read.leaver).toBe(false);
+  });
+
+  it('keeps every unreadable cell of both rows, so none goes unreported', () => {
+    const { read } = mergeReadings(
+      reading({ unreadable: ['تاريخ الاصدار: ؟؟'] }),
+      reading({ unreadable: ['تاريخ الانتهاء: --'] }),
+    );
+    expect(read.unreadable).toEqual(['تاريخ الاصدار: ؟؟', 'تاريخ الانتهاء: --']);
+  });
+
+  it('carries the ownership of the first row, which is the key they were grouped by', () => {
+    // Two rows only ever fold when the ownership already matched: a man's company weapon and his
+    // own personal licence are two licences, and `run.ts` keys the fold on it for that reason.
+    expect(
+      mergeReadings(reading({ ownership: 'personal' }), reading({ ownership: 'personal' })).read
+        .ownership,
+    ).toBe('personal');
+  });
+
+  it('folds an exemption the same way as any other value', () => {
+    const { read, conflicts } = mergeReadings(reading(), reading({ exemption: 'إعفاء ق . م' }));
+    expect(read.exemption).toBe('إعفاء ق . م');
+    expect(conflicts).toEqual([]);
+  });
+});
 
 describe('planWeaponRow', () => {
   it('fills the backfill’s row rather than adding a second one beside it', () => {

@@ -356,6 +356,10 @@ its entry here in the same PR.
     ever written on its own — a near-miss is a question, and a person answers it.
   - A waiting row that nothing resembles takes a **typed employee code**, checked the same way a
     tick is, so no licence is left unfilable.
+  - **A man the sheets name twice gets one licence, not two.** Where one row carries the licence and
+    the other carries only his name, or where the two rows are the «مؤقتة» and «مؤمنة» stages of a
+    single licence, the rows are folded together before the register is read. Each row's value fills
+    what the other left blank; where the two disagree, neither is written and the window says so.
   - **A row the sheet repeats is written once**, and the repeat is reported. Where the register and
     the sheet disagree on a field, neither is written and the disagreement is reported: one of the
     two is out of date and only a person knows which.
@@ -2481,6 +2485,19 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«رخص مزاولة المهنة» can be narrowed by branch, and shows it** (owner, 2026-12-30: «حاسس ان ناقصهم
+  فلاتر»). The weapon register has had a branch filter since it shipped; this one never offered the
+  control, though the server, the contracts and the screen's own request type all supported it
+  already. It now has the filter and a «الفرع» column beside the others, and remembers the choice
+  between visits like every other filter on the page.
+- **«التالي» turns the page again on five security screens** (owner, 2026-12-30). «حركة الزوار»,
+  «حركة الأجهزة», «المواقف الأمنية», «أوراق الترخيص» and «رخص مزاولة المهنة» each sent the reader
+  back to the first page the moment they asked for the second, so the button looked dead.
+  - Each screen clears the page number when a FILTER changes, which is right — a narrower list
+    starts at its beginning. It was clearing it when the PAGE changed too, in the same call that set
+    it. The three screens that already got this right are unchanged.
+  - A test now reads every security screen that paginates and fails if any of them clears a page it
+    was just asked to go to.
 - **The dates on «العطلات الرسمية» read `2026/01/07`, instead of «072026/01/»** (owner, 2026-12-29: «عايزك تعدل التاريخ
   هنا»). In Arabic the page printed the parts of every date out of order; they now read as on the other leave pages.
   The dates themselves were right.
